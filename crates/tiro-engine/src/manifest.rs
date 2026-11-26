@@ -111,7 +111,7 @@ pub fn model_path(home: &Path, part: VoicePart, prefix: &str) -> PathBuf {
 
 /// Where the models live: `<home>\voice\models`.
 pub fn models_dir(home: &Path) -> PathBuf {
-    home.join("voice").join("models")
+    home.join("models")
 }
 
 /// The files of a part, honouring the test override of the download address.

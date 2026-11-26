@@ -274,6 +274,13 @@ fn backend(options: &Options) -> Result<Backend, String> {
     if let Ok(path) = std::env::var("TIRO_TEST_VOICE_SCRIPT") {
         return script::backend(Path::new(&path));
     }
+    // The real engines with a WAV file played as the microphone: the end-to-end check.
+    #[cfg(feature = "testing")]
+    if let Ok(path) = std::env::var("TIRO_TEST_WAV") {
+        let mut backend = real_backend(options);
+        backend.capture = Box::new(crate::capture::WavCapture::new(Path::new(&path)));
+        return Ok(backend);
+    }
     Ok(real_backend(options))
 }
 
