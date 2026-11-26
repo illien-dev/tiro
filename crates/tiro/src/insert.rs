@@ -52,6 +52,14 @@ pub fn copy(text: &str) -> bool {
     sys::set_clipboard_text(text)
 }
 
+/// Called when the shortcut fires, its modifiers still held: on Windows a neutral key
+/// (vkE8, assigned to nothing) is pressed so that releasing Alt is not a lone Alt, which
+/// would put the app in front into its menu bar and swallow the paste. AutoHotkey does the
+/// same.
+pub fn mask_menu_key() {
+    sys::mask_menu_key()
+}
+
 /// Whether the system lets Tiro send keys to other apps (macOS Accessibility; always on
 /// Windows).
 pub fn can_paste() -> bool {
@@ -112,8 +120,8 @@ mod sys {
         }
     }
 
-    pub fn paste() -> bool {
-        let key = |vk: u16, up: bool| INPUT {
+    fn key(vk: u16, up: bool) -> INPUT {
+        INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT {
@@ -124,7 +132,22 @@ mod sys {
                     dwExtraInfo: 0,
                 },
             },
-        };
+        }
+    }
+
+    pub fn mask_menu_key() {
+        let inputs = [key(0xE8, false), key(0xE8, true)];
+        // SAFETY: a valid array of keyboard inputs and its length.
+        unsafe {
+            SendInput(
+                inputs.len() as u32,
+                inputs.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32,
+            );
+        }
+    }
+
+    pub fn paste() -> bool {
         const V: u16 = 0x56;
         let inputs = [
             key(VK_CONTROL, false),
@@ -292,6 +315,8 @@ mod sys {
             pb.setString_forType(&NSString::from_str(text), NSPasteboardTypeString)
         }
     }
+
+    pub fn mask_menu_key() {}
 
     pub fn can_paste() -> bool {
         // SAFETY: a query without arguments.

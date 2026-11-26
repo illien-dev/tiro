@@ -485,7 +485,10 @@ pub fn change_settings(app: &App, f: impl FnOnce(&mut Settings)) {
 pub fn register_shortcut(app: &App) {
     let keys = app.store.settings.with_untracked(|s| s.shortcut.clone());
     let a = app.clone();
-    let taken = register_global_shortcut(&keys, move || toggle(&a, false));
+    let taken = register_global_shortcut(&keys, move || {
+        insert::mask_menu_key();
+        toggle(&a, false)
+    });
     let ok = app.store.shortcut_ok;
     ok.set(None);
     spawn(async move { ok.set(Some(taken.await)) });
