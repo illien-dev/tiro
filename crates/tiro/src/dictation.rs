@@ -1,0 +1,214 @@
+//! One dictation, from the shortcut to the review: what the app sends the engine and what it
+//! makes of the engine's events. Pure, so the tests drive it with events by hand.
+
+use crate::engine::Msg;
+use crate::settings::Polish;
+use tiro_engine::types::{VoicePhase, VoiceState};
+use tiro_engine::wire::{Command, Event};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Idle,
+    /// The microphone is open (or opening while the models load).
+    Recording,
+    /// Stopped: the final pass and the polish run. The shortcut is ignored meanwhile.
+    Finishing,
+    /// The text waits for Insert, Copy or Discard.
+    Review,
+}
+
+/// How a dictation ended.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    Ready {
+        heard: String,
+        polished: Option<String>,
+    },
+    /// Nothing was said.
+    Nothing,
+    Failed {
+        message: String,
+        /// What had been heard live, kept in the history.
+        partial: String,
+    },
+}
+
+#[derive(Debug)]
+pub struct Session {
+    pub phase: Phase,
+    /// The dictation runs in the dashboard's sandbox: its text is shown there, not inserted.
+    pub sandbox: bool,
+    utterance: u64,
+    committed: String,
+    tentative: String,
+    heard: String,
+    polished: Option<String>,
+    /// What the engine says it is doing (`Preparing` while models load).
+    pub state: Option<VoiceState>,
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Session {
+            phase: Phase::Idle,
+            sandbox: false,
+            utterance: 0,
+            committed: String::new(),
+            tentative: String::new(),
+            heard: String::new(),
+            polished: None,
+            state: None,
+        }
+    }
+}
+
+impl Session {
+    /// The shortcut: starts a dictation when idle, stops the one recording; otherwise nothing.
+    pub fn toggle(&mut self, polish: Polish, sandbox: bool) -> Option<Command> {
+        match self.phase {
+            Phase::Idle => {
+                self.utterance += 1;
+                self.phase = Phase::Recording;
+                self.sandbox = sandbox;
+                self.committed.clear();
+                self.tentative.clear();
+                self.heard.clear();
+                self.polished = None;
+                self.state = None;
+                let (polish, format) = polish.flags();
+                Some(Command::Start {
+                    utterance: self.utterance,
+                    project: None,
+                    polish,
+                    format,
+                })
+            }
+            Phase::Recording => {
+                self.phase = Phase::Finishing;
+                Some(Command::Stop)
+            }
+            Phase::Finishing | Phase::Review => None,
+        }
+    }
+
+    /// Escape while recording or finishing: the engine drops it; what was heard so far is
+    /// given back to be kept in the history.
+    pub fn cancel(&mut self) -> Option<(Command, String)> {
+        match self.phase {
+            Phase::Recording | Phase::Finishing => {
+                self.phase = Phase::Idle;
+                Some((Command::Cancel, self.live()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The review closed (inserted, copied or discarded).
+    pub fn reviewed(&mut self) {
+        if self.phase == Phase::Review {
+            self.phase = Phase::Idle;
+        }
+    }
+
+    /// The live text: what is settled and what may still change.
+    pub fn live(&self) -> String {
+        join(&self.committed, &self.tentative)
+    }
+
+    /// Takes an engine message; the outcome when it ends the dictation.
+    pub fn on(&mut self, msg: &Msg) -> Option<Outcome> {
+        let active = matches!(self.phase, Phase::Recording | Phase::Finishing);
+        match msg {
+            Msg::Exited(_) if active => Some(self.end(Outcome::Failed {
+                message: "El motor de voz se detuvo.".into(),
+                partial: self.live(),
+            })),
+            Msg::Exited(_) => None,
+            Msg::Event(Event::Text {
+                utterance,
+                phase,
+                committed,
+                tentative,
+            }) if *utterance == self.utterance && active => {
+                match phase {
+                    VoicePhase::Live => {
+                        self.committed.clone_from(committed);
+                        self.tentative.clone_from(tentative);
+                    }
+                    VoicePhase::Final => self.heard = join(committed, tentative),
+                    VoicePhase::Polished => self.polished = Some(join(committed, tentative)),
+                }
+                None
+            }
+            Msg::Event(Event::State {
+                state,
+                reason,
+                message,
+            }) if active => {
+                self.state = Some(*state);
+                match state {
+                    VoiceState::Done if self.heard.trim().is_empty() => {
+                        Some(self.end(Outcome::Nothing))
+                    }
+                    VoiceState::Done => {
+                        let polished = self.polished.take().filter(|p| !p.trim().is_empty());
+                        let heard = std::mem::take(&mut self.heard);
+                        Some(self.end(Outcome::Ready { heard, polished }))
+                    }
+                    VoiceState::Cancelled => Some(self.end(Outcome::Nothing)),
+                    VoiceState::Failed => Some(self.end(Outcome::Failed {
+                        message: failure_text(*reason, message.as_deref()),
+                        partial: self.live(),
+                    })),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn end(&mut self, outcome: Outcome) -> Outcome {
+        self.phase = match (&outcome, self.sandbox) {
+            (Outcome::Ready { .. }, false) => Phase::Review,
+            _ => Phase::Idle,
+        };
+        outcome
+    }
+}
+
+fn join(a: &str, b: &str) -> String {
+    match (a.trim().is_empty(), b.trim().is_empty()) {
+        (true, _) => b.trim().to_string(),
+        (_, true) => a.trim().to_string(),
+        _ => format!("{} {}", a.trim(), b.trim()),
+    }
+}
+
+/// The end of `text` that fits in about `max` characters, cut at a word.
+pub fn tail(text: &str, max: usize) -> &str {
+    let count = text.chars().count();
+    if count <= max {
+        return text;
+    }
+    let start = text
+        .char_indices()
+        .nth(count - max)
+        .map(|(i, _)| i)
+        .unwrap_or(0);
+    let rest = &text[start..];
+    rest.find(' ').map(|i| &rest[i + 1..]).unwrap_or(rest)
+}
+
+fn failure_text(reason: Option<tiro_engine::types::VoiceFailure>, message: Option<&str>) -> String {
+    use tiro_engine::types::VoiceFailure as F;
+    match reason {
+        Some(F::NoMicrophone) => "No hay micrófono.".into(),
+        Some(F::MicrophoneDenied) => {
+            "El sistema no deja usar el micrófono: revisa la privacidad del micrófono.".into()
+        }
+        Some(F::ModelsMissing) => "Faltan los modelos: ábrelos en Tiro para descargarlos.".into(),
+        Some(F::TooLong) => "La grabación pasó de 10 minutos.".into(),
+        Some(F::WorkerCrashed) => "El motor de voz se detuvo.".into(),
+        _ => message.unwrap_or("Algo falló al dictar.").to_string(),
+    }
+}

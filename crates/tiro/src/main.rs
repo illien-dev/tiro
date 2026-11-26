@@ -1,0 +1,35 @@
+//! Runs Tiro on the machine's own backend (`cargo run`); `nsh run` and `nsh package` build
+//! their own runner from `nsh.json`.
+
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+#[cfg(target_os = "macos")]
+use nsh_platform_macos as platform;
+#[cfg(target_os = "windows")]
+use nsh_platform_windows as platform;
+
+/// `nsh.json`'s `capabilities`, which `cargo run` does not read.
+const CAPABILITIES: &str = r#"{"application":true,"clipboard":true,"windows":{"overlay":true}}"#;
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn main() -> impl std::process::Termination {
+    platform::run_app(
+        platform::AppSource::Rust(
+            platform::Root::of::<tiro::App>()
+                .app_id("dev.tiro.app")
+                .capabilities_json(CAPABILITIES),
+        ),
+        platform::AppOptions {
+            title: "Tiro".to_owned(),
+            #[cfg(target_os = "windows")]
+            app_id: "dev.tiro.app".to_owned(),
+            #[cfg(target_os = "windows")]
+            single_instance: true,
+            size: (880, 620),
+            ..Default::default()
+        },
+    )
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+compile_error!("Tiro runs on Windows and macOS.");

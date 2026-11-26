@@ -1,0 +1,18 @@
+{
+  "name": "Tiro",
+  "id": "dev.tiro.app",
+  "version": "0.1.0",
+  "build": 1,
+  "nsh": ">=0.7.1, <0.8",
+  "rust": ".",
+  "root": "App",
+  "appearance": "system",
+  "singleInstance": true,
+  "application": { "quitMode": "explicit" },
+  "macos": { "activationPolicy": "accessory" },
+  "capabilities": {
+    "application": true,
+    "clipboard": true,
+    "windows": { "overlay": true }
+  }
+}
