@@ -29,7 +29,7 @@ fn main() -> Result<(), String> {
             .map_err(|e| e.message)?;
     let interrupt = AtomicBool::new(false);
     let warm = "hola, esto es una prueba";
-    let _ = polish_guarded(&mut server, warm, &[], false, &interrupt, &|| false);
+    let _ = polish_guarded(&mut server, warm, &[], false, true, &interrupt, &|| false);
     let mut rows = Vec::new();
     for case in &cases {
         let text = case["text"].as_str().unwrap_or_default();
@@ -55,7 +55,7 @@ fn main() -> Result<(), String> {
         }
         let typed = case["mode"] == "typed";
         let started = Instant::now();
-        let improved = polish_guarded(&mut server, text, &pool, typed, &interrupt, &|| false);
+        let improved = polish_guarded(&mut server, text, &pool, typed, true, &interrupt, &|| false);
         let wall = started.elapsed().as_millis() as u64;
         let tier = match tier_of(text) {
             Tier::Skip => 0,

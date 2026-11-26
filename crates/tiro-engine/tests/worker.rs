@@ -118,6 +118,7 @@ impl Worker {
             utterance,
             project: None,
             polish,
+            format: true,
         });
     }
 
@@ -581,6 +582,7 @@ fn glossary_of_the_prepared_project_reaches_the_polisher() {
         utterance: 1,
         project: Some(project.path().to_path_buf()),
         polish: true,
+        format: true,
     });
     w.wait_state(VoiceState::Listening);
     w.wait("live text", |e| is_text(e, VoicePhase::Live));

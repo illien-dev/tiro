@@ -463,6 +463,7 @@ fn a_text_of_three_words_is_not_sent_to_the_polisher() {
         "yes do it",
         &[],
         false,
+        true,
         &AtomicBool::new(false),
         &|| false,
     );
@@ -478,6 +479,7 @@ fn a_taught_name_is_put_in_place_without_the_polisher() {
         "abre whisper flow",
         &pool,
         false,
+        true,
         &AtomicBool::new(false),
         &|| false,
     );
@@ -491,6 +493,7 @@ fn a_typed_text_keeps_its_code_and_chips_whatever_the_polisher_writes() {
         &mut FixedPolisher::new(Ok("Arregla el botón en ⟦1⟧, que ⟦2⟧ no se llama.".into())),
         typed,
         &[],
+        true,
         true,
         &AtomicBool::new(false),
         &|| false,
@@ -506,6 +509,7 @@ fn a_typed_text_keeps_its_code_and_chips_whatever_the_polisher_writes() {
         )),
         typed,
         &[],
+        true,
         true,
         &AtomicBool::new(false),
         &|| false,

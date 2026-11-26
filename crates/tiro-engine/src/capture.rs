@@ -66,9 +66,10 @@ pub fn pick_device(names: &[String], wanted: Option<&str>, default: Option<&str>
         .or((!names.is_empty()).then_some(0))
 }
 
-#[cfg(windows)]
+// cpal is WASAPI on Windows and CoreAudio on macOS; the file keeps its first name.
+#[cfg(any(windows, target_os = "macos"))]
 mod windows;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub use windows::{failure_for, is_fatal, Microphone};
 
 #[cfg(any(test, feature = "testing"))]

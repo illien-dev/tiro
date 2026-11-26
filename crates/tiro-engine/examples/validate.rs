@@ -313,13 +313,13 @@ fn run(data: &Path, polish: bool, gpu: bool) -> Result<usize, String> {
         let pool: Vec<String> = SPIKE_GLOSSARY.iter().map(|s| s.to_string()).collect();
         let interrupt = std::sync::atomic::AtomicBool::new(false);
         let warm = "hola, esto es una prueba";
-        let _ = polish_guarded(&mut server, warm, &pool, false, &interrupt, &|| false);
+        let _ = polish_guarded(&mut server, warm, &pool, false, true, &interrupt, &|| false);
         // The spike's fixes: the clip and the text the fix produces.
         let fixes = [("mix2.wav", "settings.json"), ("mix3.wav", "PROTOCOL.md")];
         for (name, text) in &finals {
             let terms = candidates(&split_pool(&pool).0, text, false);
             let t = Instant::now();
-            let improved = polish_guarded(&mut server, text, &pool, false, &interrupt, &|| false);
+            let improved = polish_guarded(&mut server, text, &pool, false, true, &interrupt, &|| false);
             let took = ms(t.elapsed());
             let fix = fixes.iter().find(|(clip, _)| clip == name).map(|(_, f)| *f);
             let shown = improved.as_deref().unwrap_or(text);

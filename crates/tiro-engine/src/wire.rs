@@ -17,6 +17,9 @@ pub enum Command {
         utterance: u64,
         project: Option<PathBuf>,
         polish: bool,
+        /// The polish may write lists and paragraphs.
+        #[serde(default = "yes")]
+        format: bool,
     },
     Stop,
     Cancel,
@@ -53,12 +56,28 @@ pub enum Event {
     Level {
         level: f32,
     },
+    /// The loudness of each frequency band of the last 20 ms heard, 0 to 1, low to high
+    /// ([`crate::bands`]).
+    Bands {
+        bands: [f32; crate::bands::COUNT],
+    },
+    /// Progress of `tiro-engine --install`: bytes done of the part's total.
+    Install {
+        part: crate::types::VoicePart,
+        state: crate::types::VoiceInstallState,
+        done: u64,
+        total: u64,
+    },
     /// The answer to `Polish`: the polished text, or `None` when the text stands (no polish
     /// model, the polisher failed or was too slow, or the guard threw its answer out).
     Polished {
         request: u64,
         text: Option<String>,
     },
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Parses one line of the worker's stdin.

@@ -1,4 +1,5 @@
-//! The microphone through WASAPI (`cpal`): the only place that touches the sound system.
+//! The microphone through `cpal` (WASAPI on Windows, CoreAudio on macOS): the only place
+//! that touches the sound system.
 
 use super::{Capture, OnBlock, OnError};
 use crate::audio::Resampler;

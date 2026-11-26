@@ -1200,13 +1200,14 @@ fn improve_piece<E>(
     tier: Tier,
     pool: &[String],
     typed: bool,
+    format: bool,
     ask: &mut dyn FnMut(&Ask) -> Result<String, E>,
     done: &mut Improved,
 ) -> Result<Option<String>, E> {
     let terms = candidates(pool, piece, typed);
     let lang = lang_of(piece);
     let mut question = Ask {
-        system: polish::system_prompt(tier, &terms, typed, lang),
+        system: polish::system_prompt(tier, &terms, typed, format, lang),
         turns: vec![(Role::User, polish::user_message(piece))],
         max_tokens: polish::max_tokens(piece),
     };
@@ -1246,13 +1247,14 @@ fn improve_piece<E>(
 /// Improves `text` with the model behind `ask`: its protected spans kept as they are, the
 /// owner's `heard` forms replaced, and each piece tidied in the form its length calls for,
 /// with the terms of `pool` that sound like what was said. `typed` is a text written by
-/// hand: nobody misheard it. Wherever the model's answer is refused, that piece stands as it
+/// hand: nobody misheard it. `format` allows lists and paragraphs. Wherever the model's answer is refused, that piece stands as it
 /// was given. `Err` is the first failure to ask the model: then nothing was improved.
 pub fn improve<E>(
     text: &str,
     pool: &[String],
     heard: &[(String, Vec<String>)],
     typed: bool,
+    format: bool,
     ask: &mut dyn FnMut(&Ask) -> Result<String, E>,
 ) -> Result<Improved, E> {
     let (masked, mut items) = protect(text);
@@ -1266,7 +1268,7 @@ pub fn improve<E>(
     let mut parts = Vec::new();
     for piece in pieces(&masked) {
         done.pieces += 1;
-        let improved = improve_piece(&piece, tier, pool, typed, ask, &mut done)?;
+        let improved = improve_piece(&piece, tier, pool, typed, format, ask, &mut done)?;
         parts.push(improved.unwrap_or(piece));
     }
     done.text = restore(&parts.join("\n\n"), &items).unwrap_or_else(|| text.to_string());

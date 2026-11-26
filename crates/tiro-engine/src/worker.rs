@@ -110,6 +110,8 @@ pub struct Options {
     /// The owner's own terms (`voice.glossary`), comma-separated on the command line.
     pub glossary: Vec<String>,
     pub list_devices: bool,
+    /// Download this part's models and exit, printing `Install` events.
+    pub install: Option<VoicePart>,
 }
 
 /// Parses the arguments after the program's name.
@@ -121,6 +123,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
     let mut threads = None;
     let mut terms = Vec::new();
     let mut list_devices = false;
+    let mut install = None;
     let mut args = args;
     while let Some(arg) = args.next() {
         let mut value = |name: &str| args.next().ok_or_else(|| format!("{name} needs a value"));
@@ -151,6 +154,13 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
                     .collect();
             }
             "--list-devices" => list_devices = true,
+            "--install" => {
+                install = Some(match value("--install")?.as_str() {
+                    "speech" => VoicePart::Speech,
+                    "polish" => VoicePart::Polish,
+                    other => return Err(format!("--install takes speech or polish, not {other:?}")),
+                })
+            }
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
@@ -171,16 +181,17 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
         threads: threads.unwrap_or_else(crate::transcribe::threads),
         glossary: terms,
         list_devices,
+        install,
     })
 }
 
-/// `<the executable's folder>\voice`, where the bundle puts the runtimes.
+/// `<the executable's folder>/runtime`, where the package puts the runtimes.
 fn default_runtime() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
         .unwrap_or_default()
-        .join("voice")
+        .join("runtime")
 }
 
 /// Where the parts come from: the real engines, or a test script's.
@@ -203,6 +214,9 @@ trait PolishSource: Send + Sync {
 
 /// Runs the worker and returns the process's exit code.
 pub fn run(options: Options) -> i32 {
+    if let Some(part) = options.install {
+        return install(&options.home, part);
+    }
     let backend = match backend(&options) {
         Ok(backend) => backend,
         Err(message) => {
@@ -238,6 +252,23 @@ pub fn run(options: Options) -> i32 {
     0
 }
 
+/// Downloads `part` into `home`, one `Install` event per step on stdout. Killing the process
+/// cancels it; the `.part` file is resumed by the next run.
+fn install(home: &Path, part: VoicePart) -> i32 {
+    let out = Out(Arc::new(Mutex::new(io::stdout())));
+    let never = AtomicBool::new(false);
+    let result = crate::install::install(home, part, &never, &mut |state, done, total| {
+        out.emit(&Event::Install { part, state, done, total });
+    });
+    match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("tiro-engine: install failed: {e}");
+            1
+        }
+    }
+}
+
 fn backend(options: &Options) -> Result<Backend, String> {
     #[cfg(feature = "testing")]
     if let Ok(path) = std::env::var("TIRO_TEST_VOICE_SCRIPT") {
@@ -246,7 +277,7 @@ fn backend(options: &Options) -> Result<Backend, String> {
     Ok(real_backend(options))
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn real_backend(options: &Options) -> Backend {
     use crate::capture::Microphone;
     let (home, runtime, threads) = (
@@ -271,9 +302,9 @@ fn real_backend(options: &Options) -> Backend {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn real_backend(_options: &Options) -> Backend {
-    unimplemented!("the microphone is captured on Windows only")
+    unimplemented!("the microphone is captured on Windows and macOS only")
 }
 
 /// Guards the speech models' start on the GPU against a driver that brings the worker down.
@@ -376,7 +407,7 @@ impl PolishSource for LlamaSource {
     }
 
     fn start(&self) -> Result<Box<dyn Polisher>, EngineError> {
-        let exe = self.runtime.join("llama").join("llama-server.exe");
+        let exe = self.runtime.join("llama").join(crate::llama::EXE);
         let models = manifest::models_dir(&self.home);
         let mut server = crate::llama::LlamaServer::start(
             &exe,
@@ -391,6 +422,7 @@ impl PolishSource for LlamaSource {
                 crate::improve::Tier::Short,
                 &[],
                 false,
+                true,
                 crate::improve::Lang::Es,
             ),
             turns: vec![(
@@ -537,6 +569,9 @@ struct Controller {
     polish: Arc<dyn PolishSource>,
     /// The current dictation asked for polish.
     polish_now: bool,
+    /// The current dictation's polish may write lists and paragraphs.
+    format: bool,
+    bands: crate::bands::Bands,
     /// The started polisher while it is not in the pipeline.
     spare: Option<Box<dyn Polisher>>,
     starter: Option<JoinHandle<()>>,
@@ -585,6 +620,8 @@ impl Controller {
             building: HashSet::new(),
             polish,
             polish_now: false,
+            format: true,
+            bands: crate::bands::Bands::new(),
             spare: None,
             starter: None,
             polisher_started: false,
@@ -629,7 +666,8 @@ impl Controller {
                 utterance,
                 project,
                 polish,
-            }) => self.start(utterance, project, polish),
+                format,
+            }) => self.start(utterance, project, polish, format),
             Msg::Command(Command::Stop) => self.stop(),
             Msg::Command(Command::Cancel) => self.cancel(),
             Msg::Command(Command::Polish {
@@ -640,6 +678,9 @@ impl Controller {
             }) => self.polish_text(request, text, project, typed),
             Msg::Audio { generation, pcm } => {
                 if generation == self.generation && self.capture_open {
+                    if let Some(bands) = self.bands.push(&pcm) {
+                        self.out.emit(&Event::Bands { bands });
+                    }
                     for block in self.blocks.push(&pcm) {
                         self.block(block, true);
                     }
@@ -680,7 +721,7 @@ impl Controller {
         }
     }
 
-    fn start(&mut self, utterance: u64, project: Option<PathBuf>, polish: bool) {
+    fn start(&mut self, utterance: u64, project: Option<PathBuf>, polish: bool, format: bool) {
         self.deadline = None;
         // A dictation still running is dropped without a word, as the pipeline does.
         self.close_capture(false);
@@ -689,6 +730,10 @@ impl Controller {
         self.reopens = 0;
         let terms = self.pool(project);
         self.polish_now = polish;
+        if let Models::Ready(pipeline) = &mut self.models {
+            pipeline.set_format(format);
+        }
+        self.format = format;
         if let Models::Failed(e) = &self.models {
             let e = e.clone();
             self.out.failed(&e);
@@ -727,6 +772,7 @@ impl Controller {
             if self.polish_now {
                 pipeline.set_polisher(self.spare.take());
             }
+            pipeline.set_format(self.format);
             pipeline.start(utterance, terms);
         }
         self.after_pipeline();
@@ -1073,6 +1119,7 @@ impl Controller {
             text,
             pool,
             waiting.typed,
+            true,
             &self.interrupt,
             &cut,
         );
@@ -1396,7 +1443,7 @@ mod tests {
     #[test]
     fn parse_defaults_the_runtime_beside_the_executable() {
         let o = parse(args(&["--home", "h"])).unwrap();
-        assert!(o.runtime.ends_with("voice"), "{:?}", o.runtime);
+        assert!(o.runtime.ends_with("runtime"), "{:?}", o.runtime);
         assert_eq!(o.keep_warm, None);
         assert!(o.threads >= 1);
     }

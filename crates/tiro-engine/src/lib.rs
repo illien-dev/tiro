@@ -2,6 +2,7 @@
 //! `argozd` over stdin/stdout, one JSON object per line.
 
 pub mod audio;
+pub mod bands;
 pub mod capture;
 pub mod engine;
 pub mod glossary;

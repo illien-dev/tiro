@@ -150,6 +150,14 @@ unsafe extern "C" fn log_to_stderr(level: c_int, msg: *const c_char, _userdata: 
 /// The library, loaded once per process: its compute backends cannot be loaded twice.
 static LOADED: Mutex<Option<(PathBuf, &'static Api)>> = Mutex::new(None);
 
+/// The file name of transcribe.cpp's library.
+#[cfg(windows)]
+pub const LIBRARY: &str = "transcribe.dll";
+#[cfg(target_os = "macos")]
+pub const LIBRARY: &str = "libtranscribe.dylib";
+#[cfg(not(any(windows, target_os = "macos")))]
+pub const LIBRARY: &str = "libtranscribe.so";
+
 /// `transcribe.dll` loaded, with its CPU backend registered and, when asked, its Vulkan one.
 #[derive(Clone, Copy)]
 pub struct Runtime {
@@ -163,7 +171,7 @@ impl Runtime {
     /// are registered once per process: a second call with the same `dir` returns the same
     /// runtime, whatever its `gpu`.
     pub fn load(dir: &Path, gpu: bool) -> Result<Runtime, EngineError> {
-        let dll = std::path::absolute(dir.join("transcribe.dll"))
+        let dll = std::path::absolute(dir.join(LIBRARY))
             .map_err(|e| error(VoiceFailure::ModelsMissing, e.to_string()))?;
         if !dll.is_file() {
             return Err(error(

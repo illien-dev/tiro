@@ -3,14 +3,15 @@ use tiro_engine::wire::{read_command, write_event, Command, Event};
 
 #[test]
 fn command_lines_round_trip() {
-    let line = r#"{"type":"start","utterance":1,"project":null,"polish":true}"#;
+    let line = r#"{"type":"start","utterance":1,"project":null,"polish":true,"format":true}"#;
     let c = read_command(line).unwrap();
     assert_eq!(
         c,
         Command::Start {
             utterance: 1,
             project: None,
-            polish: true
+            polish: true,
+            format: true
         }
     );
     let back = serde_json::to_string(&c).unwrap();
@@ -102,4 +103,10 @@ fn state_event_wire_shape() {
         s.contains(r#""state":"failed""#) && s.contains(r#""reason":"no_microphone""#),
         "{s}"
     );
+}
+
+#[test]
+fn start_without_format_allows_it() {
+    let line = r#"{"type":"start","utterance":2,"project":null,"polish":false}"#;
+    assert!(matches!(read_command(line).unwrap(), Command::Start { format: true, .. }));
 }

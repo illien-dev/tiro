@@ -70,6 +70,7 @@ pub fn polish_guarded(
     text: &str,
     pool: &[String],
     typed: bool,
+    format: bool,
     interrupt: &AtomicBool,
     cut: &dyn Fn() -> bool,
 ) -> Option<String> {
@@ -78,7 +79,7 @@ pub fn polish_guarded(
     let mut partial = |_: &str| !cut();
     let mut ask =
         |ask: &improve::Ask| polisher.polish(ask, answer_timeout(ask.max_tokens), &mut partial);
-    match improve::improve(text, &terms, &heard, typed, &mut ask) {
+    match improve::improve(text, &terms, &heard, typed, format, &mut ask) {
         Ok(done) => {
             // Counts only: what was said stays out of the log.
             if !done.refused.is_empty() || !done.vetoed.is_empty() || done.repaired {
@@ -164,6 +165,8 @@ pub struct Pipeline {
     /// The streamer wrote some text, or a block was loud enough to hold speech.
     heard: bool,
     interrupt: Arc<AtomicBool>,
+    /// The polish may write lists and paragraphs.
+    format: bool,
 }
 
 impl Pipeline {
@@ -178,6 +181,7 @@ impl Pipeline {
             last_live: Default::default(),
             heard: false,
             interrupt: Arc::default(),
+            format: true,
         }
     }
 
@@ -259,6 +263,11 @@ impl Pipeline {
         self.active
     }
 
+    /// Whether the next polish may write lists and paragraphs.
+    pub fn set_format(&mut self, format: bool) {
+        self.format = format;
+    }
+
     /// Puts `polisher` in place for the next final pass and returns the one there was.
     pub fn set_polisher(
         &mut self,
@@ -310,7 +319,7 @@ impl Pipeline {
         };
         let cut = || interrupt.load(Ordering::SeqCst);
         if let Some(accepted) =
-            polish_guarded(polisher.as_mut(), text, pool, false, &interrupt, &cut)
+            polish_guarded(polisher.as_mut(), text, pool, false, self.format, &interrupt, &cut)
         {
             self.text(VoicePhase::Polished, accepted, String::new());
         }

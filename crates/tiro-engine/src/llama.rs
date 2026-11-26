@@ -299,6 +299,8 @@ impl LlamaServer {
             .args(["--no-webui", "-np", "1"]);
         match gpu {
             Some(gpu) => command.args(["-ngl", "99", "--device", gpu]),
+            // Apple Silicon shares its memory with Metal: the GPU is always the faster one.
+            None if cfg!(target_os = "macos") => command.args(["-ngl", "99"]),
             // Without it a build with a GPU backend offloads on its own.
             None => command.args(["--device", "none"]),
         };
@@ -384,6 +386,12 @@ fn free_port() -> Result<u16, EngineError> {
         .map(|a| a.port())
         .map_err(|e| other(format!("no free port: {e}")))
 }
+
+/// The file name of llama.cpp's server.
+#[cfg(windows)]
+pub const EXE: &str = "llama-server.exe";
+#[cfg(not(windows))]
+pub const EXE: &str = "llama-server";
 
 /// Keeps a console program from opening a window of its own when the worker has none.
 #[cfg(windows)]

@@ -73,7 +73,7 @@ fn every_recorded_answer_gives_the_text_the_benchmark_scored() {
             }
             Ok(recorded.answer.clone())
         };
-        match improve(&case.text, &case.pool, &case.heard, case.typed, &mut ask) {
+        match improve(&case.text, &case.pool, &case.heard, case.typed, true, &mut ask) {
             Err(e) => wrong.push(e),
             Ok(done) => {
                 if next != case.asks.len() {
@@ -395,7 +395,7 @@ fn a_long_text_is_improved_in_pieces_cut_at_sentence_ends() {
 #[test]
 fn a_text_too_short_to_ask_stands_and_the_model_is_not_asked() {
     let mut ask = |_: &Ask| -> Result<String, ()> { panic!("asked") };
-    let done = improve("sí, hazlo", &[], &[], false, &mut ask).unwrap();
+    let done = improve("sí, hazlo", &[], &[], false, true, &mut ask).unwrap();
     assert_eq!((done.text.as_str(), done.asked), ("sí, hazlo", 0));
 }
 
@@ -405,14 +405,14 @@ fn a_refused_piece_stands_and_a_failure_to_ask_is_an_error() {
     let mut answer = |_: &Ask| -> Result<String, ()> {
         Ok("Claro, aquí tienes todo lo que pediste al respecto.".into())
     };
-    let done = improve(said, &[], &[], false, &mut answer).unwrap();
+    let done = improve(said, &[], &[], false, true, &mut answer).unwrap();
     assert_eq!(
         (done.text.as_str(), done.refused.as_slice()),
         (said, &["support"][..])
     );
     let mut fail = |_: &Ask| -> Result<String, &str> { Err("down") };
     assert_eq!(
-        improve(said, &[], &[], false, &mut fail).unwrap_err(),
+        improve(said, &[], &[], false, true, &mut fail).unwrap_err(),
         "down"
     );
 }
