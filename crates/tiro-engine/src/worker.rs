@@ -256,10 +256,15 @@ pub fn run(options: Options) -> i32 {
 /// Downloads `part` into `home`, one `Install` event per step on stdout. Killing the process
 /// cancels it; the `.part` file is resumed by the next run.
 fn install(home: &Path, part: VoicePart) -> i32 {
-    let out = Out(Arc::new(Mutex::new(io::stdout())));
-    let never = AtomicBool::new(false);
-    let result = crate::install::install(home, part, &never, &mut |state, done, total| {
-        out.emit(&Event::Install { part, state, done, total });
+    // Nobody reads the progress any more (the app quit): the download stops, its `.part`
+    // kept for the next run.
+    let gone = AtomicBool::new(false);
+    let mut stdout = io::stdout();
+    let result = crate::install::install(home, part, &gone, &mut |state, done, total| {
+        let event = Event::Install { part, state, done, total };
+        if wire::write_event(&mut stdout, &event).is_err() {
+            gone.store(true, Ordering::SeqCst);
+        }
     });
     match result {
         Ok(()) => 0,

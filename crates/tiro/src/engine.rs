@@ -156,5 +156,50 @@ pub fn spawn_quiet(cmd: &mut Command, home: &std::path::Path) -> std::io::Result
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    cmd.spawn()
+    let child = cmd.spawn()?;
+    #[cfg(windows)]
+    tie_to_this_process(&child);
+    Ok(child)
+}
+
+/// Puts `child` in a job that closes with Tiro, so that the engine and the `llama-server` it
+/// starts end when Tiro does, even when Tiro is killed: about 5 GB of models never outlive
+/// the app.
+#[cfg(windows)]
+fn tie_to_this_process(child: &Child) {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::OnceLock;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    // The job's handle stays open for the life of the process; the system closes it, and
+    // with it the job's processes, when Tiro ends.
+    static JOB: OnceLock<usize> = OnceLock::new();
+    let job = *JOB.get_or_init(|| {
+        // SAFETY: a new unnamed job, given the kill-on-close limit through a zeroed struct of
+        // the size the call expects.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return 0;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                &info as *const _ as *const _,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            job as usize
+        }
+    });
+    if job != 0 {
+        // SAFETY: both handles are live; failure leaves the child as it was.
+        unsafe {
+            AssignProcessToJobObject(job as _, child.as_raw_handle() as _);
+        }
+    }
 }
