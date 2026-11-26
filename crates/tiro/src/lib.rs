@@ -58,6 +58,15 @@ pub fn App() -> impl IntoElement {
         || !store.speech_installed.get_untracked();
     store.dashboard.set(first);
     on_reopen(move || store.dashboard.set(true));
+    // The installer may have answered the start-at-login question already.
+    let a = app.clone();
+    spawn(async move {
+        let on = nsh_core::element::desktop::launch_at_login().await;
+        a.store.launch_at_login.set(on);
+        if on {
+            app::change_settings(&a, |s| s.first_run_done = true);
+        }
+    });
     spawn(async move {
         loop {
             next_second_instance().await;
