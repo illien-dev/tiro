@@ -42,11 +42,13 @@ pub struct Settings {
     pub first_run_done: bool,
 }
 
-/// The default shortcut: one no common app uses.
+/// The default shortcut: one no common app uses. On Windows it holds no Alt: releasing Alt
+/// moves the focus of the app in front (Notepad, browsers) to its menu bar, and the paste
+/// is lost.
 pub const DEFAULT_SHORTCUT: &str = if cfg!(target_os = "macos") {
     "ctrl+alt+cmd+space"
 } else {
-    "ctrl+alt+space"
+    "ctrl+shift+space"
 };
 
 impl Default for Settings {
@@ -67,7 +69,14 @@ impl Settings {
     pub fn load(path: &Path) -> Settings {
         std::fs::read(path)
             .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
+            // A file saved by Windows tools may start with a byte order mark.
+            .and_then(|b| serde_json::from_slice(b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&b)).ok())
+            .map(|mut s: Settings| {
+                if cfg!(windows) && s.shortcut.split('+').any(|k| k == "alt") {
+                    s.shortcut = DEFAULT_SHORTCUT.into();
+                }
+                s
+            })
             .unwrap_or_default()
     }
 

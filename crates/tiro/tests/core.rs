@@ -16,6 +16,8 @@ fn settings_round_trip_and_defaults_on_garbage() {
     s.shortcut = "ctrl+shift+space".into();
     s.save(&path).unwrap();
     assert_eq!(Settings::load(&path), s);
+    std::fs::write(&path, b"\xEF\xBB\xBF{\"shortcut\":\"ctrl+shift+space\"}").unwrap();
+    assert_eq!(Settings::load(&path).shortcut, "ctrl+shift+space");
     std::fs::write(&path, b"{not json").unwrap();
     assert_eq!(Settings::load(&path), Settings::default());
     assert_eq!(Polish::Off.flags(), (false, false));
@@ -311,4 +313,13 @@ fn a_single_loud_reading_moves_the_bars_only_part_way() {
     let mut shown = [0.0; 7];
     tiro::app::smooth(&mut shown, &[1.0; 7]);
     assert!(shown[3] > 0.0 && shown[3] < 0.5, "{shown:?}");
+}
+
+#[cfg(windows)]
+#[test]
+fn an_alt_shortcut_is_moved_to_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    std::fs::write(&path, br#"{"shortcut":"ctrl+alt+space"}"#).unwrap();
+    assert_eq!(Settings::load(&path).shortcut, "ctrl+shift+space");
 }

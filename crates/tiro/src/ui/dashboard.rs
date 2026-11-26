@@ -293,10 +293,10 @@ fn settings(app: App) -> impl IntoElement {
             ("ctrl+shift+space", "⌃⇧Espacio"),
         ]
     } else {
+        // No Alt: releasing it moves the focus of the app in front to its menu bar.
         vec![
-            ("ctrl+alt+space", "Ctrl+Alt+Espacio"),
             ("ctrl+shift+space", "Ctrl+Shift+Espacio"),
-            ("ctrl+alt+d", "Ctrl+Alt+D"),
+            ("ctrl+shift+f12", "Ctrl+Shift+F12"),
         ]
     };
     let current_shortcut = move || {
@@ -369,7 +369,7 @@ fn shortcuts_static(s: &str) -> &'static str {
         "ctrl+alt+cmd+space",
         "ctrl+alt+space",
         "ctrl+shift+space",
-        "ctrl+alt+d",
+        "ctrl+shift+f12",
     ]
     .into_iter()
     .find(|k| *k == s)

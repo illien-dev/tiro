@@ -12,7 +12,7 @@ Dictado local para el escritorio. Pulsa un atajo, habla y el texto aparece en la
 
 | | Windows | macOS |
 |---|---|---|
-| Dictar / terminar | `Ctrl+Alt+Espacio` | `⌃⌥⌘Espacio` |
+| Dictar / terminar | `Ctrl+Shift+Espacio` | `⌃⌥⌘Espacio` |
 | Insertar el texto revisado | `Ctrl+Enter` | `⌘↩` |
 | Cancelar o descartar | `Esc` | `Esc` |
 

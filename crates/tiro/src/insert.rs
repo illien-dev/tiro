@@ -23,6 +23,11 @@ pub fn remember() -> Option<Target> {
     sys::foreground().map(Target)
 }
 
+/// What `target` is called: its window's title (Windows) or its app's name (macOS).
+pub fn describe(target: Target) -> Option<String> {
+    sys::describe(target.0).filter(|s| !s.trim().is_empty())
+}
+
 /// Pastes `text` into `target`, restoring the clipboard after; blocks for about half a
 /// second, so call it off the UI thread.
 pub fn insert(target: Option<Target>, text: &str) -> Inserted {
@@ -33,11 +38,21 @@ pub fn insert(target: Option<Target>, text: &str) -> Inserted {
     let Some(Target(t)) = target else {
         return Inserted::Copied;
     };
-    if !sys::bring_to_front(t) {
-        return Inserted::Copied;
+    // The review window closes as this starts, and the system then activates some other
+    // window: let it, then bring the target back, and paste only while it is in front, so
+    // the text never lands in a third app.
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    let mut ready = false;
+    for _ in 0..3 {
+        if sys::bring_to_front(t) {
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            if sys::is_front(t) {
+                ready = true;
+                break;
+            }
+        }
     }
-    std::thread::sleep(std::time::Duration::from_millis(80));
-    if !sys::paste() {
+    if !ready || !sys::paste_into(t) {
         return Inserted::Copied;
     }
     std::thread::sleep(RESTORE_AFTER);
@@ -50,14 +65,6 @@ pub fn insert(target: Option<Target>, text: &str) -> Inserted {
 /// Puts `text` on the clipboard.
 pub fn copy(text: &str) -> bool {
     sys::set_clipboard_text(text)
-}
-
-/// Called when the shortcut fires, its modifiers still held: on Windows a neutral key
-/// (vkE8, assigned to nothing) is pressed so that releasing Alt is not a lone Alt, which
-/// would put the app in front into its menu bar and swallow the paste. AutoHotkey does the
-/// same.
-pub fn mask_menu_key() {
-    sys::mask_menu_key()
 }
 
 /// Whether the system lets Tiro send keys to other apps (macOS Accessibility; always on
@@ -80,7 +87,7 @@ mod sys {
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_CONTROL,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindow, SetForegroundWindow,
+        GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, SetForegroundWindow,
         ShowWindow, SW_RESTORE,
     };
 
@@ -97,6 +104,13 @@ mod sys {
             GetWindowThreadProcessId(h, &mut pid);
             (pid != GetCurrentProcessId()).then_some(h as isize)
         }
+    }
+
+    pub fn describe(t: isize) -> Option<String> {
+        let mut buf = [0u16; 256];
+        // SAFETY: a buffer of the length given.
+        let n = unsafe { GetWindowTextW(t as HWND, buf.as_mut_ptr(), buf.len() as i32) };
+        (n > 0).then(|| String::from_utf16_lossy(&buf[..n as usize]))
     }
 
     pub fn bring_to_front(t: isize) -> bool {
@@ -135,16 +149,14 @@ mod sys {
         }
     }
 
-    pub fn mask_menu_key() {
-        let inputs = [key(0xE8, false), key(0xE8, true)];
-        // SAFETY: a valid array of keyboard inputs and its length.
-        unsafe {
-            SendInput(
-                inputs.len() as u32,
-                inputs.as_ptr(),
-                std::mem::size_of::<INPUT>() as i32,
-            );
-        }
+    pub fn is_front(t: isize) -> bool {
+        // SAFETY: a query.
+        unsafe { GetForegroundWindow() == t as HWND }
+    }
+
+    /// Pastes, checking once more right before that `t` is still in front.
+    pub fn paste_into(t: isize) -> bool {
+        is_front(t) && paste()
     }
 
     pub fn paste() -> bool {
@@ -264,6 +276,11 @@ mod sys {
         (pid as u32 != std::process::id()).then_some(pid as isize)
     }
 
+    pub fn describe(t: isize) -> Option<String> {
+        let app = NSRunningApplication::runningApplicationWithProcessIdentifier(t as i32)?;
+        app.localizedName().map(|n| n.to_string())
+    }
+
     pub fn bring_to_front(t: isize) -> bool {
         let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(t as i32)
         else {
@@ -271,6 +288,16 @@ mod sys {
         };
         #[allow(deprecated)]
         app.activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps)
+    }
+
+    pub fn is_front(t: isize) -> bool {
+        NSWorkspace::sharedWorkspace()
+            .frontmostApplication()
+            .is_some_and(|a| a.processIdentifier() as isize == t)
+    }
+
+    pub fn paste_into(t: isize) -> bool {
+        is_front(t) && paste()
     }
 
     pub fn paste() -> bool {
@@ -315,8 +342,6 @@ mod sys {
             pb.setString_forType(&NSString::from_str(text), NSPasteboardTypeString)
         }
     }
-
-    pub fn mask_menu_key() {}
 
     pub fn can_paste() -> bool {
         // SAFETY: a query without arguments.

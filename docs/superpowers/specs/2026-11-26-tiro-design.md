@@ -137,8 +137,12 @@ CI matrix details.
 - **Review keys are global** while the review shows (`Ctrl/Cmd+Enter` insert, `Esc`
   discard): the review window floats without taking the keyboard from the target app, so
   the paste lands where the owner was typing.
-- **Lone-Alt mask:** when the shortcut fires, a neutral key (vkE8) is pressed so that
-  releasing Alt does not open the target app's menu bar.
+- **Default shortcut on Windows is `Ctrl+Shift+Space`:** releasing Alt (in `Ctrl+Alt+Space`)
+  moves the focus of the app in front (Notepad, browsers) to its menu bar and the paste is
+  lost; a neutral-key mask (vkE8) did not prevent it. Saved Alt shortcuts move to the default.
+- **Insert waits for the target:** the review closing lets the system activate another
+  window; the paste goes only after the target is back in front, else the text is copied.
+  The review shows where the text will go.
 - **The first dictation waits for the polisher:** a stop while `llama-server` is still
   starting waits for it (at most its 30 s start limit) instead of skipping the polish.
 - **Polish prompt generalised** from "a message to a coding agent" to "text for any app";

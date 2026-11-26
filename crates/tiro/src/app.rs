@@ -69,6 +69,8 @@ pub struct Store {
     pub shortcut_ok: Signal<Option<bool>>,
     pub launch_at_login: Signal<bool>,
     pub devices: Signal<Vec<String>>,
+    /// Where the text will go: the target window's title, for the review to show.
+    pub target_name: Signal<Option<String>>,
 }
 
 /// What is not a signal: the engine, the session and the history.
@@ -82,6 +84,9 @@ pub struct Core {
     /// The history entry the review shows.
     reviewing: Cell<Option<u64>>,
     registered: RefCell<Option<String>>,
+    /// The app root's owner: work started from a window that closes with it (the review's
+    /// Insert) runs under it, or it would be cancelled with the window.
+    root: Owner,
 }
 
 pub type App = Rc<Core>;
@@ -130,6 +135,7 @@ pub fn start() -> App {
         shortcut_ok: signal(None),
         launch_at_login: signal(false),
         devices: signal(Vec::new()),
+        target_name: signal(None),
     };
     let app = Rc::new(Core {
         store,
@@ -140,6 +146,7 @@ pub fn start() -> App {
         started_at: Cell::new(0),
         reviewing: Cell::new(None),
         registered: RefCell::new(None),
+        root: Owner::current(),
     });
     check_models(&app);
     read_engine(app.clone(), Arc::new(Mutex::new(rx)));
@@ -193,7 +200,9 @@ pub fn toggle(app: &App, sandbox: bool) {
         return;
     }
     if s.phase.get_untracked() == Phase::Idle && !sandbox {
-        app.target.set(insert::remember());
+        let target = insert::remember();
+        app.target.set(target);
+        s.target_name.set(target.and_then(insert::describe));
     }
     let polish = s.settings.with_untracked(|s| s.polish);
     let polish = if s.polish_installed.get_untracked() {
@@ -455,7 +464,7 @@ pub fn review(app: &App, action: Review) {
             let target = app.target.take();
             let a = app.clone();
             let t = text.clone();
-            spawn(async move {
+            app.root.run(move || spawn(async move {
                 let done = blocking(move || insert::insert(target, &t)).await;
                 let done = done.unwrap_or(Inserted::Failed);
                 if let Some(id) = id {
@@ -474,7 +483,7 @@ pub fn review(app: &App, action: Review) {
                     Inserted::Failed => flash(&a, "No se pudo copiar el texto."),
                 }
                 refresh_history(&a);
-            });
+            }));
         }
     }
     refresh_history(app);
@@ -508,10 +517,7 @@ pub fn change_settings(app: &App, f: impl FnOnce(&mut Settings)) {
 pub fn register_shortcut(app: &App) {
     let keys = app.store.settings.with_untracked(|s| s.shortcut.clone());
     let a = app.clone();
-    let taken = register_global_shortcut(&keys, move || {
-        insert::mask_menu_key();
-        toggle(&a, false)
-    });
+    let taken = register_global_shortcut(&keys, move || toggle(&a, false));
     let ok = app.store.shortcut_ok;
     ok.set(None);
     spawn(async move { ok.set(Some(taken.await)) });

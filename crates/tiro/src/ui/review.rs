@@ -20,10 +20,21 @@ pub fn review(app: App) -> impl IntoElement {
         .gap(px(12.0))
         .bg(move || theme().background)
         .child(
-            text("Tu dictado")
-                .text_size(px(14.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme().foreground),
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .child(
+                    text("Tu dictado")
+                        .text_size(px(14.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                )
+                .child(view().flex_1())
+                .child(note(move || match store.target_name.get() {
+                    Some(name) => format!("Se insertará en: {}", crate::dictation::tail(&name, 48)),
+                    None => "Sin destino: se copiará al portapapeles".to_string(),
+                })),
         )
         .child(
             input()
