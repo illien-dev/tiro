@@ -52,6 +52,7 @@
 //!   "final": "final text",  // what both offline engines answer
 //!   "polished": "Text.",    // the polisher's answer; without it, polish is not installed
 //!   "polish_delay_ms": 0,   // how long the polisher takes to answer
+//!   "polish_start_ms": 0,   // how long the polisher takes to start
 //!   "load_delay_ms": 0,     // how long loading the models takes
 //!   "load_failure": "why",  // loading fails with models_missing and this message
 //!   "open_failure": "microphone_denied",  // the microphone refuses to open
@@ -578,6 +579,9 @@ struct Controller {
     polish_now: bool,
     /// The current dictation's polish may write lists and paragraphs.
     format: bool,
+    /// A stop came while the polisher was still starting: the final pass waits for it
+    /// (at most the server's start limit), so the first dictation is polished too.
+    stop_waiting: bool,
     bands: crate::bands::Bands,
     /// The started polisher while it is not in the pipeline.
     spare: Option<Box<dyn Polisher>>,
@@ -628,6 +632,7 @@ impl Controller {
             polish,
             polish_now: false,
             format: true,
+            stop_waiting: false,
             bands: crate::bands::Bands::new(),
             spare: None,
             starter: None,
@@ -737,6 +742,7 @@ impl Controller {
         self.reopens = 0;
         let terms = self.pool(project);
         self.polish_now = polish;
+        self.stop_waiting = false;
         if let Models::Ready(pipeline) = &mut self.models {
             pipeline.set_format(format);
         }
@@ -791,6 +797,12 @@ impl Controller {
             pending.stop = true;
             return;
         }
+        let listening = matches!(&self.models, Models::Ready(p) if p.listening());
+        if self.polish_now && self.starter.is_some() && listening {
+            self.stop_waiting = true;
+            self.out.state(VoiceState::Transcribing);
+            return;
+        }
         if let Models::Ready(pipeline) = &mut self.models {
             pipeline.stop();
         }
@@ -798,6 +810,7 @@ impl Controller {
     }
 
     fn cancel(&mut self) {
+        self.stop_waiting = false;
         self.close_capture(false);
         if self.pending.take().is_some() {
             self.out.state(VoiceState::Cancelled);
@@ -1051,6 +1064,16 @@ impl Controller {
     }
 
     fn polisher_started(&mut self, result: Result<Box<dyn Polisher>, EngineError>) {
+        self.place_polisher(result);
+        if std::mem::take(&mut self.stop_waiting) {
+            if let Models::Ready(pipeline) = &mut self.models {
+                pipeline.stop();
+            }
+            self.after_pipeline();
+        }
+    }
+
+    fn place_polisher(&mut self, result: Result<Box<dyn Polisher>, EngineError>) {
         if let Some(starter) = self.starter.take() {
             let _ = starter.join();
         }
@@ -1184,6 +1207,7 @@ mod script {
         final_text: String,
         polished: Option<String>,
         polish_delay_ms: u64,
+        polish_start_ms: u64,
         load_delay_ms: u64,
         load_failure: Option<String>,
         open_failure: Option<VoiceFailure>,
@@ -1236,6 +1260,7 @@ mod script {
         }
         let polished = script.polished.clone();
         let polish_delay = Duration::from_millis(script.polish_delay_ms);
+        let polish_start = Duration::from_millis(script.polish_start_ms);
         let devices = script.devices.clone();
         let capture: Box<dyn Capture> = match script.exit_at_start.clone() {
             Some(marker) => Box::new(ExitAtStart {
@@ -1247,7 +1272,7 @@ mod script {
         Ok(Backend {
             capture,
             load: Box::new(move || load(script)),
-            polish: Arc::new(FixedSource(polished, polish_delay)),
+            polish: Arc::new(FixedSource(polished, polish_delay, polish_start)),
             devices,
             keep_warm_unit: Duration::from_secs(1),
         })
@@ -1382,7 +1407,7 @@ mod script {
     }
 
     /// The script's polisher: its answer, after its delay.
-    struct FixedSource(Option<String>, Duration);
+    struct FixedSource(Option<String>, Duration, Duration);
 
     impl PolishSource for FixedSource {
         fn available(&self) -> bool {
@@ -1390,6 +1415,7 @@ mod script {
         }
 
         fn start(&self) -> Result<Box<dyn Polisher>, EngineError> {
+            std::thread::sleep(self.2);
             let fixed = FixedPolisher::new(Ok(self.0.clone().unwrap_or_default()));
             Ok(Box::new(Slow(fixed, self.1)))
         }

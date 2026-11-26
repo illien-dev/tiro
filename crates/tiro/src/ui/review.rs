@@ -10,11 +10,13 @@ pub const HEIGHT: f32 = 280.0;
 
 pub fn review(app: App) -> impl IntoElement {
     let store = app.store;
-    let (a, b, c, d) = (app.clone(), app.clone(), app.clone(), app.clone());
-    on_key("mod+enter", move |_| app::review(&d, Review::Insert));
+    let (a, b, c) = (app.clone(), app.clone(), app.clone());
     view()
         .flex_1()
         .p(px(16.0))
+        .rounded(px(12.0))
+        .border_1()
+        .border_color(move || theme().border)
         .gap(px(12.0))
         .bg(move || theme().background)
         .child(
@@ -36,12 +38,16 @@ pub fn review(app: App) -> impl IntoElement {
                 .border_color(move || theme().input)
                 .text_color(move || theme().foreground),
         )
+        .child(note(if cfg!(target_os = "macos") {
+            "⌘↩ inserta · Esc descarta (queda en el historial)"
+        } else {
+            "Ctrl+Enter inserta · Esc descarta (queda en el historial)"
+        }))
         .child(
             view()
                 .flex_row()
                 .items_center()
                 .gap(px(8.0))
-                .child(note("Ctrl+Enter inserta · Esc descarta (queda en el historial)"))
                 .child(view().flex_1())
                 .child(btn("Descartar", false, move || app::review(&a, Review::Discard)))
                 .child(btn("Copiar", false, move || app::review(&b, Review::Copy)))

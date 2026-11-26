@@ -761,3 +761,19 @@ fn a_text_said_elsewhere_waits_for_the_dictation_and_does_not_cut_its_polish() {
     assert_eq!(committed(&w.seen[dictation]), answer, "its polish stays");
     assert!(dictation < phone_at && done < phone_at, "{:#?}", w.seen);
 }
+
+#[test]
+fn a_stop_before_the_polisher_is_up_waits_for_it() {
+    let text = "please open the settings page now and check the theme";
+    let answer = "Please open the settings page now and check the theme.";
+    let script = json!({ "live": [[text, ""]], "final": text, "polished": answer,
+        "polish_start_ms": 1500 });
+    let mut w = spawn(script, &[]);
+    w.wait("ready", |e| *e == Event::Ready);
+    w.start(1, true);
+    w.wait("live text", |e| is_text(e, VoicePhase::Live));
+    w.send(Command::Stop);
+    let polished = w.wait("the polish", |e| is_text(e, VoicePhase::Polished));
+    assert_eq!(committed(&polished), answer);
+    w.wait_state(VoiceState::Done);
+}

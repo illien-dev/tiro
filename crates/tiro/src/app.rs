@@ -353,7 +353,23 @@ fn flash(app: &App, text: &str) {
     });
 }
 
-/// Copies the session's phase into the store, and holds Escape only while it is needed.
+/// Escape: cancels a dictation, or discards the text under review.
+fn escape(app: &App) {
+    if app.store.phase.get_untracked() == Phase::Review {
+        review(app, Review::Discard);
+    } else {
+        cancel(app);
+    }
+}
+
+/// The keys held while they are needed: Escape from the start of a dictation to the end of
+/// its review, and Ctrl+Enter (Cmd+Enter) to insert during the review. They are global
+/// because the review window floats without taking the keyboard from the app the text goes
+/// to.
+const INSERT_KEYS: &str = "mod+enter";
+
+/// Copies the session's phase into the store, and holds Escape and Ctrl+Enter only while
+/// they are needed.
 fn sync_phase(app: &App) {
     let phase = app.session.borrow().phase;
     let s = &app.store;
@@ -363,16 +379,28 @@ fn sync_phase(app: &App) {
             s.bands.set([0.0; BANDS]);
         }
     }
-    let wants_escape = matches!(phase, Phase::Recording | Phase::Finishing);
-    let mut registered = app.registered.borrow_mut();
-    if wants_escape && registered.is_none() {
+    let wants_escape = matches!(phase, Phase::Recording | Phase::Finishing | Phase::Review);
+    let wants_insert = phase == Phase::Review;
+    let mut held = app.registered.borrow_mut();
+    let has_escape = held.as_deref().is_some();
+    if wants_escape && !has_escape {
         let a = app.clone();
-        let _ = register_global_shortcut("escape", move || cancel(&a));
-        *registered = Some("escape".into());
-    } else if !wants_escape && registered.is_some() {
+        let _ = register_global_shortcut("escape", move || escape(&a));
+    } else if !wants_escape && has_escape {
         unregister_global_shortcut("escape");
-        *registered = None;
     }
+    let has_insert = held.as_deref() == Some(INSERT_KEYS);
+    if wants_insert && !has_insert {
+        let a = app.clone();
+        let _ = register_global_shortcut(INSERT_KEYS, move || review(&a, Review::Insert));
+    } else if !wants_insert && has_insert {
+        unregister_global_shortcut(INSERT_KEYS);
+    }
+    *held = match (wants_escape, wants_insert) {
+        (_, true) => Some(INSERT_KEYS.into()),
+        (true, false) => Some("escape".into()),
+        _ => None,
+    };
 }
 
 /// What the review window's buttons do.
