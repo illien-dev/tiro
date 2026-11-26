@@ -289,10 +289,14 @@ fn the_client_talks_to_the_engine_and_starts_it_again_after_it_exits() {
 fn bars_follow_their_own_bands_with_the_centre_leading() {
     let mut shown = [0.0; 7];
     for _ in 0..40 {
-        tiro::app::smooth(&mut shown, &[0.3, 0.5, 0.9, 0.95, 0.8, 0.4, 0.3]);
+        // A voice: most energy at 169-823 Hz, little above 1.4 kHz.
+        tiro::app::smooth(&mut shown, &[0.6, 0.9, 0.95, 0.8, 0.5, 0.3, 0.25]);
     }
     let max = shown.iter().copied().fold(0.0, f32::max);
     assert_eq!(max, shown[3], "{shown:?}");
+    // From the middle out: each side falls toward its edge.
+    assert!(shown[3] > shown[2] && shown[2] > shown[1] && shown[1] > shown[0], "{shown:?}");
+    assert!(shown[3] > shown[4] && shown[4] > shown[5] && shown[5] > shown[6], "{shown:?}");
     // Neighbours differ visibly: the quietest bar is under half the loudest.
     let min = shown.iter().copied().fold(1.0, f32::min);
     assert!(min < max * 0.5, "{shown:?}");

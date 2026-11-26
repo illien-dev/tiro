@@ -28,8 +28,12 @@ const FALL: f32 = 0.18;
 const SHARED: f32 = 0.2;
 /// Widens the differences between bands (a band at half the loudest shows at about a third).
 const CONTRAST: f32 = 1.6;
-/// Height of each bar from the centre outward: the middle leads, the sides follow, gently.
-const SHAPE: [f32; 4] = [1.0, 0.9, 0.78, 0.66];
+/// Height of each bar from the centre outward: the middle leads, the sides follow.
+const SHAPE: [f32; 4] = [1.0, 0.86, 0.7, 0.55];
+/// Which band each bar shows, left to right. The bands a voice fills most (287-486 Hz, then
+/// 169-287 and 486-823 Hz) sit in the middle and the weaker ones outward, alternating sides,
+/// so the bars grow from the centre without mirroring into an oval.
+const LAYOUT: [usize; BANDS] = [5, 0, 1, 2, 3, 4, 6];
 
 /// A part being downloaded: bytes done of the total.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -279,9 +283,8 @@ fn handle(app: &App, msg: Msg) {
     sync_phase(app);
 }
 
-/// The bars' targets from the bands heard: gated, each bar its own band (the voice's main
-/// ones, 300 Hz-1.2 kHz, fall in the middle), the differences between them widened, the
-/// middle slightly favoured, then low-passed. The windows animate toward them
+/// The bars' targets from the bands heard: gated, each bar its own band ([`LAYOUT`]), the
+/// differences between them widened, the middle favoured, then low-passed. The windows animate toward them
 /// ([`crate::ui::bars`]).
 pub fn smooth(shown: &mut [f32; BANDS], heard: &[f32; BANDS]) {
     let g = |h: f32| ((h - GATE) / (1.0 - GATE)).clamp(0.0, 1.0);
@@ -291,7 +294,7 @@ pub fn smooth(shown: &mut [f32; BANDS], heard: &[f32; BANDS]) {
     for (i, s) in shown.iter_mut().enumerate() {
         let d = i.abs_diff(centre).min(3);
         let own = if level > 0.0 {
-            level * (b[i] / level).powf(CONTRAST)
+            level * (b[LAYOUT[i]] / level).powf(CONTRAST)
         } else {
             0.0
         };
