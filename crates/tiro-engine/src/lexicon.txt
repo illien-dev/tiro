@@ -1,0 +1,236 @@
+# Well-known technology names the recogniser mishears. One per line: the name, then after "|"
+# how it sounds, written as heard (comma-separated), where the spelling does not say it.
+Python|paiton
+JavaScript|yavascript
+TypeScript|taipscript
+Rust|rast
+Go
+Golang
+Kotlin
+Swift|suift
+Java
+C#|si sharp, ce sharp
+C++|si plus plus, ce más más
+Ruby|rubi
+PHP|pe hache pe
+Dart
+Scala
+Elixir
+Erlang
+Haskell|jaskel
+Lua
+Zig
+Bash
+PowerShell|pauer shel
+SQL|sicuel, ese cu ele
+HTML|hache te eme ele
+CSS|ce ese ese
+JSON|yeison, jason
+YAML|yamel, llamel, yamol
+TOML|tomel
+XML|equis eme ele
+Markdown|marc daun
+React|riact, riac
+React Native|riact neitiv
+Next.js|next yei es, nex js
+Vue|viu
+Nuxt|naxt
+Angular
+Svelte|esvelt
+SvelteKit|esvelt kit
+Astro
+Remix
+Solid
+Qwik|cuic
+Flutter|flater, floter
+Riverpod|ribber pod, river pod
+Bloc
+Node|noud
+Node.js|noud yei es
+Deno|dino
+Bun|ban
+npm|en pe eme
+pnpm|pe en pe eme
+Yarn
+Vite|vit, bit
+Webpack|güeb pac
+esbuild|es bild
+Rollup|rolap
+Turbopack
+Babel
+ESLint|is lint, es lint
+Prettier|pritier
+Biome|baiom
+Jest|yest
+Vitest|vi test, vaitest
+Playwright|plei rait
+Cypress|saipres
+Puppeteer|papetir
+Storybook
+Tailwind|teil güind, tail wind
+Bootstrap|but strap
+Sass
+Redux|ridax
+Zustand|sustand
+tRPC|ti ar pi ci
+GraphQL|graf cu el, graf kiuel
+REST
+gRPC|yi ar pi ci
+WebSocket|web socket, güeb soquet
+WebAssembly|web asembli
+Wasm|guasm, wosm
+Express
+Fastify|fastifai
+NestJS|nest yei es
+Hono|jono
+Django|yango
+Flask
+FastAPI|fast ei pi ai
+Rails|reils
+Laravel
+Spring Boot|espring but
+ASP.NET|ei es pi dot net
+.NET|dot net
+Tokio|tokyo
+Axum|axam
+Actix
+Serde|serd, serdi
+Cargo
+Clippy|clipi
+rustfmt|rast efe eme te, rust fmt
+Tauri|tauri, tori
+Electron
+Qt|kiut, cu te
+PostgreSQL|postgres cu el, posgres
+Postgres|posgres, pos gres
+MySQL|mai sicuel, mai ese cu ele
+SQLite|sicuel ait, es cu lait, escuelait
+MongoDB|mongo de be, mongo di bi
+Redis
+Kafka
+RabbitMQ|rabit em kiu
+Elasticsearch|elastic serch
+DynamoDB|dainamo di bi
+Supabase|supabeis
+Firebase|fairbeis
+Prisma
+Drizzle|drisel
+SQLAlchemy|sicuel alquemi
+Docker|doquer, doker
+Docker Compose|doquer compous
+Kubernetes|cubernetis, cooper netties, kubernetis
+kubectl|cube cuddle, cube control, kiub control, cubectl
+Helm|jelm
+Terraform
+Ansible|ansibol
+Nginx|engine x, enyinex
+Caddy|cadi
+Apache|apachi
+GitHub|guit jab, git hab, guijab
+GitLab|guit lab
+Bitbucket|bit baquet
+Git|guit
+GitHub Actions|guit jab actions
+Jenkins|yenkins
+CircleCI|sercol ci ai
+Vercel|versel
+Netlify|netlifai
+Cloudflare|claud fler
+AWS|a doble u ese, ei dablyu es
+Azure|asur, ayur
+GCP|yi ci pi
+Heroku|jeroku
+Linux|linucs
+Ubuntu
+Debian
+macOS|mac o ese
+Windows|güindous
+WSL|doble u ese ele
+Vim
+Neovim|nio vim
+VS Code|vi es coud, ve ese code
+Cursor
+Zed
+JetBrains|yet breins
+Xcode|ex coud
+Android Studio
+Figma
+Jira|yira
+Linear|linier
+Slack|eslac
+Notion|noushon
+pytest|pie test, pai test
+pip
+Poetry|poetri
+uv
+Ruff|raf
+NumPy|nam pai
+pandas
+Polars
+PyTorch|pai torch
+TensorFlow|tensor flou
+Jupyter|yupiter
+scikit-learn|saikit lern
+Hugging Face|joguin feis
+LangChain|lang chein
+OpenAI|open ei ai
+Anthropic|antropic
+Claude|clod, cloud
+Claude Code|clod code, cloud code
+Codex
+Gemini|yemini, yeminai
+Llama|yama
+Ollama|oyama
+llama.cpp|yama ce pe pe, llama cpp
+Whisper|güisper
+MCP|eme ce pe
+API|a pe i, ei pi ai
+SDK|ese de ka
+CLI|ce ele i, si el ai
+CI|ci ai, ce i
+OAuth|o auz, ou oz
+JWT|yot, jota doble u te
+SSH|ese ese hache
+HTTP|hache te te pe
+HTTPS|hache te te pe ese
+URL|u erre ele
+UUID|u u i de
+regex|réyex, reguex
+localhost|local jost
+middleware|midelwer
+endpoint|end point
+frontend|front end
+backend|bac end
+webhook|web juk, güeb juk
+hook|juk, juc
+worktree|worktri, work tri
+commit|comit
+rebase|ribeis
+merge|merch
+pull request|pul ricuest
+branch|branch
+checkout|chec aut
+stash|estach
+deploy|diploi
+build|bild
+debounce|dibauns
+throttle|zrotel
+cache|cach, caché
+mutex|miutex
+async|eisinc, asinc
+await|agüeit, a weit
+boolean|bulean
+string|estrin
+null|nul
+widget|güiyet, guiyet, uiyet
+scroll|escrol
+layout|leiaut
+sidebar|said bar
+tooltip|tul tip
+checkbox|chec box
+dropdown|drop daun
+breakpoint|breic point
+refactor
+linter
+runtime|rantaim
+framework|freimgüerc

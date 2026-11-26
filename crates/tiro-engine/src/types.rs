@@ -1,0 +1,85 @@
+//! The dictation's states and reasons, shared by the worker and the app.
+
+use serde::{Deserialize, Serialize};
+
+/// A model part voice dictation needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoicePart {
+    /// The speech-to-text models.
+    Speech,
+    /// The model that polishes the text. It also writes the sessions' titles and
+    /// descriptions, so installing it does not need `voice.enabled`.
+    Polish,
+}
+
+/// Where a dictation stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceState {
+    /// The models and the microphone are being got ready.
+    Preparing,
+    /// The microphone is open and speech is being heard.
+    Listening,
+    /// The microphone is closed and the last speech is being turned into text.
+    Transcribing,
+    /// The text is being polished.
+    Polishing,
+    /// Finished; the final text was delivered.
+    Done,
+    /// Thrown away by `voice_cancel`, or ended with nothing said (`reason` `no_speech`).
+    Cancelled,
+    /// Ended by a failure; see `reason`.
+    Failed,
+}
+
+/// Why a dictation failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceFailure {
+    /// This computer has no microphone.
+    NoMicrophone,
+    /// The system does not let Tiro use the microphone.
+    MicrophoneDenied,
+    /// A model part is not installed.
+    ModelsMissing,
+    /// The process that listens stopped unexpectedly.
+    WorkerCrashed,
+    /// The dictation went past the longest one allowed.
+    TooLong,
+    /// Nothing was said: the dictation stopped with no speech heard. Comes with `cancelled`,
+    /// never with `failed`.
+    NoSpeech,
+    /// Anything else; `message` says what.
+    Other,
+}
+
+/// How far the text of an utterance has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoicePhase {
+    /// Heard while the owner still speaks; may be corrected.
+    Live,
+    /// The utterance ended and its text is settled.
+    Final,
+    /// The text after polishing, sent once the polish is accepted.
+    Polished,
+}
+
+/// Where the install of a model part stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceInstallState {
+    /// Bytes are coming in.
+    Downloading,
+    /// The download is being checked.
+    Verifying,
+    /// Installed and ready.
+    Installed,
+    /// Deleted by `voice_uninstall`.
+    Removed,
+    /// Stopped by `voice_install_cancel`.
+    Cancelled,
+    /// Ended by a failure; see `reason`.
+    Failed,
+}

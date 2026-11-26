@@ -1,0 +1,75 @@
+//! The worker's line protocol: `argozd` writes [`Command`]s to its stdin, the worker writes
+//! [`Event`]s to its stdout. One JSON object per line, tagged by `"type"` in snake_case.
+
+use crate::types::{VoiceFailure, VoicePhase, VoiceState};
+use serde::{Deserialize, Serialize};
+use std::io::{self, Write};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Command {
+    /// Load the models (and the project's vocabulary) ahead of the first utterance.
+    Prepare {
+        project: Option<PathBuf>,
+    },
+    Start {
+        utterance: u64,
+        project: Option<PathBuf>,
+        polish: bool,
+    },
+    Stop,
+    Cancel,
+    Shutdown,
+    /// Polish `text`, said elsewhere (a phone), as a dictation's final text is polished:
+    /// with the terms of `project`, behind the same guard. Answered with `Polished` of the
+    /// same `request`.
+    /// `typed` says the text was written by hand: nobody misheard it, so only the project's
+    /// own terms are candidates.
+    Polish {
+        request: u64,
+        text: String,
+        project: Option<PathBuf>,
+        #[serde(default)]
+        typed: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Event {
+    Ready,
+    State {
+        state: VoiceState,
+        reason: Option<VoiceFailure>,
+        message: Option<String>,
+    },
+    Text {
+        utterance: u64,
+        phase: VoicePhase,
+        committed: String,
+        tentative: String,
+    },
+    Level {
+        level: f32,
+    },
+    /// The answer to `Polish`: the polished text, or `None` when the text stands (no polish
+    /// model, the polisher failed or was too slow, or the guard threw its answer out).
+    Polished {
+        request: u64,
+        text: Option<String>,
+    },
+}
+
+/// Parses one line of the worker's stdin.
+pub fn read_command(line: &str) -> Result<Command, String> {
+    serde_json::from_str(line.trim()).map_err(|e| e.to_string())
+}
+
+/// Writes `e` as one line and flushes, so the reader sees it at once.
+pub fn write_event(out: &mut impl Write, e: &Event) -> io::Result<()> {
+    let mut line = serde_json::to_vec(e).map_err(io::Error::other)?;
+    line.push(b'\n');
+    out.write_all(&line)?;
+    out.flush()
+}

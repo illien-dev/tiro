@@ -1,0 +1,31 @@
+[package]
+name = "tiro-engine"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "tiro-engine"
+path = "src/main.rs"
+
+[features]
+# Fakes for the tests of this crate and of the app's tests that talk to the worker.
+testing = []
+
+[dependencies]
+cpal = "0.18"
+libloading = "0.9"
+realfft = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+# TLS for the model downloads through the operating system; the local llama-server is plain HTTP.
+ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
+
+[dev-dependencies]
+tiro-engine = { path = ".", features = ["testing"] }
+tempfile = "3"
