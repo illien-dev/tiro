@@ -18,6 +18,7 @@ const BAR_MAX: f32 = 28.0;
 const LIVE_CHARS: usize = 150;
 
 pub fn overlay(store: Store) -> impl IntoElement {
+    let bars = crate::ui::bars::animated(store);
     let live = move || {
         let s = store.live.get();
         tail(&s, LIVE_CHARS).to_string()
@@ -74,7 +75,7 @@ pub fn overlay(store: Store) -> impl IntoElement {
                                 .rounded(px(BAR_W / 2.0))
                                 .bg(rgb(0xffffff))
                                 .h(move || {
-                                    let v = store.bands.with(|b| b[i]);
+                                    let v = bars.with(|b| b[i]);
                                     px(BAR_BASE + (BAR_MAX - BAR_BASE) * v)
                                 })
                         })

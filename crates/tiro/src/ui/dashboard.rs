@@ -209,6 +209,7 @@ fn status_line(ok: impl Fn() -> bool + Copy + 'static, yes: &'static str, no: &'
 }
 
 fn mini_bars(store: Store) -> impl IntoElement {
+    let bars = crate::ui::bars::animated(store);
     view()
         .flex_row()
         .items_center()
@@ -221,7 +222,7 @@ fn mini_bars(store: Store) -> impl IntoElement {
             (0..tiro_engine::wire::BANDS)
                 .map(move |i| {
                     view().w(px(4.0)).rounded(px(2.0)).bg(rgb(0xffffff)).h(move || {
-                        px(3.0 + 20.0 * store.bands.with(|b| b[i]))
+                        px(3.0 + 20.0 * bars.with(|b| b[i]))
                     })
                 })
                 .collect::<Vec<_>>(),

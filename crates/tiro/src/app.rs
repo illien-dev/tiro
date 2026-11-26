@@ -17,11 +17,16 @@ use tiro_engine::manifest;
 use tiro_engine::types::{VoiceInstallState, VoicePart, VoiceState};
 use tiro_engine::wire::{Event, BANDS};
 
-/// Bars at rest; levels under this stay at rest (room noise).
+/// Levels under this stay at rest (room noise).
 const GATE: f32 = 0.18;
-/// How fast a bar follows its band up and down, per 20 ms.
-const ATTACK: f32 = 0.65;
-const RELEASE: f32 = 0.35;
+/// How much of each new 20 ms reading goes into a bar's target, rising and falling: a
+/// low-pass that takes out the microphone's flicker before the bars' spring animates it.
+const RISE: f32 = 0.35;
+const FALL: f32 = 0.18;
+/// How much each bar takes of the voice's overall level, the rest from its own bands.
+const SHARED: f32 = 0.6;
+/// Height of each bar from the centre outward: the middle leads, the sides follow.
+const SHAPE: [f32; 4] = [1.0, 0.82, 0.62, 0.44];
 
 /// A part being downloaded: bytes done of the total.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -271,14 +276,27 @@ fn handle(app: &App, msg: Msg) {
     sync_phase(app);
 }
 
-/// A bar's shown level moves toward its band's: fast up, a little slower down, and rests
-/// under the gate.
-fn smooth(shown: &mut [f32; BANDS], heard: &[f32; BANDS]) {
-    for (s, &h) in shown.iter_mut().zip(heard) {
-        let target = ((h - GATE) / (1.0 - GATE)).clamp(0.0, 1.0);
-        let k = if target > *s { ATTACK } else { RELEASE };
+/// The bars' targets from the bands heard: gated, laid out from the centre outward and
+/// mirrored (the voice's main bands in the middle, the outer ones on the sides), then
+/// low-passed. The windows animate toward them ([`crate::ui::bars`]).
+pub fn smooth(shown: &mut [f32; BANDS], heard: &[f32; BANDS]) {
+    let g = |h: f32| ((h - GATE) / (1.0 - GATE)).clamp(0.0, 1.0);
+    let b: Vec<f32> = heard.iter().map(|&h| g(h)).collect();
+    let level = b.iter().copied().fold(0.0, f32::max);
+    // Bands by distance from the centre: 300 Hz-1.2 kHz in the middle, then outward.
+    let by_distance = [
+        (b[2] + b[3] + b[4]) / 3.0,
+        (b[1] + b[4]) / 2.0,
+        (b[0] + b[5]) / 2.0,
+        b[6],
+    ];
+    let centre = BANDS / 2;
+    for (i, s) in shown.iter_mut().enumerate() {
+        let d = i.abs_diff(centre).min(3);
+        let target = SHAPE[d] * (SHARED * level + (1.0 - SHARED) * by_distance[d]);
+        let k = if target > *s { RISE } else { FALL };
         *s += (target - *s) * k;
-        if *s < 0.01 {
+        if *s < 0.005 {
             *s = 0.0;
         }
     }

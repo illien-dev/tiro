@@ -284,3 +284,26 @@ fn the_client_talks_to_the_engine_and_starts_it_again_after_it_exits() {
         engine.shutdown();
     }
 }
+
+#[test]
+fn bars_grow_from_the_centre_and_mirror() {
+    let mut shown = [0.0; 7];
+    for _ in 0..30 {
+        tiro::app::smooth(&mut shown, &[0.3, 0.5, 0.9, 0.95, 0.8, 0.4, 0.3]);
+    }
+    assert!(shown[3] > shown[2] && shown[2] > shown[1] && shown[1] > shown[0], "{shown:?}");
+    for i in 0..3 {
+        assert!((shown[i] - shown[6 - i]).abs() < 1e-6, "{shown:?}");
+    }
+    // Room noise under the gate leaves them at rest.
+    let mut quiet = [0.0; 7];
+    tiro::app::smooth(&mut quiet, &[0.1; 7]);
+    assert_eq!(quiet, [0.0; 7]);
+}
+
+#[test]
+fn a_single_loud_reading_moves_the_bars_only_part_way() {
+    let mut shown = [0.0; 7];
+    tiro::app::smooth(&mut shown, &[1.0; 7]);
+    assert!(shown[3] > 0.0 && shown[3] < 0.5, "{shown:?}");
+}
