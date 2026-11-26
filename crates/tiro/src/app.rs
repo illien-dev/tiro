@@ -328,6 +328,9 @@ fn finish(app: &App, outcome: Outcome) {
                 let id = save(app, heard, polished, false);
                 app.reviewing.set(Some(id));
                 s.review.set(text);
+                if !s.settings.with_untracked(|s| s.confirm) {
+                    review(app, Review::Insert);
+                }
             }
         }
         Outcome::Nothing => {
@@ -385,17 +388,25 @@ fn flash(app: &App, text: &str) {
     });
 }
 
-/// Escape: cancels a dictation, or discards the text under review.
+/// Escape: ends the dictation (as the shortcut does, so its text goes on to be inserted),
+/// or discards the text under review.
 fn escape(app: &App) {
-    if app.store.phase.get_untracked() == Phase::Review {
-        review(app, Review::Discard);
-    } else {
-        cancel(app);
+    match app.store.phase.get_untracked() {
+        Phase::Recording => toggle(app, false),
+        Phase::Review => review(app, Review::Discard),
+        _ => {}
     }
 }
 
-/// The keys held while they are needed: Escape from the start of a dictation to the end of
-/// its review, and Ctrl+Enter (Cmd+Enter) to insert during the review. They are global
+/// The overlay's stop button: as the shortcut.
+pub fn stop(app: &App) {
+    if app.store.phase.get_untracked() == Phase::Recording {
+        toggle(app, false);
+    }
+}
+
+/// The keys held while they are needed: Escape while recording (stop) and during the review
+/// (discard), and Ctrl+Enter (Cmd+Enter) to insert during the review. They are global
 /// because the review window floats without taking the keyboard from the app the text goes
 /// to.
 const INSERT_KEYS: &str = "mod+enter";
@@ -411,7 +422,7 @@ fn sync_phase(app: &App) {
             s.bands.set([0.0; BANDS]);
         }
     }
-    let wants_escape = matches!(phase, Phase::Recording | Phase::Finishing | Phase::Review);
+    let wants_escape = matches!(phase, Phase::Recording | Phase::Review);
     let wants_insert = phase == Phase::Review;
     let mut held = app.registered.borrow_mut();
     let has_escape = held.as_deref().is_some();
@@ -517,7 +528,10 @@ pub fn change_settings(app: &App, f: impl FnOnce(&mut Settings)) {
 pub fn register_shortcut(app: &App) {
     let keys = app.store.settings.with_untracked(|s| s.shortcut.clone());
     let a = app.clone();
-    let taken = register_global_shortcut(&keys, move || toggle(&a, false));
+    let taken = register_global_shortcut(&keys, move || {
+        insert::mask_menu_key();
+        toggle(&a, false)
+    });
     let ok = app.store.shortcut_ok;
     ok.set(None);
     spawn(async move { ok.set(Some(taken.await)) });

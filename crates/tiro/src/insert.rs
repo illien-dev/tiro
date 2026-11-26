@@ -67,6 +67,14 @@ pub fn copy(text: &str) -> bool {
     sys::set_clipboard_text(text)
 }
 
+/// Called when the shortcut fires, its keys still held. Releasing Alt after Ctrl+Alt sends
+/// the app in front (Notepad, browsers) to its menu bar, where the paste is lost; a Ctrl
+/// released and pressed again while Alt is down cancels that (measured on Notepad: a
+/// neutral key such as vkE8, Shift or F24 does not). Nothing is sent when Alt is not down.
+pub fn mask_menu_key() {
+    sys::mask_menu_key()
+}
+
 /// Whether the system lets Tiro send keys to other apps (macOS Accessibility; always on
 /// Windows).
 pub fn can_paste() -> bool {
@@ -146,6 +154,27 @@ mod sys {
                     dwExtraInfo: 0,
                 },
             },
+        }
+    }
+
+    pub fn mask_menu_key() {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU};
+        // SAFETY: key state queries and a valid array of keyboard inputs.
+        unsafe {
+            if GetAsyncKeyState(VK_MENU as i32) >= 0 {
+                return;
+            }
+            let ctrl_down = GetAsyncKeyState(VK_CONTROL as i32) < 0;
+            let inputs = if ctrl_down {
+                [key(VK_CONTROL, true), key(VK_CONTROL, false)]
+            } else {
+                [key(VK_CONTROL, false), key(VK_CONTROL, true)]
+            };
+            SendInput(
+                inputs.len() as u32,
+                inputs.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32,
+            );
         }
     }
 
@@ -342,6 +371,8 @@ mod sys {
             pb.setString_forType(&NSString::from_str(text), NSPasteboardTypeString)
         }
     }
+
+    pub fn mask_menu_key() {}
 
     pub fn can_paste() -> bool {
         // SAFETY: a query without arguments.

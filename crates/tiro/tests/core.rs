@@ -314,12 +314,3 @@ fn a_single_loud_reading_moves_the_bars_only_part_way() {
     tiro::app::smooth(&mut shown, &[1.0; 7]);
     assert!(shown[3] > 0.0 && shown[3] < 0.5, "{shown:?}");
 }
-
-#[cfg(windows)]
-#[test]
-fn an_alt_shortcut_is_moved_to_the_default() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("settings.json");
-    std::fs::write(&path, br#"{"shortcut":"ctrl+alt+space"}"#).unwrap();
-    assert_eq!(Settings::load(&path).shortcut, "ctrl+shift+space");
-}

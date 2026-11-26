@@ -137,9 +137,14 @@ CI matrix details.
 - **Review keys are global** while the review shows (`Ctrl/Cmd+Enter` insert, `Esc`
   discard): the review window floats without taking the keyboard from the target app, so
   the paste lands where the owner was typing.
-- **Default shortcut on Windows is `Ctrl+Shift+Space`:** releasing Alt (in `Ctrl+Alt+Space`)
-  moves the focus of the app in front (Notepad, browsers) to its menu bar and the paste is
-  lost; a neutral-key mask (vkE8) did not prevent it. Saved Alt shortcuts move to the default.
+- **Alt is masked when the shortcut fires:** releasing Alt after Ctrl+Alt sends the app in
+  front (Notepad, browsers) to its menu bar and the paste is lost. Releasing and pressing
+  Ctrl again while Alt is down cancels that (measured with UI Automation on Notepad); neutral
+  keys (vkE8, Shift, F24) do not. Default stays `Ctrl+Alt+Space` (the owner's Argoz uses
+  `Ctrl+Shift+Space`).
+- **Escape ends the dictation** (its text goes on to the review or the insertion) and
+  discards during the review; the overlay has a stop button (it takes clicks, never the
+  focus) and a hint of the keys. A setting turns the review off to insert at once.
 - **Insert waits for the target:** the review closing lets the system activate another
   window; the paste goes only after the target is back in front, else the text is copied.
   The review shows where the text will go.

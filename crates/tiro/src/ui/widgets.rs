@@ -130,3 +130,19 @@ pub fn row(label: &'static str, help: &'static str, control: impl IntoElement) -
         )
         .child(control)
 }
+
+/// `ctrl+alt+space` as people read it.
+pub fn key_label(keys: &str) -> String {
+    keys.split('+')
+        .map(|k| match k {
+            "ctrl" => "Ctrl",
+            "alt" => if cfg!(target_os = "macos") { "⌥" } else { "Alt" },
+            "cmd" => "⌘",
+            "shift" => "Shift",
+            "space" => "Espacio",
+            other => other,
+        }
+        .to_string())
+        .collect::<Vec<_>>()
+        .join("+")
+}

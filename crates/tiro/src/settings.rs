@@ -40,15 +40,16 @@ pub struct Settings {
     pub keep_warm_min: u32,
     /// The first-run question about starting with the system was answered.
     pub first_run_done: bool,
+    /// Show the text for a confirmation before inserting it; off: insert it at once.
+    pub confirm: bool,
 }
 
-/// The default shortcut: one no common app uses. On Windows it holds no Alt: releasing Alt
-/// moves the focus of the app in front (Notepad, browsers) to its menu bar, and the paste
-/// is lost.
+/// The default shortcut: one no common app uses. Its Alt is masked when it fires
+/// ([`crate::insert::mask_menu_key`]).
 pub const DEFAULT_SHORTCUT: &str = if cfg!(target_os = "macos") {
     "ctrl+alt+cmd+space"
 } else {
-    "ctrl+shift+space"
+    "ctrl+alt+space"
 };
 
 impl Default for Settings {
@@ -60,6 +61,7 @@ impl Default for Settings {
             device: None,
             keep_warm_min: 10,
             first_run_done: false,
+            confirm: true,
         }
     }
 }
@@ -71,12 +73,6 @@ impl Settings {
             .ok()
             // A file saved by Windows tools may start with a byte order mark.
             .and_then(|b| serde_json::from_slice(b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&b)).ok())
-            .map(|mut s: Settings| {
-                if cfg!(windows) && s.shortcut.split('+').any(|k| k == "alt") {
-                    s.shortcut = DEFAULT_SHORTCUT.into();
-                }
-                s
-            })
             .unwrap_or_default()
     }
 

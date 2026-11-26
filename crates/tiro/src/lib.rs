@@ -95,7 +95,13 @@ pub fn App() -> impl IntoElement {
     let mut review_attrs = WindowAttributes::default();
     review_attrs.close_on_blur = Some(false);
     review_attrs.activate = Some(true);
-    let (d, r1, r2) = (app.clone(), app.clone(), app.clone());
+    let (d, r1, r2, o) = (app.clone(), app.clone(), app.clone(), app.clone());
+    // The overlay takes clicks (its stop button) but never the focus, so the app the text
+    // goes to keeps it.
+    let mut overlay_attrs = WindowAttributes::default();
+    overlay_attrs.pointer_events = Some(nsh_core::desktop::WindowPointerEvents::Auto);
+    overlay_attrs.focusable = Some(false);
+    overlay_attrs.activate = Some(false);
 
     view()
         .child(
@@ -120,7 +126,8 @@ pub fn App() -> impl IntoElement {
                     (matches!(phase, Phase::Recording | Phase::Finishing) && !sandbox)
                         || (store.notice.with(|n| n.is_some()) && !store.dashboard.get())
                 })
-                .content(move || ui::overlay::overlay(store)),
+                .attributes(overlay_attrs)
+                .content(move || ui::overlay::overlay(o.clone())),
         )
         .child(
             window()

@@ -5,16 +5,17 @@ Dictado local para el escritorio. Pulsa un atajo, habla y el texto aparece en la
 - **Texto en vivo** mientras hablas (Nemotron 3.5 ASR Streaming 0.6B).
 - **Pasada final** al terminar, sobre el audio completo (Parakeet TDT 0.6B v3).
 - **Pulido opcional** con un modelo local (Gemma 4 E4B): quita muletillas, repeticiones y rectificaciones, y corrige palabras mal oídas. Tiene tres modos: sin pulir, limpio y con formato (listas y párrafos).
-- **Revisión antes de insertar**: Ctrl+Enter inserta, Esc descarta. Todo queda en el historial, también lo descartado.
+- **Revisión antes de insertar** (desactivable en Ajustes para insertar directamente): Ctrl+Enter inserta, Esc descarta. Todo queda en el historial, también lo descartado.
 - CPU por defecto. Si hay GPU, la usa: Vulkan con tarjeta dedicada en Windows, Metal en Apple Silicon.
 
 ## Uso
 
 | | Windows | macOS |
 |---|---|---|
-| Dictar / terminar | `Ctrl+Shift+Espacio` | `⌃⌥⌘Espacio` |
+| Dictar / terminar | `Ctrl+Alt+Espacio` | `⌃⌥⌘Espacio` |
+| Terminar (también el botón ■ junto a las barras) | `Esc` | `Esc` |
 | Insertar el texto revisado | `Ctrl+Enter` | `⌘↩` |
-| Cancelar o descartar | `Esc` | `Esc` |
+| Descartar el texto revisado (queda en el historial) | `Esc` | `Esc` |
 
 El atajo se cambia en **Ajustes**. En **Inicio** hay una zona de prueba que dicta igual que el atajo, pero sin insertar nada.
 

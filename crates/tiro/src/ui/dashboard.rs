@@ -4,7 +4,7 @@
 use crate::app::{self, App, Store};
 use crate::dictation::Phase;
 use crate::settings::{Polish, DEFAULT_SHORTCUT};
-use crate::ui::widgets::{btn, card, note, row, segmented, toggle};
+use crate::ui::widgets::{btn, card, key_label, note, row, segmented, toggle};
 use nsh_base::{button, input, theme};
 use nsh_core::element::desktop::{launch_at_login, set_launch_at_login};
 use nsh_core::prelude::*;
@@ -79,21 +79,6 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
         }))
 }
 
-/// `ctrl+alt+space` as people read it.
-fn key_label(keys: &str) -> String {
-    keys.split('+')
-        .map(|k| match k {
-            "ctrl" => "Ctrl",
-            "alt" => if cfg!(target_os = "macos") { "⌥" } else { "Alt" },
-            "cmd" => "⌘",
-            "shift" => "Shift",
-            "space" => "Espacio",
-            other => other,
-        }
-        .to_string())
-        .collect::<Vec<_>>()
-        .join("+")
-}
 
 fn home(app: App) -> impl IntoElement {
     let store = app.store;
@@ -285,7 +270,7 @@ fn part_line(
 
 fn settings(app: App) -> impl IntoElement {
     let store = app.store;
-    let (a1, a2, a3, a4, a5, a6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
+    let (a1, a2, a3, a4, a5, a6, a7) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let shortcuts: Vec<(&'static str, &'static str)> = if cfg!(target_os = "macos") {
         vec![
             ("ctrl+alt+cmd+space", "⌃⌥⌘Espacio"),
@@ -293,8 +278,8 @@ fn settings(app: App) -> impl IntoElement {
             ("ctrl+shift+space", "⌃⇧Espacio"),
         ]
     } else {
-        // No Alt: releasing it moves the focus of the app in front to its menu bar.
         vec![
+            ("ctrl+alt+space", "Ctrl+Alt+Espacio"),
             ("ctrl+shift+space", "Ctrl+Shift+Espacio"),
             ("ctrl+shift+f12", "Ctrl+Shift+F12"),
         ]
@@ -327,6 +312,13 @@ fn settings(app: App) -> impl IntoElement {
                         move || store.settings.with(|s| s.polish),
                         move |p| app::change_settings(&a2, |s| s.polish = p),
                     ),
+                ))
+                .child(row(
+                    "Confirmar antes de insertar",
+                    "Muestra el texto para revisarlo antes de insertarlo. Desactivado: se inserta al terminar.",
+                    toggle(move || store.settings.with(|s| s.confirm), move || {
+                        app::change_settings(&a7, |s| s.confirm = !s.confirm)
+                    }),
                 ))
                 .child(row(
                     "Texto en vivo",
