@@ -23,10 +23,13 @@ const GATE: f32 = 0.18;
 /// low-pass that takes out the microphone's flicker before the bars' spring animates it.
 const RISE: f32 = 0.35;
 const FALL: f32 = 0.18;
-/// How much each bar takes of the voice's overall level, the rest from its own bands.
-const SHARED: f32 = 0.6;
-/// Height of each bar from the centre outward: the middle leads, the sides follow.
-const SHAPE: [f32; 4] = [1.0, 0.82, 0.62, 0.44];
+/// How much each bar takes of the voice's overall level, the rest from its own band: little,
+/// so neighbours differ instead of drawing one oval.
+const SHARED: f32 = 0.2;
+/// Widens the differences between bands (a band at half the loudest shows at about a third).
+const CONTRAST: f32 = 1.6;
+/// Height of each bar from the centre outward: the middle leads, the sides follow, gently.
+const SHAPE: [f32; 4] = [1.0, 0.9, 0.78, 0.66];
 
 /// A part being downloaded: bytes done of the total.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -276,24 +279,23 @@ fn handle(app: &App, msg: Msg) {
     sync_phase(app);
 }
 
-/// The bars' targets from the bands heard: gated, laid out from the centre outward and
-/// mirrored (the voice's main bands in the middle, the outer ones on the sides), then
-/// low-passed. The windows animate toward them ([`crate::ui::bars`]).
+/// The bars' targets from the bands heard: gated, each bar its own band (the voice's main
+/// ones, 300 Hz-1.2 kHz, fall in the middle), the differences between them widened, the
+/// middle slightly favoured, then low-passed. The windows animate toward them
+/// ([`crate::ui::bars`]).
 pub fn smooth(shown: &mut [f32; BANDS], heard: &[f32; BANDS]) {
     let g = |h: f32| ((h - GATE) / (1.0 - GATE)).clamp(0.0, 1.0);
     let b: Vec<f32> = heard.iter().map(|&h| g(h)).collect();
     let level = b.iter().copied().fold(0.0, f32::max);
-    // Bands by distance from the centre: 300 Hz-1.2 kHz in the middle, then outward.
-    let by_distance = [
-        (b[2] + b[3] + b[4]) / 3.0,
-        (b[1] + b[4]) / 2.0,
-        (b[0] + b[5]) / 2.0,
-        b[6],
-    ];
     let centre = BANDS / 2;
     for (i, s) in shown.iter_mut().enumerate() {
         let d = i.abs_diff(centre).min(3);
-        let target = SHAPE[d] * (SHARED * level + (1.0 - SHARED) * by_distance[d]);
+        let own = if level > 0.0 {
+            level * (b[i] / level).powf(CONTRAST)
+        } else {
+            0.0
+        };
+        let target = SHAPE[d] * (SHARED * level + (1.0 - SHARED) * own);
         let k = if target > *s { RISE } else { FALL };
         *s += (target - *s) * k;
         if *s < 0.005 {
