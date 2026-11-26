@@ -25,6 +25,18 @@ fn main() -> impl std::process::Termination {
             app_id: "dev.tiro.app".to_owned(),
             #[cfg(target_os = "windows")]
             single_instance: true,
+            // An app on its own (not a module embedded in another), which may register itself
+            // to start with the system.
+            limits: platform::Limits::standalone(),
+            #[cfg(target_os = "windows")]
+            login_item: true,
+            // A menu bar app: no Dock icon.
+            #[cfg(target_os = "macos")]
+            activation_policy: platform::ActivationPolicy::Accessory,
+            icon: std::env::current_exe()
+                .ok()
+                .and_then(|e| Some(e.parent()?.join("tiro.ico")))
+                .filter(|p| p.is_file()),
             size: (880, 620),
             ..Default::default()
         },

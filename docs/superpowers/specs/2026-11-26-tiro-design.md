@@ -122,3 +122,31 @@ Packaging: `nsh package`; on Windows the generated Inno Setup script is patched 
 
 Exact visuals (sizes, colours, animation constants), the dashboard's layout, error copy,
 CI matrix details.
+
+## Changes made while building v1 (2026-11-26)
+
+- **NSH built-ins instead of extra crates:** NSH 0.7.1 already has overlay windows, popups,
+  the tray, global shortcuts and launch at login, so `global-hotkey`, `tray-icon` and a
+  hand-made Win32 window were not needed. The overlay needs the `windows.overlay` capability
+  (`nsh.json`, and `Root::capabilities_json` in `main.rs` for `cargo run`).
+- **Own executable:** `tools/package.ps1` ships the 9 MB `tiro.exe` that `cargo build` makes.
+  The 30 MB runner `nsh package` makes carries QuickJS and modules Tiro never uses.
+- **History and settings as JSON**, not SQLite/TOML: `history.jsonl` (appended, rewritten on
+  edit) and `settings.json`. A few thousand dictations fit in memory, and serde_json was
+  already a dependency.
+- **Review keys are global** while the review shows (`Ctrl/Cmd+Enter` insert, `Esc`
+  discard): the review window floats without taking the keyboard from the target app, so
+  the paste lands where the owner was typing.
+- **Lone-Alt mask:** when the shortcut fires, a neutral key (vkE8) is pressed so that
+  releasing Alt does not open the target app's menu bar.
+- **The first dictation waits for the polisher:** a stop while `llama-server` is still
+  starting waits for it (at most its 30 s start limit) instead of skipping the polish.
+- **Polish prompt generalised** from "a message to a coding agent" to "text for any app";
+  `format: false` asks for prose without lists.
+- **Toggle only** in v1 (hold-to-talk needs a keyboard hook per OS).
+- **Models:** v1 ships the ones Argoz benchmarked; the comparison of candidates is later
+  work and needs the owner's own recordings (no Spanish voice is installed for synthetic
+  tests on this machine).
+- **macOS:** the code paths (capture, `libtranscribe.dylib`, Metal offload, clipboard and
+  Cmd+V through Core Graphics, `.app` packaging) are written behind `cfg` but were neither
+  compiled nor run.

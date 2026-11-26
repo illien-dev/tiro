@@ -24,6 +24,12 @@ fn native(registry: &mut Registry) {
     registry.register::<App>();
 }
 
+/// The tray's icon: a template the system draws in the taskbar's or menu bar's colour.
+const TRAY_ICON: &str = concat!(
+    "data:image/svg+xml;utf8,",
+    include_str!("../assets/tray.svg")
+);
+
 /// Where the bars float: centred near the bottom of the primary display.
 fn overlay_position() -> WindowPosition {
     let screen = displays().into_iter().find(|d| d.primary);
@@ -62,6 +68,7 @@ pub fn App() -> impl IntoElement {
     let (t1, t2) = (app.clone(), app.clone());
     set_tray(
         tray()
+            .icon(TRAY_ICON)
             .tooltip("Tiro: dictado local")
             .on_click(move |_| store.dashboard.set(true))
             .menu([

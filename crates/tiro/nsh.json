@@ -3,6 +3,7 @@
   "id": "dev.tiro.app",
   "version": "0.1.0",
   "build": 1,
+  "icon": "assets/tiro.png",
   "nsh": ">=0.7.1, <0.8",
   "rust": ".",
   "root": "App",
