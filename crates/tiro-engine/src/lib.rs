@@ -1,32 +1,46 @@
 //! The dictation worker: owns the microphone and the speech-to-text engine, and talks to
-//! `argozd` over stdin/stdout, one JSON object per line.
+//! the Tiro app over stdin/stdout, one JSON object per line.
+//!
+//! Without the `engine` feature only the protocol ([`wire`], [`types`]) and the list of model
+//! files ([`manifest`]) are built: what the app needs to talk to the worker.
 
-pub mod audio;
-pub mod bands;
-pub mod capture;
-pub mod engine;
-pub mod glossary;
-pub mod improve;
-pub mod install;
-pub mod llama;
 pub mod manifest;
-pub mod pipeline;
-pub mod polish;
-pub mod transcribe;
 pub mod types;
 pub mod wire;
+
+#[cfg(feature = "engine")]
+pub mod audio;
+#[cfg(feature = "engine")]
+pub mod bands;
+#[cfg(feature = "engine")]
+pub mod capture;
+#[cfg(feature = "engine")]
+pub mod engine;
+#[cfg(feature = "engine")]
+pub mod glossary;
+#[cfg(feature = "engine")]
+pub mod improve;
+#[cfg(feature = "engine")]
+pub mod install;
+#[cfg(feature = "engine")]
+pub mod llama;
+#[cfg(feature = "engine")]
+pub mod pipeline;
+#[cfg(feature = "engine")]
+pub mod polish;
+#[cfg(feature = "engine")]
+pub mod transcribe;
+#[cfg(feature = "engine")]
 pub mod worker;
 
 /// Runs the worker with its command-line arguments and returns the exit code.
+#[cfg(feature = "engine")]
 pub fn run(args: impl Iterator<Item = String>) -> i32 {
     match worker::parse(args) {
         Ok(options) => worker::run(options),
         Err(e) => {
-            eprintln!(
-                "tiro-engine: {e}
-{}",
-                worker::USAGE
-            );
+            eprintln!("tiro-engine: {e}
+{}", worker::USAGE);
             2
         }
     }

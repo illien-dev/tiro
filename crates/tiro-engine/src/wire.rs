@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+/// How many frequency bands (bars) `Bands` carries.
+pub const BANDS: usize = 7;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
@@ -57,9 +60,9 @@ pub enum Event {
         level: f32,
     },
     /// The loudness of each frequency band of the last 20 ms heard, 0 to 1, low to high
-    /// ([`crate::bands`]).
+    /// (`bands.rs`).
     Bands {
-        bands: [f32; crate::bands::COUNT],
+        bands: [f32; BANDS],
     },
     /// Progress of `tiro-engine --install`: bytes done of the part's total.
     Install {

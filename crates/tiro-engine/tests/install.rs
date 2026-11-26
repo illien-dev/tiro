@@ -343,12 +343,12 @@ fn uninstall_removes_models_only() {
     let dir = models_dir(home.path());
     std::fs::write(dir.join("alpha.bin.part"), b"x").unwrap();
     std::fs::write(dir.join("other.gguf"), b"keep").unwrap();
-    std::fs::write(home.path().join("voice").join("settings.json"), b"{}").unwrap();
+    std::fs::write(home.path().join("settings.json"), b"{}").unwrap();
     uninstall_files(home.path(), &files).unwrap();
     assert!(!installed_files(home.path(), &files));
     assert!(!dir.join("alpha.bin.part").exists());
     assert!(dir.join("other.gguf").exists());
-    assert!(home.path().join("voice").join("settings.json").exists());
+    assert!(home.path().join("settings.json").exists());
     // Removing again is not an error.
     uninstall_files(home.path(), &files).unwrap();
 }

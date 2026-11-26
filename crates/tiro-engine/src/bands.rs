@@ -5,7 +5,7 @@ use realfft::{num_complex::Complex32, RealFftPlanner, RealToComplex};
 use std::sync::Arc;
 
 /// How many bands (bars).
-pub const COUNT: usize = 7;
+pub const COUNT: usize = crate::wire::BANDS;
 /// Samples between two results: 20 ms at 16 kHz.
 pub const HOP: usize = 320;
 const SIZE: usize = 512;
