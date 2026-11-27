@@ -144,7 +144,7 @@ CI matrix details.
   `Ctrl+Shift+Space`).
 - **Escape ends the dictation** (its text goes on to the review or the insertion) and
   discards during the review; the overlay has a stop button (it takes clicks, never the
-  focus) and a hint of the keys. A setting turns the review off to insert at once.
+  focus) whose tooltip names the keys (Esc and the shortcut set). A setting turns the review off to insert at once.
 - **Insert waits for the target:** the review closing lets the system activate another
   window; the paste goes only after the target is back in front, else the text is copied.
   The review shows where the text will go.

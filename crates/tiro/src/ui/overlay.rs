@@ -2,9 +2,9 @@
 //! last words heard above them, and a short status or failure under them.
 
 use crate::app::{self, App};
+use crate::dictation::{Phase, tail};
 use crate::ui::widgets::key_label;
-use nsh_base::button;
-use crate::dictation::{tail, Phase};
+use nsh_base::{button, tooltip};
 use nsh_core::prelude::*;
 use tiro_engine::types::VoiceState;
 use tiro_engine::wire::BANDS;
@@ -26,9 +26,8 @@ pub fn overlay(app: App) -> impl IntoElement {
         let s = store.live.get();
         tail(&s, LIVE_CHARS).to_string()
     };
-    let show_live = move || {
-        store.settings.with(|s| s.live_text) && !store.live.with(|l| l.is_empty())
-    };
+    let show_live =
+        move || store.settings.with(|s| s.live_text) && !store.live.with(|l| l.is_empty());
     let status = move || -> Option<String> {
         if let Some(n) = store.notice.get() {
             return Some(n);
@@ -44,7 +43,6 @@ pub fn overlay(app: App) -> impl IntoElement {
         let keys = store.settings.with(|s| key_label(&s.shortcut));
         format!("Esc o {keys} para terminar")
     };
-    let recording = move || store.phase.get() == Phase::Recording && store.notice.with(|n| n.is_none());
     view()
         .w(px(WIDTH))
         .h(px(HEIGHT))
@@ -90,40 +88,62 @@ pub fn overlay(app: App) -> impl IntoElement {
                         .collect::<Vec<_>>(),
                 )
                 .child(view().w(px(4.0)))
-                .child(when(move || store.phase.get() == Phase::Recording, move || {
-                    let a = app.clone();
-                    button()
-                        .on_press(move || app::stop(&a))
-                        .accessibility_label("Terminar")
-                        .w(px(26.0))
-                        .h(px(26.0))
-                        .rounded(px(13.0))
-                        .items_center()
-                        .justify_center()
-                        .bg(rgba(0xffffff26))
-                        .hover(|s| s.bg(rgba(0xffffff40)))
-                        .active(|s| s.opacity(0.7))
-                        .child(view().w(px(9.0)).h(px(9.0)).rounded(px(2.0)).bg(rgb(0xffffff)))
-                })),
+                .child(when(
+                    move || store.phase.get() == Phase::Recording,
+                    move || {
+                        let a = app.clone();
+                        // The keys that also end it, shown while the pointer rests on the button.
+                        view()
+                            .tooltip(
+                                tooltip().delay(250.0).child(
+                                    view()
+                                        .px(px(10.0))
+                                        .py(px(4.0))
+                                        .rounded(px(8.0))
+                                        .bg(rgba(0x111111f0))
+                                        .child(
+                                            text(move || hint())
+                                                .text_size(px(11.0))
+                                                .text_color(rgb(0xe0e0e0)),
+                                        ),
+                                ),
+                            )
+                            .child(
+                                button()
+                                    .on_press(move || app::stop(&a))
+                                    .accessibility_label("Terminar")
+                                    .w(px(26.0))
+                                    .h(px(26.0))
+                                    .rounded(px(13.0))
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(rgba(0xffffff26))
+                                    .hover(|s| s.bg(rgba(0xffffff40)))
+                                    .active(|s| s.opacity(0.7))
+                                    .child(
+                                        view()
+                                            .w(px(9.0))
+                                            .h(px(9.0))
+                                            .rounded(px(2.0))
+                                            .bg(rgb(0xffffff)),
+                                    ),
+                            )
+                    },
+                )),
         )
-        .child(when(recording, move || {
-            view()
-                .px(px(10.0))
-                .py(px(3.0))
-                .rounded(px(10.0))
-                .bg(rgba(0x111111cc))
-                .child(text(move || hint()).text_size(px(11.0)).text_color(rgb(0xbdbdbd)))
-        }))
-        .child(when(move || status().is_some(), move || {
-            view()
-                .px(px(10.0))
-                .py(px(4.0))
-                .rounded(px(8.0))
-                .bg(rgba(0x111111e6))
-                .child(
-                    text(move || status().unwrap_or_default())
-                        .text_size(px(12.0))
-                        .text_color(rgb(0xd0d0d0)),
-                )
-        }))
+        .child(when(
+            move || status().is_some(),
+            move || {
+                view()
+                    .px(px(10.0))
+                    .py(px(4.0))
+                    .rounded(px(8.0))
+                    .bg(rgba(0x111111e6))
+                    .child(
+                        text(move || status().unwrap_or_default())
+                            .text_size(px(12.0))
+                            .text_color(rgb(0xd0d0d0)),
+                    )
+            },
+        ))
 }
