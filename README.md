@@ -13,7 +13,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20and%2011-14161a" alt="Runs on Windows 10 and 11">
-  <img src="https://img.shields.io/badge/version-0.1.0-6f7d12" alt="Version 0.1.0">
+  <img src="https://img.shields.io/github/v/release/illien-dev/tiro?label=version&color=6f7d12" alt="Latest version">
   <img src="https://img.shields.io/badge/runs-offline-14161a" alt="Runs offline">
   <img src="https://img.shields.io/badge/licence-AGPL--3.0-6f7d12" alt="Licence AGPL-3.0">
 </p>
@@ -70,7 +70,7 @@ The models and the measurements behind each choice are in the [design document](
 
 ## Install Tiro on Windows
 
-1. Download `Tiro-0.1.0-setup.exe` from the [releases page](https://github.com/illien-dev/tiro/releases).
+1. Download the `-setup.exe` file from the [latest release](https://github.com/illien-dev/tiro/releases/latest).
 2. Run it and open Tiro.
 3. Answer eight short questions (the language of the app, your microphone, the shortcut) while the models download.
 
@@ -84,7 +84,7 @@ The models and the measurements behind each choice are in the [design document](
 > [!IMPORTANT]
 > The installer is not signed with a paid certificate yet, so Windows may show "Windows protected your PC". Choose "More info" and then "Run anyway".
 
-There is no macOS download yet: that build is written but has not been run on a Mac. To build Tiro from its source, see [docs/development.md](docs/development.md).
+A Mac with Apple Silicon (macOS 14 or later) uses the `-macos.zip` file, not yet tested on a Mac: see the [questions](#questions-people-ask). To build Tiro from its source, see [docs/development.md](docs/development.md).
 
 ## Voice typing for Windows: your first dictation
 
@@ -114,11 +114,11 @@ You can change the shortcut and skip the review in Settings. Your own words, set
 | Works with no internet | Yes | No | No | With its local models |
 | Takes out fillers | Yes | Only on Copilot+ PCs | Yes | Yes |
 | Open source | Yes | No | No | No |
-| Runs on | Windows | Windows | Windows, Mac, phones | Windows, Mac, phones |
+| Runs on | Windows; Mac untested | Windows | Windows, Mac, phones | Windows, Mac, phones |
 
 ### A Wispr Flow alternative for Windows
 
-Windows voice typing (<kbd>Win</kbd>+<kbd>H</kbd>) is already on your PC and is fine for a quick line. Wispr Flow and Superwhisper are polished and also run on Mac and phones, where Tiro does not. If you want your voice to stay on your own computer and to pay nothing, Tiro is a Windows voice typing alternative that also takes out your fillers, and a Wispr Flow alternative for Windows that needs no cloud.
+Windows voice typing (<kbd>Win</kbd>+<kbd>H</kbd>) is already on your PC and is fine for a quick line. Wispr Flow and Superwhisper are polished and also run on phones. If you want your voice to stay on your own computer and to pay nothing, Tiro is a Windows voice typing alternative that also takes out your fillers, and a Wispr Flow alternative for Windows that needs no cloud.
 
 > [!NOTE]
 > Checked in December 2026 against [Microsoft's page on voice typing](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc) and [Wispr Flow's plans](https://docs.wisprflow.ai/articles/9559327591-flow-plans-and-what-s-included). Prices change.
@@ -184,6 +184,12 @@ Yes. There is no time or word limit, a long dictation is split into paragraphs a
 <details><summary><b>Which languages does it understand?</b></summary>
 
 Tiro recognises the 33 languages its speech models declare, without you choosing one. Its quality was measured in Spanish and English. The app itself is in English or Spanish.
+
+</details>
+
+<details><summary><b>Does Tiro work on a Mac?</b></summary>
+
+There is a build for Macs with Apple Silicon and macOS 14 or later, but nobody has tested it on a Mac yet, so expect rough edges and [open an issue](https://github.com/illien-dev/tiro/issues) with what you find. Apple has not signed it, so macOS blocks it the first time you open it: allow it in System Settings, under Privacy & Security, with Open Anyway. The shortcut there is <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>Space</kbd>.
 
 </details>
 

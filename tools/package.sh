@@ -1,6 +1,6 @@
 #!/bin/sh
 # macOS (Apple Silicon): builds Tiro.app and a zip of it in target/package.
-# Written for the macOS build; not yet run on a Mac. Sign with a Developer ID and notarize
+# GitHub runs it on its macOS runners; the app it makes is not yet tested on a Mac. Sign with a Developer ID and notarize
 # before distributing: an unsigned app is blocked by Gatekeeper.
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)

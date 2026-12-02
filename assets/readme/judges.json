@@ -102,9 +102,9 @@
     "why": "Icon 11 was read as a crossed-out cloud meaning no cloud, offline or not uploaded, and the judge was sure."
   },
   "readme": {
-    "sha": "447691254ec96c7d",
+    "sha": "1ec079638423b791",
     "pass": true,
-    "answer": "Tiro is a free, open source Windows app that lets people who write all day dictate into any app with a keyboard shortcut, removing fillers and slips and typing clean text, with all processing done on their own PC and no account or cloud.",
-    "why": "The reader's one-sentence summary has every element of the claim: people who write all day, a keyboard shortcut, dictating into any app, clean text typed, and all processing on their own PC with no account or cloud. Their start steps were also correct."
+    "answer": "Tiro is a free, open source Windows app for people who write all day: you press a shortcut and talk, and it types cleaned-up text (no fillers, repeats or misheard words) into any app, running entirely on your own PC with no account or cloud.",
+    "why": "The reader's account matches the claim on every point: people who write all day, press a shortcut and talk, cleaned-up text (no fillers, repeats or misheard words) typed into whatever app they were writing in, all on their own PC with no account or cloud. The doubts they listed (hero shows direct insertion while later sections say you review first, the optional 5 GB cleanup model, FAQ wording, the Mac sentence) are about details and do not change what they understood the project to be."
   }
 }

@@ -13,7 +13,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20y%2011-14161a" alt="Funciona en Windows 10 y 11">
-  <img src="https://img.shields.io/badge/versi%C3%B3n-0.1.0-6f7d12" alt="Versión 0.1.0">
+  <img src="https://img.shields.io/github/v/release/illien-dev/tiro?label=versi%C3%B3n&color=6f7d12" alt="Última versión">
   <img src="https://img.shields.io/badge/funciona-sin%20internet-14161a" alt="Funciona sin internet">
   <img src="https://img.shields.io/badge/licencia-AGPL--3.0-6f7d12" alt="Licencia AGPL-3.0">
 </p>
@@ -70,7 +70,7 @@ Los modelos y las mediciones detrás de cada decisión están en el [documento d
 
 ## Instalar Tiro en Windows
 
-1. Descarga `Tiro-0.1.0-setup.exe` desde la [página de versiones](https://github.com/illien-dev/tiro/releases).
+1. Descarga el archivo `-setup.exe` de la [última versión](https://github.com/illien-dev/tiro/releases/latest).
 2. Ejecútalo y abre Tiro.
 3. Responde ocho preguntas cortas (el idioma de la aplicación, tu micrófono, el atajo) mientras se descargan los modelos.
 
@@ -84,7 +84,7 @@ Los modelos y las mediciones detrás de cada decisión están en el [documento d
 > [!IMPORTANT]
 > El instalador todavía no está firmado con un certificado de pago, así que Windows puede mostrar «Windows protegió su PC». Elige «Más información» y luego «Ejecutar de todas formas».
 
-Todavía no hay descarga para macOS: esa versión está escrita, pero no se ha ejecutado en un Mac. Para compilar Tiro desde su código, mira [docs/development.md](docs/development.md).
+Un Mac con Apple Silicon (macOS 14 o posterior) usa el archivo `-macos.zip`, aún sin probar en un Mac: mira las [preguntas](#preguntas-frecuentes). Para compilar Tiro desde su código, mira [docs/development.md](docs/development.md).
 
 ## Cómo usar este programa para dictar por voz
 
@@ -114,11 +114,11 @@ Puedes cambiar el atajo y saltarte la revisión en Ajustes. Tus palabras, los aj
 | Funciona sin internet | Sí | No | No | Con sus modelos locales |
 | Quita muletillas | Sí | Solo en PC Copilot+ | Sí | Sí |
 | Código abierto | Sí | No | No | No |
-| Funciona en | Windows | Windows | Windows, Mac, móviles | Windows, Mac, móviles |
+| Funciona en | Windows; Mac sin probar | Windows | Windows, Mac, móviles | Windows, Mac, móviles |
 
 ### Una alternativa a Wispr Flow para Windows
 
-El dictado de Windows (<kbd>Win</kbd>+<kbd>H</kbd>) ya viene en tu PC y sirve para una línea rápida. Wispr Flow y Superwhisper están muy pulidos y también funcionan en Mac y en móviles, donde Tiro no. Si quieres que tu voz se quede en tu propio equipo y no pagar nada, Tiro es la alternativa a Wispr Flow para Windows que no necesita la nube.
+El dictado de Windows (<kbd>Win</kbd>+<kbd>H</kbd>) ya viene en tu PC y sirve para una línea rápida. Wispr Flow y Superwhisper están muy pulidos y también funcionan en móviles. Si quieres que tu voz se quede en tu propio equipo y no pagar nada, Tiro es la alternativa a Wispr Flow para Windows que no necesita la nube.
 
 > [!NOTE]
 > Comprobado en diciembre de 2026 con la [página de Microsoft sobre el dictado por voz](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc) y los [planes de Wispr Flow](https://docs.wisprflow.ai/articles/9559327591-flow-plans-and-what-s-included). Los precios cambian.
@@ -190,6 +190,12 @@ Sí. No hay límite de tiempo ni de palabras, un dictado largo se separa en pár
 <details><summary><b>¿Qué idiomas entiende?</b></summary>
 
 Tiro reconoce los 33 idiomas que declaran sus modelos de voz, sin que elijas ninguno. Su calidad se midió en español y en inglés. La aplicación está en español o en inglés.
+
+</details>
+
+<details><summary><b>¿Tiro funciona en Mac?</b></summary>
+
+Hay una versión para Mac con Apple Silicon y macOS 14 o posterior, pero nadie la ha probado aún en un Mac, así que espera asperezas y [abre una incidencia](https://github.com/illien-dev/tiro/issues) con lo que encuentres. Apple no la ha firmado, así que macOS la bloquea la primera vez que la abres: permítela en Ajustes del Sistema, en Privacidad y seguridad, con «Abrir igualmente». El atajo allí es <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>Espacio</kbd>.
 
 </details>
 
