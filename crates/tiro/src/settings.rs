@@ -1,5 +1,6 @@
 //! The owner's choices, kept as `settings.json` in Tiro's home.
 
+use crate::lang::Lang;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -55,7 +56,7 @@ pub struct Settings {
     pub device: Option<String>,
     /// Minutes the models stay loaded after a dictation.
     pub keep_warm_min: u32,
-    /// The first-run question about starting with the system was answered.
+    /// The first run (`ui::setup`) was finished.
     pub first_run_done: bool,
     /// Show the text for a confirmation before inserting it; off: insert it at once.
     pub confirm: bool,
@@ -97,6 +98,8 @@ pub struct Settings {
     pub look: Look,
     /// The quality level: larger models that run on a dedicated GPU, once downloaded.
     pub best_quality: bool,
+    /// The language of the interface; what is dictated is in whichever the models hear.
+    pub lang: Lang,
 }
 
 impl Settings {
@@ -114,7 +117,8 @@ impl Settings {
 impl Settings {
     /// These settings as they are for the app whose program is `exe`: its line of `apps`
     /// names what differs (`sin pulir`, `limpio`, `con formato`, `enter`, `sin enter`,
-    /// `revisar`, `sin revisar`, `ctrl+v`, `ctrl+shift+v`, `shift+insert`).
+    /// `revisar`, `sin revisar`, `ctrl+v`, `ctrl+shift+v`, `shift+insert`; in English `raw`,
+    /// `clean`, `formatted`, `no enter`, `review`, `no review`).
     pub fn for_app(&self, exe: Option<&str>) -> Settings {
         let mut s = self.clone();
         let name = |n: &str| n.trim().to_lowercase().trim_end_matches(".exe").to_string();
@@ -122,13 +126,13 @@ impl Settings {
         for (_, options) in self.apps.lines().filter_map(|l| l.split_once(':')).filter(|(app, _)| name(app) == exe) {
             for option in options.split(',') {
                 match option.trim().to_lowercase().as_str() {
-                    "sin pulir" => s.polish = Polish::Off,
-                    "limpio" => s.polish = Polish::Clean,
-                    "con formato" | "formato" => s.polish = Polish::Format,
+                    "sin pulir" | "raw" => s.polish = Polish::Off,
+                    "limpio" | "clean" => s.polish = Polish::Clean,
+                    "con formato" | "formato" | "formatted" => s.polish = Polish::Format,
                     "enter" => s.auto_submit = true,
-                    "sin enter" => s.auto_submit = false,
-                    "revisar" => s.confirm = true,
-                    "sin revisar" => s.confirm = false,
+                    "sin enter" | "no enter" => s.auto_submit = false,
+                    "revisar" | "review" => s.confirm = true,
+                    "sin revisar" | "no review" => s.confirm = false,
                     "ctrl+v" => s.paste_keys = PasteKeys::CtrlV,
                     "ctrl+shift+v" => s.paste_keys = PasteKeys::CtrlShiftV,
                     "shift+insert" => s.paste_keys = PasteKeys::ShiftInsert,
@@ -162,6 +166,13 @@ pub const DEFAULT_SHORTCUT: &str = if cfg!(target_os = "macos") {
     "ctrl+alt+space"
 };
 
+/// The shortcuts offered to dictate with, the default first.
+pub const SHORTCUTS: [&str; 3] = if cfg!(target_os = "macos") {
+    ["ctrl+alt+cmd+space", "ctrl+alt+space", "ctrl+shift+space"]
+} else {
+    ["ctrl+alt+space", "ctrl+shift+space", "ctrl+shift+f12"]
+};
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -189,6 +200,7 @@ impl Default for Settings {
             edit_shortcut: true,
             look: Look::System,
             best_quality: false,
+            lang: Lang::system(),
         }
     }
 }

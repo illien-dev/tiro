@@ -87,7 +87,7 @@ use std::time::{Duration, Instant};
 
 pub const USAGE: &str = "usage: tiro-engine --home <dir> [--runtime <dir>] [--device <name>] \
 [--keep-warm <minutes>] [--threads <n>] [--glossary <terms>] [--quality fast|best]\n       tiro-engine --list-devices\n       \
-tiro-engine [--runtime <dir>] --gpu\n       tiro-engine --home <dir> --transcribe <wav>";
+tiro-engine [--runtime <dir>] --gpu\n       tiro-engine [--device <name>] --meter\n       tiro-engine --home <dir> --transcribe <wav>";
 
 /// The keep-warm time when none is given, in minutes.
 const DEFAULT_KEEP_WARM: u64 = 10;
@@ -115,6 +115,9 @@ pub struct Options {
     /// Print the dedicated GPU's name, when there is one, and exit: the quality level is
     /// offered only on a computer that has one.
     pub gpu: bool,
+    /// Listen to the microphone with no model and print `Bands` events until the input
+    /// closes: the first run shows that Tiro hears before anything is downloaded.
+    pub meter: bool,
     /// Download this part's models and exit, printing `Install` events.
     pub install: Option<VoicePart>,
     /// Write the text of this kept audio (a dictation whose final pass failed) and exit.
@@ -134,6 +137,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
     let mut terms = Vec::new();
     let mut list_devices = false;
     let mut gpu = false;
+    let mut meter = false;
     let mut install = None;
     let mut transcribe = None;
     let mut best = false;
@@ -175,6 +179,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
             }
             "--list-devices" => list_devices = true,
             "--gpu" => gpu = true,
+            "--meter" => meter = true,
             "--transcribe" => transcribe = Some(PathBuf::from(value("--transcribe")?)),
             "--install" => {
                 install = Some(match value("--install")?.as_str() {
@@ -191,7 +196,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
     }
     let home = match home {
         Some(home) => home,
-        None if list_devices || gpu => PathBuf::new(),
+        None if list_devices || gpu || meter => PathBuf::new(),
         None => return Err("--home is required".into()),
     };
     let runtime = match runtime {
@@ -207,6 +212,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
         glossary: terms,
         list_devices,
         gpu,
+        meter,
         install,
         transcribe,
         best,
@@ -228,8 +234,9 @@ struct Backend {
     load: Box<dyn FnOnce() -> Result<Engines, EngineError> + Send>,
     polish: Arc<dyn PolishSource>,
     devices: Vec<String>,
-    /// What `--gpu` prints: the dedicated GPU's name.
+    /// What `--gpu` prints: the dedicated GPU's name, and its memory in MiB when known.
     gpu: Option<String>,
+    gpu_mib: Option<u64>,
     /// The unit of `--keep-warm`.
     keep_warm_unit: Duration,
 }
@@ -263,8 +270,14 @@ pub fn run(options: Options) -> i32 {
     if options.gpu {
         if let Some(name) = &backend.gpu {
             println!("{name}");
+            if let Some(mib) = backend.gpu_mib {
+                println!("{mib}");
+            }
         }
         return 0;
+    }
+    if options.meter {
+        return meter(backend.capture, options.device.as_deref());
     }
     if let Some(path) = &options.transcribe {
         let text = crate::audio::read_wav(path)
@@ -328,6 +341,28 @@ fn above_the_other_programs() {
     }
 }
 
+/// Listens to `device` and writes the loudness of the bands heard, with no model loaded,
+/// until the input closes (the app stops looking) or the microphone is lost.
+fn meter(mut capture: Box<dyn Capture>, device: Option<&str>) -> i32 {
+    let mut bands = crate::bands::Bands::new();
+    let heard: crate::capture::OnBlock = Box::new(move |pcm| {
+        if let Some(bands) = bands.push(pcm) {
+            let _ = wire::write_event(&mut io::stdout(), &Event::Bands { bands });
+        }
+    });
+    let lost: crate::capture::OnError = Box::new(|e| {
+        eprintln!("tiro-engine: the microphone was lost: {}", e.message);
+        std::process::exit(1);
+    });
+    if let Err(e) = capture.open(device, heard, lost) {
+        eprintln!("tiro-engine: the microphone did not open: {}", e.message);
+        return 1;
+    }
+    let _ = io::copy(&mut io::stdin(), &mut io::sink());
+    capture.close();
+    0
+}
+
 /// Downloads `part` into `home`, one `Install` event per step on stdout. Killing the process
 /// cancels it; the `.part` file is resumed by the next run.
 fn install(home: &Path, part: VoicePart) -> i32 {
@@ -382,6 +417,10 @@ fn real_backend(options: &Options) -> Backend {
             Vec::new()
         },
         gpu: options.gpu.then(|| dedicated_gpu(&options.runtime)).flatten(),
+        gpu_mib: options
+            .gpu
+            .then(|| crate::llama::probe_gpu_memory(&options.runtime.join("llama").join(crate::llama::EXE)))
+            .flatten(),
         load: Box::new(move || load_models(&home, &runtime, threads, best)),
         polish: Arc::new(LlamaSource {
             home: options.home.clone(),
@@ -1376,6 +1415,7 @@ mod script {
         exit_at_start: Option<PathBuf>,
         devices: Vec<String>,
         gpu: Option<String>,
+        gpu_mib: Option<u64>,
     }
 
     #[derive(Debug, Deserialize)]
@@ -1424,6 +1464,7 @@ mod script {
         let polish_start = Duration::from_millis(script.polish_start_ms);
         let devices = script.devices.clone();
         let gpu = script.gpu.clone();
+        let gpu_mib = script.gpu_mib;
         let capture: Box<dyn Capture> = match script.exit_at_start.clone() {
             Some(marker) => Box::new(ExitAtStart {
                 inner: capture,
@@ -1437,6 +1478,7 @@ mod script {
             polish: Arc::new(FixedSource(polished, polish_delay, polish_start)),
             devices,
             gpu,
+            gpu_mib,
             keep_warm_unit: Duration::from_secs(1),
         })
     }

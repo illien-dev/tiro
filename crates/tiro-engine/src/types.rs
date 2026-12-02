@@ -89,3 +89,10 @@ pub enum VoiceInstallState {
     /// Ended by a failure; see `reason`.
     Failed,
 }
+
+/// The languages Parakeet transcribes (ISO 639-1 prefixes of the streamer's locale). Here,
+/// not in the pipeline, so that the app can name them.
+pub const PARAKEET_LANGUAGES: [&str; 25] = [
+    "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
+    "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "uk",
+];

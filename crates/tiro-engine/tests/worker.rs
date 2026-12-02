@@ -646,6 +646,21 @@ fn the_dedicated_gpu_is_named_when_asked_and_nothing_is_printed_without_one() {
     };
     assert_eq!(asked(json!({ "wav": "none.wav", "gpu": "Radeon de prueba" })), "Radeon de prueba\n");
     assert_eq!(asked(json!({ "wav": "none.wav" })), "");
+    // Its memory follows on a line of its own when the polish server tells it.
+    assert_eq!(
+        asked(json!({ "wav": "none.wav", "gpu": "Radeon de prueba", "gpu_mib": 24560 })),
+        "Radeon de prueba\n24560\n"
+    );
+}
+
+/// The first run shows that Tiro hears before any model is downloaded.
+#[test]
+fn the_meter_reports_the_bands_heard_with_no_model_until_its_input_closes() {
+    let mut w = spawn(json!({ "load_failure": "no models" }), &["--meter"]);
+    w.wait("the bands", |e| matches!(e, Event::Bands { .. }));
+    assert!(!w.seen.iter().any(|e| matches!(e, Event::State { .. } | Event::Ready)));
+    drop(w.stdin.take());
+    assert!(w.exit(Duration::from_secs(5)).is_some_and(|s| s.success()));
 }
 
 #[test]

@@ -343,9 +343,17 @@ fn a_kept_audio_is_transcribed_again_and_a_slow_program_is_ended() {
     cmd.env("TIRO_TEST_VOICE_SCRIPT", &script);
     let text = tiro::engine::run_piped(&mut cmd, dir.path(), "", Duration::from_secs(20));
     assert_eq!(text.as_deref(), Some("texto recuperado"));
-    // A program that does not end in time gives nothing, and the text stands.
-    let mut idle = std::process::Command::new(scripted_engine());
-    idle.arg("--home").arg(dir.path()).env("TIRO_TEST_VOICE_SCRIPT", &script);
+    // A program that does not end in time gives nothing, and the text stands. (Not the
+    // engine: it ends when its input closes, having said it is ready or not.)
+    let mut idle = if cfg!(windows) {
+        let mut ping = std::process::Command::new("ping");
+        ping.args(["-n", "6", "127.0.0.1"]);
+        ping
+    } else {
+        let mut sleep = std::process::Command::new("sleep");
+        sleep.arg("5");
+        sleep
+    };
     let started = Instant::now();
     assert_eq!(tiro::engine::run_piped(&mut idle, dir.path(), "", Duration::from_millis(300)), None);
     assert!(started.elapsed() < Duration::from_secs(5));
@@ -420,9 +428,160 @@ fn the_dedicated_gpu_is_asked_of_the_engine() {
         l.env = vec![("TIRO_TEST_VOICE_SCRIPT".into(), script.display().to_string())];
         tiro::engine::dedicated_gpu(&l)
     };
-    assert_eq!(
-        asked(serde_json::json!({ "wav": "none.wav", "gpu": "Radeon de prueba" })).as_deref(),
-        Some("Radeon de prueba")
-    );
+    let gpu = asked(serde_json::json!({ "wav": "none.wav", "gpu": "Radeon de prueba", "gpu_mib": 24560 })).unwrap();
+    assert_eq!((gpu.name.as_str(), gpu.mib), ("Radeon de prueba", Some(24560)));
+    assert_eq!(gpu.memory().as_deref(), Some("24 GB"));
+    assert!(gpu.holds_quality());
+    // A card of 8 GB cannot hold the quality level's models: it is not offered there.
+    let small = asked(serde_json::json!({ "wav": "none.wav", "gpu": "Radeon de prueba", "gpu_mib": 8176 })).unwrap();
+    assert!(!small.holds_quality());
+    // Memory nobody told: offered, and the engine falls back to the fast models if it must.
+    let unknown = asked(serde_json::json!({ "wav": "none.wav", "gpu": "Radeon de prueba" })).unwrap();
+    assert_eq!((unknown.mib, unknown.memory(), unknown.holds_quality()), (None, None, true));
     assert_eq!(asked(serde_json::json!({ "wav": "none.wav" })), None);
+}
+
+#[test]
+fn the_first_run_goes_step_by_step_and_stops_at_its_ends() {
+    use tiro::setup::Step;
+    assert_eq!(Step::ALL.len(), 8);
+    // The language comes first: every other step is read in it.
+    assert_eq!(Step::ALL[0], Step::Language);
+    assert_eq!(Step::Language.next(), Step::Welcome);
+    assert_eq!(Step::Welcome.next(), Step::Microphone);
+    assert_eq!(Step::Ready.next(), Step::Ready);
+    assert_eq!(Step::Language.back(), Step::Language);
+    assert_eq!(Step::Download.back(), Step::Models);
+    assert_eq!((Step::Text.number(), Step::Text.name()), (5, "Texto"));
+}
+
+#[test]
+fn the_interface_is_said_in_spanish_or_in_english() {
+    use tiro::lang::{Lang, tr_in};
+    assert_eq!(tr_in(Lang::Es, "Atrás"), "Atrás");
+    assert_eq!(tr_in(Lang::En, "Atrás"), "Back");
+    assert_eq!(tr_in(Lang::En, "PASO {} DE {}"), "STEP {} OF {}");
+    // A text with no translation stays as it was written.
+    assert_eq!(tr_in(Lang::En, "Tiro"), "Tiro");
+}
+
+#[test]
+fn the_languages_tiro_recognises_are_those_of_its_models() {
+    use tiro::lang::{FINAL, SPOKEN};
+    let sorted = |codes: &[&'static str]| {
+        let mut codes = codes.to_vec();
+        codes.sort_unstable();
+        codes
+    };
+    let codes: Vec<&str> = SPOKEN.iter().map(|l| l.0).collect();
+    // The first ones are those Parakeet writes the final text of.
+    assert_eq!(sorted(&codes[..FINAL]), sorted(&tiro_engine::types::PARAKEET_LANGUAGES));
+    let mut once = sorted(&codes);
+    once.dedup();
+    assert_eq!(once.len(), SPOKEN.len(), "a language is listed twice");
+    assert!(SPOKEN.iter().all(|(_, es, en)| !es.is_empty() && !en.is_empty()));
+}
+
+#[test]
+fn the_interface_language_is_kept_with_the_settings() {
+    use tiro::lang::Lang;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    // Settings written before there was a choice take the system's language.
+    std::fs::write(&path, br#"{"polish":"format"}"#).unwrap();
+    assert_eq!(Settings::load(&path).lang, Lang::system());
+    for lang in [Lang::En, Lang::Es] {
+        Settings { lang, ..Default::default() }.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).lang, lang);
+    }
+    assert!(std::fs::read_to_string(&path).unwrap().contains(r#""lang": "es""#));
+}
+
+#[test]
+fn the_first_run_downloads_what_the_choices_need() {
+    use tiro::setup::parts;
+    use tiro_engine::types::VoicePart::{Polish as P, Quality as Q, Speech as S};
+    assert_eq!(parts(Polish::Clean, false, true), [S, P]);
+    // "Tal cual" leaves the polish model out: 5 GB less.
+    assert_eq!(parts(Polish::Off, false, true), [S]);
+    assert_eq!(parts(Polish::Format, true, true), [S, P, Q]);
+    // The quality level keeps both fast models to fall back on.
+    assert_eq!(parts(Polish::Off, true, true), [S, P, Q]);
+    // Never without a dedicated GPU that holds it, whatever the settings say.
+    assert_eq!(parts(Polish::Clean, true, false), [S, P]);
+}
+
+#[test]
+fn sizes_are_said_in_gigabytes_with_a_comma() {
+    use tiro::setup::{gb, size};
+    use tiro_engine::types::VoicePart;
+    assert_eq!(gb(size(VoicePart::Speech)), "1,3 GB");
+    assert_eq!(gb(size(VoicePart::Polish)), "5,1 GB");
+    assert_eq!(gb(size(VoicePart::Quality)), "8,5 GB");
+    assert_eq!(gb(0), "0,0 GB");
+}
+
+#[test]
+fn the_whole_download_counts_what_is_on_disk_and_what_is_coming() {
+    use tiro::setup::{progress, size};
+    use tiro_engine::types::VoicePart::{Polish as P, Quality as Q, Speech as S};
+    let (s, all) = (size(S), size(S) + size(P) + size(Q));
+    assert_eq!(progress(&[S, P, Q], |part| part == S, Some((P, 1_000))), (s + 1_000, all));
+    assert_eq!(progress(&[S, P, Q], |_| true, None), (all, all));
+    assert_eq!(progress(&[S, P, Q], |_| false, None), (0, all));
+    // A part that is coming down but is not wanted any more does not count.
+    assert_eq!(progress(&[S], |_| false, Some((Q, 1_000))), (0, s));
+}
+
+#[test]
+fn the_time_left_is_said_roughly() {
+    use tiro::setup::left;
+    assert_eq!(left(30_000_000, 1_000_000.0).as_deref(), Some("queda menos de 1 min"));
+    assert_eq!(left(60_000_000, 1_000_000.0).as_deref(), Some("queda 1 min"));
+    assert_eq!(left(90_000_000, 1_000_000.0).as_deref(), Some("quedan 2 min"));
+    assert_eq!(left(6_000_000_000, 10_000_000.0).as_deref(), Some("quedan 10 min"));
+    assert_eq!(left(8_000_000_000, 1_000_000.0).as_deref(), Some("quedan 2 h 14 min"));
+    // Nothing has come yet: no guess.
+    assert_eq!(left(1, 0.0), None);
+}
+
+#[cfg(windows)]
+#[test]
+fn the_free_space_of_a_folder_is_known() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(tiro::paths::free_bytes(dir.path()).is_some_and(|free| free > 0));
+    // A folder that is not there yet is on the disk of the one above it.
+    assert!(tiro::paths::free_bytes(&dir.path().join("models").join("deep")).is_some());
+}
+
+#[test]
+fn changing_the_shortcut_goes_round_the_ones_offered() {
+    use tiro::settings::{DEFAULT_SHORTCUT, SHORTCUTS};
+    use tiro::setup::next_shortcut;
+    assert_eq!(SHORTCUTS[0], DEFAULT_SHORTCUT);
+    assert_eq!(next_shortcut(SHORTCUTS[0]), SHORTCUTS[1]);
+    assert_eq!(next_shortcut(SHORTCUTS[2]), SHORTCUTS[0]);
+    // One written by hand in the settings file: back to the default.
+    assert_eq!(next_shortcut("ctrl+f9"), SHORTCUTS[0]);
+}
+
+#[test]
+fn a_size_can_be_said_as_the_whole_gigabytes_it_goes_over() {
+    assert_eq!(tiro::setup::over(14_900_000_000), "+14 GB");
+    assert_eq!(tiro::setup::over(6_400_000_000), "+6 GB");
+}
+
+#[test]
+fn a_download_stopped_keeps_showing_how_far_it_got() {
+    use tiro::app::Download;
+    use tiro_engine::types::VoicePart::{Polish, Speech};
+    let at = |part, done, total| Some(Download { part, done, total });
+    // Paused: nothing comes, what had come stays.
+    assert_eq!(tiro::setup::coming(None, at(Speech, 600, 1300)), at(Speech, 600, 1300));
+    // Resumed: what had come stays until the part says where it is.
+    assert_eq!(tiro::setup::coming(at(Speech, 0, 0), at(Speech, 600, 1300)), at(Speech, 600, 1300));
+    assert_eq!(tiro::setup::coming(at(Speech, 700, 1300), at(Speech, 600, 1300)), at(Speech, 700, 1300));
+    // Another part coming is the news.
+    assert_eq!(tiro::setup::coming(at(Polish, 0, 0), at(Speech, 600, 1300)), at(Polish, 0, 0));
+    assert_eq!(tiro::setup::coming(None, None), None);
 }

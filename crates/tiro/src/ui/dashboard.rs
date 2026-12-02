@@ -2,9 +2,11 @@
 //! shortcut will, what the voice can do with an example of each, the settings, and the
 //! history. Sections are a menu down the left; the content sits in a column of bounded width.
 
+use crate::lang::{Lang, tr, trf};
 use crate::app::{self, App, Store};
 use crate::dictation::Phase;
 use crate::history::Dictation;
+use crate::setup;
 use crate::settings::{DEFAULT_SHORTCUT, EDIT_KEYS, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
 use crate::ui::widgets::{
     MONO, Variant, btn, card, dot_matrix, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
@@ -30,12 +32,18 @@ enum Section {
 pub fn dashboard(app: App) -> impl IntoElement {
     let section = signal(Section::Home);
     let store = app.store;
-    let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     app::list_devices(&app);
     app::check_models(&app);
     app::ask_gpu(&app);
     let login = store.launch_at_login;
     spawn(async move { login.set(launch_at_login().await) });
+    crate::ui::in_language(store, move || sections(app.clone(), section))
+}
+
+/// The menu and the section in sight.
+fn sections(app: App, section: Signal<Section>) -> impl IntoElement {
+    let store = app.store;
+    let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     view().flex_1().flex_row().bg(move || theme().background).child(sidebar(section, store)).child(
         scroll().flex_1().child(
             view()
@@ -124,11 +132,11 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
                 .child(mark)
                 .child(text("Tiro").text_size(px(19.0)).font_weight(FontWeight::BOLD).text_color(move || theme().foreground)),
         )
-        .child(item(Section::Home, "Dictar", "Habla y prueba cada función"))
-        .child(item(Section::History, "Historial", "Lo que ya dictaste"))
-        .child(item(Section::Words, "Vocabulario", "Nombres, siglas y textos guardados"))
-        .child(item(Section::Models, "Modelos", "Quién escucha y quién pule"))
-        .child(item(Section::Settings, "Ajustes", "Atajos, tema y por aplicación"))
+        .child(item(Section::Home, tr("Dictar"), tr("Habla y prueba cada función")))
+        .child(item(Section::History, tr("Historial"), tr("Lo que ya dictaste")))
+        .child(item(Section::Words, tr("Vocabulario"), tr("Nombres, siglas y textos guardados")))
+        .child(item(Section::Models, tr("Modelos"), tr("Quién escucha y quién pule")))
+        .child(item(Section::Settings, tr("Ajustes"), tr("Atajos, tema y por aplicación")))
         .child(view().flex_1())
         .child(
             view()
@@ -137,7 +145,7 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
                 .rounded(px(14.0))
                 .border_1()
                 .border_color(move || theme().border)
-                .child(label("ESTADO"))
+                .child(label(tr("ESTADO")))
                 .child(
                     view()
                         .flex_row()
@@ -147,11 +155,11 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
                         .child(
                             text(move || {
                                 if !store.speech_installed.get() {
-                                    "Falta descargar la voz"
+                                    tr("Falta descargar la voz")
                                 } else if store.shortcut_ok.get() == Some(false) {
-                                    "Otra aplicación usa el atajo"
+                                    tr("Otra aplicación usa el atajo")
                                 } else {
-                                    "Listo, todo local"
+                                    tr("Listo, todo local")
                                 }
                             })
                             .text_size(px(13.0))
@@ -160,14 +168,14 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
                 )
                 .child(note(move || {
                     if !store.polish_installed.get() {
-                        "Pulido: sin descargar"
-                    } else if store.gpu.get().is_some()
+                        tr("Pulido: sin descargar")
+                    } else if store.gpu.with(|g| g.as_ref().is_some_and(|g| g.holds_quality()))
                         && store.quality_installed.get()
                         && store.settings.with(|s| s.best_quality)
                     {
-                        "Pule: Gemma 4 12B, en la GPU"
+                        tr("Pule: Gemma 4 12B, en la GPU")
                     } else {
-                        "Pule: Gemma 4 E4B"
+                        tr("Pule: Gemma 4 E4B")
                     }
                 })),
         )
@@ -190,15 +198,12 @@ fn title(kicker: &'static str, name: &'static str) -> impl IntoElement {
 
 fn home(app: App, section: Signal<Section>) -> impl IntoElement {
     let store = app.store;
-    let first_run = move || !store.settings.with(|s| s.first_run_done);
-    let a1 = app.clone();
     view()
         .gap(px(18.0))
-        .child(when(first_run, move || rise(0.0, first_run_card(a1.clone()))))
         .child(rise(60.0, stage(app.clone())))
         .child(rise(
             120.0,
-            text("Lo que puedes hacer con la voz")
+            text(tr("Lo que puedes hacer con la voz"))
                 .text_size(px(17.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(move || theme().foreground),
@@ -255,13 +260,13 @@ fn stage(app: App) -> impl IntoElement {
                         .gap(px(6.0))
                         .child(when(listening, || rec_dot(false)))
                         .child(label(move || match (store.phase.get(), store.sandbox.get()) {
-                            (Phase::Recording, true) => "ESCUCHANDO",
-                            (Phase::Finishing, true) => "PROCESANDO",
-                            _ => "MICRÓFONO LISTO",
+                            (Phase::Recording, true) => tr("ESCUCHANDO"),
+                            (Phase::Finishing, true) => tr("PROCESANDO"),
+                            _ => tr("MICRÓFONO LISTO"),
                         })),
                 )
                 .child(
-                    text("Pulsa el atajo y habla. Tiro escribe donde esté el cursor.")
+                    text(tr("Pulsa el atajo y habla. Tiro escribe donde esté el cursor."))
                         .text_size(px(23.0))
                         .line_height(px(28.0))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -275,9 +280,9 @@ fn stage(app: App) -> impl IntoElement {
                         .gap(px(8.0))
                         .child(keycaps(&keys))
                         .child(note(if hold {
-                            "una vez para empezar y otra para terminar, o mantenlo pulsado"
+                            tr("una vez para empezar y otra para terminar, o mantenlo pulsado")
                         } else {
-                            "una vez para empezar y otra para terminar"
+                            tr("una vez para empezar y otra para terminar")
                         })),
                 )
                 .child(when(
@@ -301,17 +306,17 @@ fn stage(app: App) -> impl IntoElement {
                         .items_center()
                         .gap(px(8.0))
                         .child(btn(
-                            move || if listening() { "Terminar" } else { "Probar aquí" },
+                            move || if listening() { tr("Terminar") } else { tr("Probar aquí") },
                             Variant::Primary,
                             false,
                             move || app::toggle(&a, true),
                         ))
                         .child(when(busy, move || {
                             let b = b.clone();
-                            btn("Cancelar", Variant::Ghost, false, move || app::cancel(&b))
+                            btn(tr("Cancelar"), Variant::Ghost, false, move || app::cancel(&b))
                         })),
                 )
-                .child(note("Probar aquí no inserta en ninguna parte: una tecla dicha aparece entre corchetes.")),
+                .child(note(tr("Probar aquí no inserta en ninguna parte: una tecla dicha aparece entre corchetes."))),
         )
         .child(
             view()
@@ -336,7 +341,7 @@ fn count(list: &str, one: &str, many: &str, none: &str) -> (String, bool) {
 }
 
 fn on_off(on: bool) -> (String, bool) {
-    (if on { "ACTIVA" } else { "APAGADA" }.to_string(), on)
+    (if on { tr("ACTIVA") } else { tr("APAGADA") }.to_string(), on)
 }
 
 /// One thing the voice does: what is said, what gets written, how to do it and whether it
@@ -427,30 +432,30 @@ fn skills(store: Store, section: Signal<Section>) -> impl IntoElement {
         .child(
             line()
                 .child(skill(
-                    "Pulido",
-                    "Dices: «eh entonces nos vemos el el martes a las diez»",
-                    "Escribe: Entonces nos vemos el martes a las 10.",
+                    tr("Pulido"),
+                    tr("Dices: «eh entonces nos vemos el el martes a las diez»"),
+                    tr("Escribe: Entonces nos vemos el martes a las 10."),
                     keycaps(&keys),
                     move || match (store.settings.with(|s| s.polish != Polish::Off), store.polish_installed.get()) {
                         (false, _) => on_off(false),
                         (true, true) => on_off(true),
-                        (true, false) => ("FALTA EL MODELO".to_string(), false),
+                        (true, false) => (tr("FALTA EL MODELO").to_string(), false),
                     },
                     go(Section::Settings),
                 ))
                 .child(skill(
-                    "Cambiar por voz",
-                    "Dices: «cambia martes por jueves y hazlo más formal»",
-                    "Escribe: Nos reuniremos el jueves a las 10.",
+                    tr("Cambiar por voz"),
+                    tr("Dices: «cambia martes por jueves y hazlo más formal»"),
+                    tr("Escribe: Nos reuniremos el jueves a las 10."),
                     keycaps(&key_label(EDIT_KEYS)),
                     move || on_off(store.settings.with(|s| s.edit_shortcut)),
                     go(Section::Settings),
                 ))
                 .child(skill(
-                    "Teclas dichas",
-                    "Dices: «ya subí los cambios, pulsa enter»",
-                    "Escribe: Ya subí los cambios. Y lo envía.",
-                    note("«pulsa enter», «nuevo párrafo», «fin del dictado»"),
+                    tr("Teclas dichas"),
+                    tr("Dices: «ya subí los cambios, pulsa enter»"),
+                    tr("Escribe: Ya subí los cambios. Y lo envía."),
+                    note(tr("«pulsa enter», «nuevo párrafo», «fin del dictado»")),
                     move || on_off(store.settings.with(|s| s.voice_keys)),
                     go(Section::Words),
                 )),
@@ -458,27 +463,27 @@ fn skills(store: Store, section: Signal<Section>) -> impl IntoElement {
         .child(
             line()
                 .child(skill(
-                    "Diccionario",
-                    "Oye: «el repo de enes hache»",
-                    "Escribe: El repo de NSH.",
-                    note("Tus nombres y siglas"),
-                    move || store.settings.with(|s| count(&s.dictionary, "PALABRA", "PALABRAS", "VACÍO")),
+                    tr("Diccionario"),
+                    tr("Oye: «el repo de enes hache»"),
+                    tr("Escribe: El repo de NSH."),
+                    note(tr("Tus nombres y siglas")),
+                    move || store.settings.with(|s| count(&s.dictionary, tr("PALABRA"), tr("PALABRAS"), tr("VACÍO"))),
                     go(Section::Words),
                 ))
                 .child(skill(
-                    "Textos guardados",
-                    "Dices: «mi firma»",
-                    "Escribe: el texto completo que guardaste con ese nombre.",
-                    note("Una frase escribe un bloque"),
-                    move || store.settings.with(|s| count(&s.snippets, "TEXTO", "TEXTOS", "NINGUNO")),
+                    tr("Textos guardados"),
+                    tr("Dices: «mi firma»"),
+                    tr("Escribe: el texto completo que guardaste con ese nombre."),
+                    note(tr("Una frase escribe un bloque")),
+                    move || store.settings.with(|s| count(&s.snippets, tr("TEXTO"), tr("TEXTOS"), tr("NINGUNO"))),
                     go(Section::Words),
                 ))
                 .child(skill(
-                    "Por aplicación",
-                    "Regla: «Code: sin pulir, enter»",
-                    "En Code dicta tal cual y envía; en el resto, pule.",
-                    note("Cada programa, a su modo"),
-                    move || store.settings.with(|s| count(&s.apps, "REGLA", "REGLAS", "SIN REGLAS")),
+                    tr("Por aplicación"),
+                    tr("Regla: «Code: sin pulir, enter»"),
+                    tr("En Code dicta tal cual y envía; en el resto, pule."),
+                    note(tr("Cada programa, a su modo")),
+                    move || store.settings.with(|s| count(&s.apps, tr("REGLA"), tr("REGLAS"), tr("SIN REGLAS"))),
                     go(Section::Settings),
                 )),
         )
@@ -515,52 +520,34 @@ fn shortcuts(store: Store) -> impl IntoElement {
         .overflow_hidden()
         .child(
             view().justify_center().px(px(18.0)).py(px(14.0)).bg(move || theme().secondary).child(
-                text("ATAJOS")
+                text(tr("ATAJOS"))
                     .font_family(MONO)
                     .text_size(px(11.0))
                     .font_weight(FontWeight::BOLD)
                     .text_color(move || theme().muted_foreground),
             ),
         )
-        .child(cell(&keys, "Dictar"))
-        .child(cell("Esc", "Cancelar"))
-        .when(paste, |v| v.child(cell(&key_label(PASTE_LAST_KEYS), "Pegar el último")))
-        .when(edit, |v| v.child(cell(&key_label(EDIT_KEYS), "Cambiar la selección")))
+        .child(cell(&keys, tr("Dictar")))
+        .child(cell("Esc", tr("Cancelar")))
+        .when(paste, |v| v.child(cell(&key_label(PASTE_LAST_KEYS), tr("Pegar el último"))))
+        .when(edit, |v| v.child(cell(&key_label(EDIT_KEYS), tr("Cambiar la selección"))))
 }
 
 fn outcome(d: &Dictation) -> &'static str {
     if d.audio {
-        "AUDIO GUARDADO"
+        tr("AUDIO GUARDADO")
     } else if d.inserted {
-        "INSERTADO"
+        tr("INSERTADO")
     } else if d.cancelled {
-        "DESCARTADO"
+        tr("DESCARTADO")
     } else if d.used.is_some() {
-        "COPIADO"
+        tr("COPIADO")
     } else {
-        "SIN USAR"
+        tr("SIN USAR")
     }
 }
 
-fn first_run_card(app: App) -> impl IntoElement {
-    let (a, b) = (app.clone(), app.clone());
-    card(
-        "¿Iniciar Tiro con el sistema?",
-        view()
-            .gap(px(14.0))
-            .child(note("Recomendado: así Tiro está listo cuando pulses el atajo. Si no lo activas, tendrás que abrir Tiro cada vez que quieras dictar."))
-            .child(
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap(px(8.0))
-                    .child(btn("Sí, iniciar con el sistema", Variant::Primary, false, move || set_login(&a, true, true)))
-                    .child(btn("No por ahora", Variant::Ghost, false, move || set_login(&b, false, true))),
-            ),
-    )
-}
-
-fn set_login(app: &App, on: bool, answered: bool) {
+fn set_login(app: &App, on: bool) {
     let login = app.store.launch_at_login;
     spawn(async move {
         if let Err(e) = set_launch_at_login(on).await {
@@ -568,119 +555,228 @@ fn set_login(app: &App, on: bool, answered: bool) {
         }
         login.set(launch_at_login().await);
     });
-    if answered {
-        app::change_settings(app, |s| s.first_run_done = true);
-    }
 }
 
 fn models(app: App) -> impl IntoElement {
     let store = app.store;
-    let (a, b, c) = (app.clone(), app.clone(), app.clone());
-    let progress = move |part: VoicePart| {
-        store.download.get().filter(|d| d.part == part).map(|d| {
-            if d.total == 0 {
-                "Preparando…".to_string()
-            } else {
-                format!(
-                    "{:.0} % · {:.0} de {:.0} MB",
-                    d.done as f64 * 100.0 / d.total as f64,
-                    d.done as f64 / 1e6,
-                    d.total as f64 / 1e6
-                )
-            }
-        })
-    };
+    let (a, b, c, d) = (app.clone(), app.clone(), app.clone(), app.clone());
+    // Offered only with a dedicated GPU that holds it: without one the quality models are
+    // several times slower than the fast ones.
+    let offered = move || app::offers_quality(&store);
+    let fast = move || store.speech_installed.get() && store.polish_installed.get();
     view()
         .gap(px(16.0))
-        .child(title("LOCALES, EN TU EQUIPO", "Modelos"))
-        .child(rise(
-            100.0,
-            card(
-                "Voz (obligatorio, ~1,3 GB)",
-                view()
-                    .gap(px(12.0))
-                    .child(note("Nemotron 3.5 ASR Streaming 0.6B escucha mientras hablas; Parakeet Ultra escribe el texto definitivo, por tramos, sin esperar a que termines. Corren en la CPU y usan la GPU dedicada si hay."))
-                    .child(part_line(store.speech_installed, move || progress(VoicePart::Speech), move || app::download(&a, VoicePart::Speech))),
-            ),
-        ))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_end()
+                .gap(px(12.0))
+                .child(view().flex_1().child(title(tr("LOCALES, EN TU EQUIPO"), tr("Modelos"))))
+                .child(when(move || store.gpu.with(|g| g.is_some()), move || {
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .px(px(14.0))
+                        .py(px(7.0))
+                        .rounded(px(16.0))
+                        .bg(move || theme().foreground)
+                        .child(view().w(px(8.0)).h(px(8.0)).rounded(px(4.0)).bg(move || theme().primary))
+                        .child(
+                            text(move || trf("GPU dedicada · {}", &[&store.gpu.get().map(|g| g.name).unwrap_or_default()]))
+                                .text_size(px(13.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(move || theme().background),
+                        )
+                })),
+        )
+        .child(when(offered, move || {
+            let (a, b) = (a.clone(), b.clone());
+            let there = move || store.quality_installed.get();
+            let best = move || there() && store.settings.with(|s| s.best_quality);
+            rise(
+                100.0,
+                card(
+                    tr("Nivel de calidad"),
+                    view()
+                        .gap(px(12.0))
+                        .child(
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .gap(px(12.0))
+                                .child(level(
+                                    tr("Rápido"),
+                                    || tr("Parakeet Ultra y Gemma 4 E4B. En cualquier equipo."),
+                                    move || !best(),
+                                    || true,
+                                    move || app::change_settings(&a, |s| s.best_quality = false),
+                                ))
+                                .child(level(
+                                    tr("Máxima calidad"),
+                                    move || {
+                                        if there() {
+                                            tr("Cohere Transcribe y Gemma 4 12B, en la GPU.")
+                                        } else {
+                                            tr("Cohere Transcribe y Gemma 4 12B, en la GPU. Descárgalo para elegirlo.")
+                                        }
+                                    },
+                                    best,
+                                    there,
+                                    move || app::change_settings(&b, |s| s.best_quality = true),
+                                )),
+                        )
+                        .child(note(tr("Si la GPU no está disponible, Tiro usa el nivel rápido sin preguntar."))),
+                ),
+            )
+        }))
         .child(rise(
             160.0,
             card(
-                "Pulido (opcional, ~5 GB)",
+                tr("En este equipo"),
                 view()
-                    .gap(px(12.0))
-                    .child(note("Gemma 4 E4B quita muletillas y repeticiones, corrige palabras mal oídas y, si lo activas, da formato de listas y párrafos."))
-                    .child(part_line(store.polish_installed, move || progress(VoicePart::Polish), move || app::download(&b, VoicePart::Polish))),
+                    .child(part_line(
+                        store,
+                        VoicePart::Speech,
+                        tr("Voz"),
+                        tr("Nemotron 3.5 escucha mientras hablas; Parakeet Ultra escribe el texto definitivo."),
+                        || true,
+                        move || app::download(&c, VoicePart::Speech),
+                    ))
+                    .child(part_line(
+                        store,
+                        VoicePart::Polish,
+                        tr("Pulido"),
+                        tr("Gemma 4 E4B quita muletillas y rectificaciones. Opcional."),
+                        || true,
+                        move || app::download(&d, VoicePart::Polish),
+                    ))
+                    .child(when(offered, move || {
+                        let app = app.clone();
+                        part_line(
+                            store,
+                            VoicePart::Quality,
+                            tr("Máxima calidad, para GPU"),
+                            tr("Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Pide antes la voz y el pulido, que quedan de reserva."),
+                            fast,
+                            move || app::download(&app, VoicePart::Quality),
+                        )
+                    })),
             ),
         ))
-        // Offered only with a dedicated GPU: without one these models are several times
-        // slower than the fast ones.
-        .child(when(move || store.gpu.get().is_some(), move || rise(220.0, quality(c.clone(), progress))))
         .child(when(move || store.download_error.get().is_some(), move || {
-            note(move || store.download_error.get().unwrap_or_default())
+            text(move || store.download_error.get().unwrap_or_default()).text_size(px(13.0)).text_color(move || tok("warn"))
         }))
-        .child(label(format!("CARPETA: {}", crate::paths::home().join("models").display())))
+        .child(label(trf("CARPETA: {}", &[&crate::paths::home().join("models").display()])))
 }
 
-/// The quality level: its download, after the fast models it falls back to, and the choice
-/// between the two levels once it is on disk.
-fn quality(app: App, progress: impl Fn(VoicePart) -> Option<String> + Copy + 'static) -> impl IntoElement {
-    let store = app.store;
-    let (a, b) = (app.clone(), app.clone());
-    let fast = move || store.speech_installed.get() && store.polish_installed.get();
-    card(
-        "Máxima calidad (opcional, para tu GPU, ~8,5 GB)",
-        view()
-            .gap(px(12.0))
-            .child(note(move || {
-                format!(
-                    "Cohere Transcribe y Gemma 4 12B oyen y pulen mejor: 180 de 186 textos de prueba frente a 175, y en español 3,6 % de palabras erradas frente a 4,6 %. Corren en {}; si no está disponible, Tiro usa los modelos rápidos.",
-                    store.gpu.get().unwrap_or_default()
+/// One of the two levels, as a choice: lit when it is the one in use, dashed while it
+/// cannot be chosen.
+fn level(
+    name: &'static str,
+    about: impl Fn() -> &'static str + 'static,
+    on: impl Fn() -> bool + Copy + 'static,
+    can: impl Fn() -> bool + Copy + 'static,
+    choose: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .on_press(choose)
+        .disabled(move || !can())
+        .cursor_pointer()
+        .accessibility_label(name)
+        .flex_1()
+        .min_w(px(240.0))
+        .flex_row()
+        .items_start()
+        .gap(px(12.0))
+        .px(px(16.0))
+        .py(px(14.0))
+        .rounded(px(18.0))
+        .border_2()
+        .border_color(move || if on() { theme().foreground } else { theme().border })
+        .bg(move || if can() { theme().background } else { theme().muted })
+        .transition_colors()
+        .duration(motion::BASE)
+        .hover(|s| s.border_color(theme().muted_foreground))
+        .disabled_style(|s| s.border_dashed().border_color(theme().input))
+        .focus_visible(|s| s.outline(px(2.0)).outline_color(theme().ring).outline_offset(px(2.0)))
+        .child(
+            view()
+                .mt(px(2.0))
+                .w(px(18.0))
+                .h(px(18.0))
+                .rounded(px(9.0))
+                .border_2()
+                .border_color(move || if on() { theme().foreground } else { theme().input })
+                .items_center()
+                .justify_center()
+                .child(when(on, || view().w(px(8.0)).h(px(8.0)).rounded(px(4.0)).bg(move || theme().foreground))),
+        )
+        .child(
+            view()
+                .flex_1()
+                .gap(px(4.0))
+                .child(
+                    text(name)
+                        .text_size(px(15.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || if can() { theme().foreground } else { theme().muted_foreground }),
                 )
-            }))
-            .child(when(move || !fast(), || note("Descarga antes la voz y el pulido: son los que Tiro usa cuando la GPU no está disponible.")))
-            .child(when(fast, move || {
-                let a = a.clone();
-                part_line(store.quality_installed, move || progress(VoicePart::Quality), move || app::download(&a, VoicePart::Quality))
-            }))
-            .child(when(move || fast() && store.quality_installed.get(), move || {
-                let b = b.clone();
-                row(
-                    "Nivel de calidad",
-                    "Máxima calidad pule un párrafo en 1,0 s; el rápido, en 0,4 s.",
-                    segmented(
-                        vec![(false, "Rápido"), (true, "Máxima calidad")],
-                        move || store.settings.with(|s| s.best_quality),
-                        move |best| app::change_settings(&b, |s| s.best_quality = best),
-                    ),
-                )
-            })),
-    )
+                .child(note(about)),
+        )
 }
 
+/// A part of the models: what it is, and whether it is on disk, coming down, or to download.
 fn part_line(
-    installed: Signal<bool>,
-    progress: impl Fn() -> Option<String> + Copy + 'static,
+    store: Store,
+    part: VoicePart,
+    name: &'static str,
+    about: &'static str,
+    can: impl Fn() -> bool + Copy + 'static,
     get: impl Fn() + Clone + 'static,
 ) -> impl IntoElement {
+    let size = setup::gb(setup::size(part));
+    let there = move || app::installed(&store, part);
+    let coming = move || store.download.get().filter(|d| d.part == part);
+    let (on_disk, to_get) = (trf("En el equipo · {}", &[&size]), trf("Descargar · {}", &[&size]));
     view()
         .flex_row()
+        .flex_wrap()
         .items_center()
-        .gap(px(10.0))
-        .child(status_dot(move || installed.get(), 0.0))
+        .gap(px(16.0))
+        .py(px(14.0))
+        .border_b(px(1.0))
+        .border_color(move || theme().border)
         .child(
-            text(move || if installed.get() { "Descargado" } else { "No descargado" })
-                .text_size(px(13.0))
-                .text_color(move || theme().foreground),
-        )
-        .child(view().flex_1())
-        .child(when(move || progress().is_some(), move || {
             view()
-                .when(!reduce_motion(), |v| v.animation(pulse(1600.0, 0.0)))
-                .child(label(move || progress().unwrap_or_default()))
+                .flex_1()
+                .min_w(px(260.0))
+                .gap(px(3.0))
+                .child(text(name).text_size(px(15.0)).font_weight(FontWeight::MEDIUM).text_color(move || theme().foreground))
+                .child(note(about)),
+        )
+        .child(when(there, move || {
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .child(status_dot(|| true, 0.0))
+                .child(text(on_disk.clone()).font_family(MONO).text_size(px(13.0)).text_color(move || tok("ok")))
         }))
-        .child(when(move || !installed.get() && progress().is_none(), move || {
-            btn("Descargar", Variant::Primary, false, get.clone())
+        .child(when(move || !there() && coming().is_some(), move || {
+            view().when(!reduce_motion(), |v| v.animation(pulse(1600.0, 0.0))).child(label(move || {
+                coming().map_or(String::new(), |d| {
+                    if d.total == 0 {
+                        tr("PREPARANDO…").to_string()
+                    } else {
+                        trf("{} DE {}", &[&setup::gb(d.done).trim_end_matches(" GB"), &setup::gb(d.total)])
+                    }
+                })
+            }))
+        }))
+        .child(when(move || !there() && coming().is_none() && can(), move || {
+            btn(to_get.clone(), Variant::Primary, false, get.clone())
         }))
 }
 
@@ -716,14 +812,14 @@ fn words(app: App) -> impl IntoElement {
     let (a, b, c) = (app.clone(), app.clone(), app.clone());
     view()
         .gap(px(16.0))
-        .child(title("TUS PALABRAS", "Vocabulario"))
+        .child(title(tr("TUS PALABRAS"), tr("Vocabulario")))
         .child(when(move || store.settings.with(|s| !s.suggestions.is_empty()), move || {
             let c = c.clone();
             card(
-                "Sugerencias",
+                tr("Sugerencias"),
                 view()
                     .gap(px(6.0))
-                    .child(note("Palabras que corregiste al revisar un dictado. Añádelas y Tiro las escribirá bien la próxima vez."))
+                    .child(note(tr("Palabras que corregiste al revisar un dictado. Añádelas y Tiro las escribirá bien la próxima vez.")))
                     .child(each(
                         move || store.settings.with(|s| s.suggestions.clone()),
                         |p: &(String, String)| p.clone(),
@@ -743,8 +839,8 @@ fn words(app: App) -> impl IntoElement {
                                             .text_color(move || theme().foreground),
                                     ),
                                 )
-                                .child(btn("Añadir", Variant::Outline, false, move || app::settle_suggestion(&yes, &p1, true)))
-                                .child(btn("Descartar", Variant::Ghost, false, move || app::settle_suggestion(&no, &p2, false)))
+                                .child(btn(tr("Añadir"), Variant::Outline, false, move || app::settle_suggestion(&yes, &p1, true)))
+                                .child(btn(tr("Descartar"), Variant::Ghost, false, move || app::settle_suggestion(&no, &p2, false)))
                         },
                     )),
             )
@@ -752,10 +848,10 @@ fn words(app: App) -> impl IntoElement {
         .child(rise(
             100.0,
             card(
-                "Diccionario",
+                tr("Diccionario"),
                 view()
                     .gap(px(12.0))
-                    .child(note("Una palabra o nombre por línea. Si Tiro la oye de otra forma, escríbela después de «=» y se corregirá siempre, con o sin pulido: Claude=clawed|cloud. Las demás se le dan al pulido como pistas cuando suenan parecido a lo dicho."))
+                    .child(note(tr("Una palabra o nombre por línea. Si Tiro la oye de otra forma, escríbela después de «=» y se corregirá siempre, con o sin pulido: Claude=clawed|cloud. Las demás se le dan al pulido como pistas cuando suenan parecido a lo dicho.")))
                     .child(area(
                         move || store.settings.with(|s| s.dictionary.clone()),
                         move |t: &str| app::change_settings(&a, |s| s.dictionary = t.to_owned()),
@@ -766,26 +862,26 @@ fn words(app: App) -> impl IntoElement {
         .child(rise(
             160.0,
             card(
-                "Textos guardados",
+                tr("Textos guardados"),
                 view()
                     .gap(px(12.0))
-                    .child(note("Di solo el disparador y Tiro escribe el texto: «disparador => texto», uno por línea. Usa \\n para un salto de línea."))
+                    .child(note(tr("Di solo el disparador y Tiro escribe el texto: «disparador => texto», uno por línea. Usa \\n para un salto de línea.")))
                     .child(area(
                         move || store.settings.with(|s| s.snippets.clone()),
                         move |t: &str| app::change_settings(&b, |s| s.snippets = t.to_owned()),
-                        "mi correo => ana@ejemplo.com\nfirma => Un saludo,\\nAna",
+                        tr("mi correo => ana@ejemplo.com\nfirma => Un saludo,\\nAna"),
                     )),
             ),
         ))
         .child(rise(
             220.0,
             card(
-                "Teclas dichas",
+                tr("Teclas dichas"),
                 view()
                     .gap(px(8.0))
-                    .child(note("Al final de un dictado: «pulsa enter» lo envía y «fin del dictado» lo termina. En medio: «punto y aparte» o «nuevo párrafo» abre un párrafo y «salto de línea» una línea."))
-                    .child(note("Como dictado entero: «pulsa enter», «pulsa tab», «pulsa escape», «pulsa borrar», «deshaz eso», «rehaz eso», «selecciona todo». Se apagan en Ajustes."))
-                    .child(note("Con el texto en revisión, el atajo dicta un cambio: «cambia martes por jueves», «en mayúsculas», o lo que quieras («hazlo más corto») si tienes el modelo de pulido.")),
+                    .child(note(tr("Al final de un dictado: «pulsa enter» lo envía y «fin del dictado» lo termina. En medio: «punto y aparte» o «nuevo párrafo» abre un párrafo y «salto de línea» una línea.")))
+                    .child(note(tr("Como dictado entero: «pulsa enter», «pulsa tab», «pulsa escape», «pulsa borrar», «deshaz eso», «rehaz eso», «selecciona todo». Se apagan en Ajustes.")))
+                    .child(note(tr("Con el texto en revisión, el atajo dicta un cambio: «cambia martes por jueves», «en mayúsculas», o lo que quieras («hazlo más corto») si tienes el modelo de pulido."))),
             ),
         ))
 }
@@ -796,7 +892,7 @@ fn settings(app: App) -> impl IntoElement {
     let (b1, b2, b3, b4, b5, b6, b7) =
         (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c1, c2, c3, c4, c5, c6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
-    let c7 = app.clone();
+    let (c7, c8, c9) = (app.clone(), app.clone(), app.clone());
     let shortcuts: Vec<(&'static str, &'static str)> = if cfg!(target_os = "macos") {
         vec![
             ("ctrl+alt+cmd+space", "⌃⌥⌘Espacio"),
@@ -805,8 +901,8 @@ fn settings(app: App) -> impl IntoElement {
         ]
     } else {
         vec![
-            ("ctrl+alt+space", "Ctrl+Alt+Espacio"),
-            ("ctrl+shift+space", "Ctrl+Shift+Espacio"),
+            ("ctrl+alt+space", tr("Ctrl+Alt+Espacio")),
+            ("ctrl+shift+space", tr("Ctrl+Shift+Espacio")),
             ("ctrl+shift+f12", "Ctrl+Shift+F12"),
         ]
     };
@@ -816,49 +912,49 @@ fn settings(app: App) -> impl IntoElement {
     };
     view()
         .gap(px(16.0))
-        .child(title("PREFERENCIAS", "Ajustes"))
+        .child(title(tr("PREFERENCIAS"), tr("Ajustes")))
         .child(rise(
             100.0,
             card(
-                "Dictado",
+                tr("Dictado"),
                 view()
                     .gap(px(14.0))
                     .child(row(
-                        "Atajo",
-                        "Pulsa una vez para empezar y otra para terminar, o mantenlo pulsado mientras hablas.",
+                        tr("Atajo"),
+                        tr("Pulsa una vez para empezar y otra para terminar, o mantenlo pulsado mientras hablas."),
                         segmented(shortcuts, current_shortcut, move |k: &'static str| {
                             app::change_settings(&a1, |s| s.shortcut = k.to_string())
                         }),
                     ))
                     .child(when(move || store.shortcut_ok.get() == Some(false), || {
-                        note("Ese atajo ya lo usa otra aplicación; elige otro.")
+                        note(tr("Ese atajo ya lo usa otra aplicación; elige otro."))
                     }))
                     .child(row(
-                        "Pulido",
-                        "Sin pulir: tal cual. Limpio: sin muletillas ni errores. Con formato: además listas y párrafos.",
+                        tr("Pulido"),
+                        tr("Sin pulir: tal cual. Limpio: sin muletillas ni errores. Con formato: además listas y párrafos."),
                         segmented(
-                            vec![(Polish::Off, "Sin pulir"), (Polish::Clean, "Limpio"), (Polish::Format, "Con formato")],
+                            vec![(Polish::Off, tr("Sin pulir")), (Polish::Clean, tr("Limpio")), (Polish::Format, tr("Con formato"))],
                             move || store.settings.with(|s| s.polish),
                             move |p| app::change_settings(&a2, |s| s.polish = p),
                         ),
                     ))
                     .child(row(
-                        "Confirmar antes de insertar",
-                        "Muestra el texto para revisarlo antes de insertarlo. Desactivado: se inserta al terminar.",
+                        tr("Confirmar antes de insertar"),
+                        tr("Muestra el texto para revisarlo antes de insertarlo. Desactivado: se inserta al terminar."),
                         toggle(move || store.settings.with(|s| s.confirm), move || {
                             app::change_settings(&a7, |s| s.confirm = !s.confirm)
                         }),
                     ))
                     .child(row(
-                        "Mantener para hablar",
-                        "Mantén el atajo pulsado y suéltalo al terminar. Un toque corto sigue empezando y terminando.",
+                        tr("Mantener para hablar"),
+                        tr("Mantén el atajo pulsado y suéltalo al terminar. Un toque corto sigue empezando y terminando."),
                         toggle(move || store.settings.with(|s| s.hold), move || {
                             app::change_settings(&b1, |s| s.hold = !s.hold)
                         }),
                     ))
                     .child(row(
-                        "Terminar al callar",
-                        "El dictado termina solo tras ese silencio, sin pulsar nada.",
+                        tr("Terminar al callar"),
+                        tr("El dictado termina solo tras ese silencio, sin pulsar nada."),
                         segmented(
                             vec![(0, "No"), (2, "2 s"), (3, "3 s"), (5, "5 s")],
                             move || store.settings.with(|s| s.auto_stop_s),
@@ -866,8 +962,8 @@ fn settings(app: App) -> impl IntoElement {
                         ),
                     ))
                     .child(row(
-                        "Atajo sin pulido",
-                        "El mismo atajo con Shift dicta tal cual, para un nombre, una ruta o un comando.",
+                        tr("Atajo sin pulido"),
+                        tr("El mismo atajo con Shift dicta tal cual, para un nombre, una ruta o un comando."),
                         view()
                             .flex_row()
                             .items_center()
@@ -878,8 +974,8 @@ fn settings(app: App) -> impl IntoElement {
                             })),
                     ))
                     .child(row(
-                        "Pegar el último dictado",
-                        "Lo pega otra vez donde estés: por si fue a otro sitio o a ninguno.",
+                        tr("Pegar el último dictado"),
+                        tr("Lo pega otra vez donde estés: por si fue a otro sitio o a ninguno."),
                         view()
                             .flex_row()
                             .items_center()
@@ -890,8 +986,8 @@ fn settings(app: App) -> impl IntoElement {
                             })),
                     ))
                     .child(row(
-                        "Cambiar la selección por voz",
-                        "Selecciona texto en cualquier aplicación, pulsa el atajo y di el cambio.",
+                        tr("Cambiar la selección por voz"),
+                        tr("Selecciona texto en cualquier aplicación, pulsa el atajo y di el cambio."),
                         view()
                             .flex_row()
                             .items_center()
@@ -902,8 +998,8 @@ fn settings(app: App) -> impl IntoElement {
                             })),
                     ))
                     .child(row(
-                        "Silenciar los altavoces al dictar",
-                        "Lo que suena no llega al micrófono; vuelven al terminar.",
+                        tr("Silenciar los altavoces al dictar"),
+                        tr("Lo que suena no llega al micrófono; vuelven al terminar."),
                         toggle(move || store.settings.with(|s| s.mute), move || {
                             app::change_settings(&c2, |s| s.mute = !s.mute)
                         }),
@@ -911,8 +1007,8 @@ fn settings(app: App) -> impl IntoElement {
                     .child(when(|| cfg!(windows), move || {
                         let c3 = c3.clone();
                         row(
-                            "Sonidos",
-                            "Un tono corto al empezar y al terminar.",
+                            tr("Sonidos"),
+                            tr("Un tono corto al empezar y al terminar."),
                             toggle(move || store.settings.with(|s| s.sounds), move || {
                                 app::change_settings(&c3, |s| s.sounds = !s.sounds)
                             }),
@@ -923,19 +1019,19 @@ fn settings(app: App) -> impl IntoElement {
         .child(rise(
             130.0,
             card(
-                "Inserción",
+                tr("Inserción"),
                 view()
                     .gap(px(14.0))
                     .child(row(
-                        "Teclas dichas",
-                        "«Pulsa enter», «punto y aparte», «deshaz eso»: la lista está en Vocabulario.",
+                        tr("Teclas dichas"),
+                        tr("«Pulsa enter», «punto y aparte», «deshaz eso»: la lista está en Vocabulario."),
                         toggle(move || store.settings.with(|s| s.voice_keys), move || {
                             app::change_settings(&b5, |s| s.voice_keys = !s.voice_keys)
                         }),
                     ))
                     .child(row(
-                        "Enviar al insertar",
-                        "Pulsa Enter después de cada inserción: para chats y asistentes.",
+                        tr("Enviar al insertar"),
+                        tr("Pulsa Enter después de cada inserción: para chats y asistentes."),
                         toggle(move || store.settings.with(|s| s.auto_submit), move || {
                             app::change_settings(&b6, |s| s.auto_submit = !s.auto_submit)
                         }),
@@ -943,8 +1039,8 @@ fn settings(app: App) -> impl IntoElement {
                     .child(when(|| cfg!(windows), move || {
                         let b7 = b7.clone();
                         row(
-                            "Teclas para pegar",
-                            "Ctrl+V sirve en casi todo; algunas terminales piden otra.",
+                            tr("Teclas para pegar"),
+                            tr("Ctrl+V sirve en casi todo; algunas terminales piden otra."),
                             segmented(
                                 vec![
                                     (PasteKeys::CtrlV, "Ctrl+V"),
@@ -961,22 +1057,22 @@ fn settings(app: App) -> impl IntoElement {
         .child(rise(
             145.0,
             card(
-                "Por aplicación",
+                tr("Por aplicación"),
                 view()
                     .gap(px(12.0))
-                    .child(note("Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, revisar, sin revisar, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal)."))
+                    .child(note(tr("Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, revisar, sin revisar, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal).")))
                     .child(area(
                         move || store.settings.with(|s| s.apps.clone()),
                         move |t: &str| app::change_settings(&c4, |s| s.apps = t.to_owned()),
-                        "Code: sin pulir, enter\nWindowsTerminal: ctrl+shift+v\nslack: limpio, enter",
+                        tr("Code: sin pulir, enter\nWindowsTerminal: ctrl+shift+v\nslack: limpio, enter"),
                     ))
                     .child(row(
-                        "Programa propio",
-                        "La ruta de un programa tuyo: recibe cada texto por su entrada y Tiro usa lo que escriba en su salida.",
+                        tr("Programa propio"),
+                        tr("La ruta de un programa tuyo: recibe cada texto por su entrada y Tiro usa lo que escriba en su salida."),
                         input()
                             .value(move || store.settings.with(|s| s.hook.clone()))
                             .on_change(move |t: &str| app::change_settings(&c5, |s| s.hook = t.to_owned()))
-                            .placeholder("C:\\ruta\\programa.exe")
+                            .placeholder(tr("C:\\ruta\\programa.exe"))
                             .w(px(280.0))
                             .h(px(36.0))
                             .px(px(12.0))
@@ -994,10 +1090,10 @@ fn settings(app: App) -> impl IntoElement {
         .child(rise(
             160.0,
             card(
-                "Micrófono",
+                tr("Micrófono"),
                 view()
                     .gap(px(2.0))
-                    .child(device_button(a4.clone(), None, "Predeterminado del sistema".to_string()))
+                    .child(device_button(a4.clone(), None, tr("Predeterminado del sistema").to_string()))
                     .child(each(
                         store.devices,
                         |d: &String| d.clone(),
@@ -1011,31 +1107,45 @@ fn settings(app: App) -> impl IntoElement {
         .child(rise(
             220.0,
             card(
-                "Sistema",
+                tr("Sistema"),
                 view()
                     .gap(px(14.0))
                     .child(row(
-                        "Iniciar con el sistema",
-                        "Recomendado: Tiro queda listo en la bandeja para el atajo.",
+                        tr("Iniciar con el sistema"),
+                        tr("Recomendado: Tiro queda listo en la bandeja para el atajo."),
                         toggle(move || store.launch_at_login.get(), move || {
                             let on = !store.launch_at_login.get_untracked();
-                            set_login(&a6, on, false)
+                            set_login(&a6, on)
                         }),
                     ))
                     .child(row(
-                        "Tema",
-                        "Claro u oscuro. El indicador flotante lleva el contrario, para verse sobre cualquier fondo.",
+                        tr("Configuración inicial"),
+                        tr("Los pasos del primer día: idioma, micrófono, atajo, texto y modelos."),
+                        btn(tr("Repetir"), Variant::Outline, false, move || app::repeat_setup(&c8)),
+                    ))
+                    .child(row(
+                        tr("Idioma de la interfaz"),
+                        tr("Solo cambia la interfaz: al dictar, Tiro reconoce los idiomas de sus modelos."),
                         segmented(
-                            vec![(Look::System, "Sistema"), (Look::Light, "Claro"), (Look::Dark, "Oscuro")],
+                            vec![(Lang::Es, Lang::Es.name()), (Lang::En, Lang::En.name())],
+                            move || store.settings.with(|s| s.lang),
+                            move |lang| app::change_settings(&c9, |s| s.lang = lang),
+                        ),
+                    ))
+                    .child(row(
+                        tr("Tema"),
+                        tr("Claro u oscuro. El indicador flotante lleva el contrario, para verse sobre cualquier fondo."),
+                        segmented(
+                            vec![(Look::System, tr("Sistema")), (Look::Light, tr("Claro")), (Look::Dark, tr("Oscuro"))],
                             move || store.settings.with(|s| s.look),
                             move |l| app::change_settings(&c7, |s| s.look = l),
                         ),
                     ))
                     .child(row(
-                        "Conservar el historial",
-                        "Los dictados más antiguos se borran solos.",
+                        tr("Conservar el historial"),
+                        tr("Los dictados más antiguos se borran solos."),
                         segmented(
-                            vec![(0, "Siempre"), (30, "30 días"), (7, "7 días")],
+                            vec![(0, tr("Siempre")), (30, tr("30 días")), (7, tr("7 días"))],
                             move || store.settings.with(|s| s.keep_days),
                             move |n| app::change_settings(&c6, |s| s.keep_days = n),
                         ),
@@ -1095,7 +1205,7 @@ fn history(app: App) -> impl IntoElement {
     let a = app.clone();
     view()
         .gap(px(16.0))
-        .child(title("TODOS TUS DICTADOS", "Historial"))
+        .child(title(tr("TODOS TUS DICTADOS"), tr("Historial")))
         .child(rise(
             100.0,
             input()
@@ -1104,7 +1214,7 @@ fn history(app: App) -> impl IntoElement {
                     store.query.set(t.to_owned());
                     app::refresh_history(&a);
                 })
-                .placeholder("Buscar en el historial")
+                .placeholder(tr("Buscar en el historial"))
                 .h(px(44.0))
                 .px(px(16.0))
                 .rounded(px(22.0))
@@ -1117,7 +1227,7 @@ fn history(app: App) -> impl IntoElement {
                 .focus(|s| s.border_color(theme().muted_foreground))
                 .text_color(move || theme().foreground),
         ))
-        .child(note("Se guardan todos los dictados, también los cancelados o descartados."))
+        .child(note(tr("Se guardan todos los dictados, también los cancelados o descartados.")))
         .child(each(
             store.history,
             |d: &Dictation| d.id,
@@ -1159,7 +1269,7 @@ fn history(app: App) -> impl IntoElement {
                             .child(when(move || kept, move || {
                                 let again = again.clone();
                                 btn(
-                                    move || if store.retrying.get() == Some(id) { "Transcribiendo…" } else { "Reintentar" },
+                                    move || if store.retrying.get() == Some(id) { tr("Transcribiendo…") } else { tr("Reintentar") },
                                     Variant::Primary,
                                     false,
                                     move || app::retry(&again, id),
@@ -1167,14 +1277,14 @@ fn history(app: App) -> impl IntoElement {
                             }))
                             .child(when(move || polished, move || {
                                 let heard = heard.clone();
-                                btn("Copiar sin pulir", Variant::Ghost, false, move || {
+                                btn(tr("Copiar sin pulir"), Variant::Ghost, false, move || {
                                     crate::insert::copy(&heard);
                                 })
                             }))
-                            .child(btn("Copiar", Variant::Outline, false, move || {
+                            .child(btn(tr("Copiar"), Variant::Outline, false, move || {
                                 crate::insert::copy(&text_now);
                             }))
-                            .child(btn("Borrar", Variant::Ghost, false, move || app::delete_entry(&a, id))),
+                            .child(btn(tr("Borrar"), Variant::Ghost, false, move || app::delete_entry(&a, id))),
                     )
             },
         ))

@@ -14,11 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
-/// The languages Parakeet transcribes (ISO 639-1 prefixes of the streamer's locale).
-pub const PARAKEET_LANGUAGES: [&str; 25] = [
-    "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
-    "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "uk",
-];
+pub use crate::types::PARAKEET_LANGUAGES;
 
 /// The longest utterance, in audio received.
 pub const MAX_UTTERANCE: Duration = Duration::from_secs(600);

@@ -44,10 +44,31 @@ pub fn discrete_gpu(log: &str) -> Option<String> {
     })
 }
 
+/// The memory of the GPU `device` (`Vulkan0`) in MiB, from the list of devices that ends the
+/// same log: `Vulkan0: AMD Radeon RX 7900 XTX (24560 MiB, 23748 MiB free)`.
+pub fn gpu_memory(log: &str, device: &str) -> Option<u64> {
+    log.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix(device)?.strip_prefix(": ")?;
+        let (_, memory) = rest.rsplit_once(" (")?;
+        memory.split_once(" MiB")?.0.parse().ok()
+    })
+}
+
 /// Asks `exe` which GPUs it sees and returns the discrete one ([`discrete_gpu`]); `None`
 /// when there is none, when the build has no GPU backend, or when it does not answer
 /// within [`PROBE_LIMIT`] (it is then ended by its handle).
 pub fn probe_gpu(exe: &Path) -> Option<String> {
+    discrete_gpu(&probe(exe)?)
+}
+
+/// The memory of the discrete GPU `exe` sees, in MiB.
+pub fn probe_gpu_memory(exe: &Path) -> Option<u64> {
+    let log = probe(exe)?;
+    gpu_memory(&log, &discrete_gpu(&log)?)
+}
+
+/// What `exe` says of the devices it sees.
+fn probe(exe: &Path) -> Option<String> {
     let mut command = Command::new(exe);
     command
         .args(["--verbose", "--list-devices"])
@@ -83,7 +104,7 @@ pub fn probe_gpu(exe: &Path) -> Option<String> {
         }
     }
     let _ = child.wait();
-    discrete_gpu(&log)
+    Some(log)
 }
 
 fn other(message: impl Into<String>) -> EngineError {

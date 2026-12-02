@@ -148,6 +148,20 @@ fn an_app_has_its_own_settings() {
 }
 
 #[test]
+fn the_rules_of_an_app_are_written_in_english_too() {
+    let mut s = Settings::default();
+    s.apps = "Code: raw, enter, no review\nslack: formatted, no enter\nmail: clean, review".into();
+    s.auto_submit = true;
+    s.confirm = false;
+    let code = s.for_app(Some("code"));
+    assert_eq!((code.polish, code.auto_submit, code.confirm), (Polish::Off, true, false));
+    let slack = s.for_app(Some("slack"));
+    assert_eq!((slack.polish, slack.auto_submit), (Polish::Format, false));
+    let mail = s.for_app(Some("mail"));
+    assert_eq!((mail.polish, mail.confirm), (Polish::Clean, true));
+}
+
+#[test]
 fn the_raw_shortcut_is_the_main_one_with_one_more_modifier() {
     let mut s = Settings::default();
     s.shortcut = "ctrl+alt+space".into();

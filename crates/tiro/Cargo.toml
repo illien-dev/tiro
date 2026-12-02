@@ -39,3 +39,6 @@ objc2-foundation = "0.3"
 
 [dev-dependencies]
 tempfile = "3"
+# The steps of the first run, driven without a window (`tests/first_run*.rs`).
+nsh-engine = { version = "=0.7.1", default-features = false }
+nsh-testing = { version = "=0.7.1", default-features = false }

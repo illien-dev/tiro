@@ -1,7 +1,7 @@
 use tiro_engine::types::VoiceFailure;
 use tiro_engine::engine::Polisher;
 use tiro_engine::improve::{Ask, Role};
-use tiro_engine::llama::{discrete_gpu, LlamaClient, LlamaServer};
+use tiro_engine::llama::{discrete_gpu, gpu_memory, LlamaClient, LlamaServer};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
@@ -447,4 +447,16 @@ fn the_instructions_are_read_ahead_of_the_first_text() {
     let mut client = LlamaClient::new(&url);
     client.prepare("Instrucciones.\n\n", Duration::from_secs(5)).unwrap();
     assert_eq!(paths(&calls, 0), ["/apply-template", "/completion"]);
+}
+
+#[test]
+fn the_memory_of_a_gpu_is_read_from_the_device_list() {
+    let log = "Available devices:
+  Vulkan0: AMD Radeon RX 7900 XTX (24560 MiB, 23748 MiB free)
+                 Vulkan1: AMD Radeon(TM) Graphics (48261 MiB, 45848 MiB free)
+";
+    assert_eq!(gpu_memory(log, "Vulkan0"), Some(24560));
+    assert_eq!(gpu_memory(log, "Vulkan1"), Some(48261));
+    assert_eq!(gpu_memory(log, "Vulkan2"), None);
+    assert_eq!(gpu_memory("", "Vulkan0"), None);
 }

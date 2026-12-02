@@ -1,18 +1,22 @@
 //! The app's state and what the shortcut, the engine and the buttons do to it. Everything
 //! here runs on NSH's engine thread; blocking work goes to `blocking`.
 
+use crate::lang::{tr, trf};
 use crate::dictation::{Outcome, Phase, Session};
 use crate::engine::{Engine, Launch, Msg};
 use crate::history::{Dictation, History};
 use crate::insert::{self, Inserted, Key, Target};
 use crate::paths;
 use crate::settings::{Look, Polish, Settings, EDIT_KEYS, PASTE_LAST_KEYS};
+use crate::setup::{self, Step};
 use crate::sound::{self, Cue};
 use crate::voice::{self, Said};
 use nsh_core::element::desktop::{register_global_shortcut, unregister_global_shortcut};
 use nsh_core::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::process::Child;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use tiro_engine::manifest;
@@ -82,7 +86,7 @@ pub struct Store {
     pub polish_installed: Signal<bool>,
     pub quality_installed: Signal<bool>,
     /// The dedicated GPU's name; without one the quality level is never offered.
-    pub gpu: Signal<Option<String>>,
+    pub gpu: Signal<Option<crate::engine::Gpu>>,
     pub download: Signal<Option<Download>>,
     pub download_error: Signal<Option<String>>,
     /// Whether the system took the shortcut: `None` until it answers.
@@ -91,6 +95,28 @@ pub struct Store {
     pub devices: Signal<Vec<String>>,
     /// Where the text will go: the target window's title, for the review to show.
     pub target_name: Signal<Option<String>>,
+    /// The first run's step; the first run shows until the settings say it was finished.
+    pub setup: Signal<Step>,
+    /// The first run's downloads were paused by the owner.
+    pub paused: Signal<bool>,
+    /// How far a download that was stopped had got, shown until it moves again.
+    pub kept: Signal<Option<Download>>,
+    /// How fast the part coming down comes, in bytes a second; 0 until it is known.
+    pub rate: Signal<f64>,
+    /// The microphone test heard a voice, or could not listen.
+    pub heard: Signal<bool>,
+    pub mic_failed: Signal<bool>,
+    /// The first run's last step is in sight: the shortcut dictates into its box.
+    pub trying: Signal<bool>,
+    /// The bytes free on the disk the models go to, where the system tells.
+    pub free: Signal<Option<u64>>,
+}
+
+/// The download going on: its process, to end it, and whether it was ended on purpose.
+struct Installer {
+    part: VoicePart,
+    child: Arc<Mutex<Child>>,
+    stopped: Arc<AtomicBool>,
 }
 
 /// A change dictated over the text under review.
@@ -129,6 +155,14 @@ pub struct Core {
     /// The app root's owner: work started from a window that closes with it (the review's
     /// Insert) runs under it, or it would be cancelled with the window.
     root: Owner,
+    installer: RefCell<Option<Installer>>,
+    /// The first run's downloads follow one another: when a part is done the next one starts.
+    chain: Cell<bool>,
+    /// When the part coming down was first seen to move, and its bytes then: the rate's start.
+    pace: Cell<Option<(u64, u64)>>,
+    /// The microphone test going on, by its number.
+    meter: RefCell<Option<(u64, Child)>>,
+    meter_seq: Cell<u64>,
 }
 
 pub type App = Rc<Core>;
@@ -163,6 +197,7 @@ fn launch(s: &Settings) -> Launch {
 pub fn start() -> App {
     let home = paths::home();
     let settings = Settings::load(&home.join("settings.json"));
+    crate::lang::set(settings.lang);
     let history = History::open(&home.join("history.jsonl"));
     let (engine, rx) = Engine::new(launch(&settings));
     let active = settings.clone();
@@ -193,6 +228,14 @@ pub fn start() -> App {
         launch_at_login: signal(false),
         devices: signal(Vec::new()),
         target_name: signal(None),
+        setup: signal(Step::Language),
+        paused: signal(false),
+        kept: signal(None),
+        rate: signal(0.0),
+        heard: signal(false),
+        mic_failed: signal(false),
+        trying: signal(false),
+        free: signal(None),
     };
     let app = Rc::new(Core {
         store,
@@ -212,6 +255,11 @@ pub fn start() -> App {
         edit_seq: Cell::new(0),
         shown: RefCell::new(String::new()),
         root: Owner::current(),
+        installer: RefCell::new(None),
+        chain: Cell::new(false),
+        pace: Cell::new(None),
+        meter: RefCell::new(None),
+        meter_seq: Cell::new(0),
     });
     check_models(&app);
     prune(&app);
@@ -298,6 +346,126 @@ pub fn ask_gpu(app: &App) {
     });
 }
 
+/// How much room the disk the models go to has.
+pub fn check_space(app: &App) {
+    app.store.free.set(paths::free_bytes(&manifest::models_dir(&paths::home())));
+}
+
+/// Whether `part` is on disk, as the last look found it.
+pub fn installed(s: &Store, part: VoicePart) -> bool {
+    match part {
+        VoicePart::Speech => s.speech_installed.get(),
+        VoicePart::Polish => s.polish_installed.get(),
+        VoicePart::Quality => s.quality_installed.get(),
+    }
+}
+
+/// Whether the quality level is offered here: only with a dedicated GPU that holds it.
+pub fn offers_quality(s: &Store) -> bool {
+    s.gpu.with(|g| g.as_ref().is_some_and(|g| g.holds_quality()))
+}
+
+/// The parts the owner's choices need ([`setup::parts`]).
+pub fn plan(s: &Store) -> Vec<VoicePart> {
+    let (polish, best) = s.settings.with(|st| (st.polish, st.best_quality));
+    setup::parts(polish, best, offers_quality(s))
+}
+
+/// Downloads what the choices need and is not on disk, one part after another. A part
+/// coming down that they no longer need is stopped; what came of it waits on disk.
+pub fn download_plan(app: &App) {
+    let s = &app.store;
+    let plan = untracked(|| plan(s));
+    if app.installer.borrow().as_ref().is_some_and(|i| !plan.contains(&i.part)) {
+        stop_download(app);
+    }
+    s.paused.set(false);
+    s.download_error.set(None);
+    app.chain.set(true);
+    check_models(app);
+    if app.installer.borrow().is_some() {
+        return;
+    }
+    match plan.into_iter().find(|p| untracked(|| !installed(s, *p))) {
+        Some(next) => download(app, next),
+        None => app.chain.set(false),
+    }
+}
+
+/// Stops the downloads until [`download_plan`] is asked again; they go on from where they were.
+pub fn pause(app: &App) {
+    app.chain.set(false);
+    let kept = app.store.download.get_untracked().filter(|d| d.total > 0);
+    stop_download(app);
+    app.store.kept.set(kept);
+    app.store.paused.set(true);
+}
+
+fn stop_download(app: &App) {
+    if let Some(installer) = app.installer.borrow_mut().take() {
+        installer.stopped.store(true, Ordering::SeqCst);
+        // Ending the process cancels the download; its `.part` file is resumed by the next.
+        let _ = installer.child.lock().unwrap_or_else(|e| e.into_inner()).kill();
+    }
+    app.store.download.set(None);
+    app.store.rate.set(0.0);
+}
+
+/// Starts or stops the first run's microphone test: the engine listens with no model
+/// (`--meter`) and the bars show what it hears. Starting it again listens to the microphone
+/// the settings name now.
+pub fn meter(app: &App, on: bool) {
+    let s = &app.store;
+    if let Some((_, mut child)) = app.meter.borrow_mut().take() {
+        // It ends when its input closes; one that does not is ended.
+        drop(child.stdin.take());
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    s.heard.set(false);
+    s.mic_failed.set(false);
+    if s.phase.get_untracked() == Phase::Idle {
+        s.bands.set([0.0; BANDS]);
+    }
+    if !on {
+        return;
+    }
+    let id = app.meter_seq.get() + 1;
+    app.meter_seq.set(id);
+    let mut cmd = std::process::Command::new(paths::engine_exe());
+    cmd.arg("--meter");
+    if let Some(device) = s.settings.with_untracked(|st| st.device.clone()) {
+        cmd.arg("--device").arg(device);
+    }
+    let Ok(mut child) = crate::engine::spawn_quiet(&mut cmd, &paths::home()) else {
+        return s.mic_failed.set(true);
+    };
+    let (out, tx) = (child.stdout.take(), app.engine.borrow().sender());
+    std::thread::spawn(move || {
+        use std::io::BufRead;
+        for line in out.into_iter().flat_map(|out| std::io::BufReader::new(out).lines().map_while(Result::ok)) {
+            if let Ok(Event::Bands { bands }) = serde_json::from_str(&line) {
+                if tx.send(Msg::Meter(id, bands)).is_err() {
+                    return;
+                }
+            }
+        }
+        let _ = tx.send(Msg::MeterEnded(id));
+    });
+    *app.meter.borrow_mut() = Some((id, child));
+}
+
+/// The first run is over: the dashboard takes its place.
+pub fn finish_setup(app: &App) {
+    change_settings(app, |s| s.first_run_done = true);
+}
+
+/// Shows the first run again, from its first step.
+pub fn repeat_setup(app: &App) {
+    app.store.setup.set(Step::Language);
+    change_settings(app, |s| s.first_run_done = false);
+}
+
 /// The shortcut: start, or stop.
 pub fn toggle(app: &App, sandbox: bool) {
     dictate(app, sandbox, false)
@@ -317,7 +485,7 @@ fn dictate(app: &App, sandbox: bool, raw: bool) {
     }
     if phase == Phase::Idle && !s.speech_installed.get_untracked() {
         s.dashboard.set(true);
-        flash(app, "Faltan los modelos de voz: descárgalos en Tiro.");
+        flash(app, tr("Faltan los modelos de voz: descárgalos en Tiro."));
         return;
     }
     // A change dictated over a text keeps that text's target and settings.
@@ -362,7 +530,7 @@ fn dictate(app: &App, sandbox: bool, raw: bool) {
     }
     if app.engine.borrow_mut().send(&command).is_err() {
         app.session.borrow_mut().cancel();
-        flash(app, "No se pudo iniciar el motor de voz (tiro-engine).");
+        flash(app, tr("No se pudo iniciar el motor de voz (tiro-engine)."));
     }
     sync_phase(app);
 }
@@ -390,12 +558,31 @@ fn handle(app: &App, msg: Msg) {
             return;
         }
         Msg::Event(Event::Level { .. }) => return,
+        Msg::Meter(id, bands) => {
+            let ours = app.meter.borrow().as_ref().is_some_and(|(m, _)| m == id);
+            if ours && s.phase.get_untracked() == Phase::Idle {
+                s.bands.update(|shown| smooth(shown, bands));
+                if !s.heard.get_untracked() && bands.iter().any(|b| *b >= VOICE) {
+                    s.heard.set(true);
+                }
+            }
+            return;
+        }
+        Msg::MeterEnded(id) => {
+            let ours = app.meter.borrow().as_ref().is_some_and(|(m, _)| m == id);
+            if ours {
+                app.meter.borrow_mut().take();
+                s.mic_failed.set(true);
+                s.bands.set([0.0; BANDS]);
+            }
+            return;
+        }
         Msg::Event(Event::Polished { request, text }) => {
             let ours = app.edit.borrow().as_ref().is_some_and(|e| e.request == Some(*request));
             if ours {
                 match text {
                     Some(text) => apply_edit(app, text.clone()),
-                    None => end_edit(app, Some("Ese cambio no se pudo aplicar.")),
+                    None => end_edit(app, Some(tr("Ese cambio no se pudo aplicar."))),
                 }
             }
             return;
@@ -406,25 +593,53 @@ fn handle(app: &App, msg: Msg) {
             done,
             total,
         }) => {
+            // The last words of a download that was stopped are not news.
+            if app.installer.borrow().as_ref().is_none_or(|i| i.part != *part) {
+                return;
+            }
             match state {
                 VoiceInstallState::Installed => {
+                    app.installer.borrow_mut().take();
                     s.download.set(None);
+                    s.kept.set(None);
                     check_models(app);
+                    check_space(app);
                     // The engine loads the quality level's models as it starts.
                     if *part == VoicePart::Quality && app.session.borrow().phase == Phase::Idle {
                         app.engine.borrow_mut().shutdown();
                     }
+                    if app.chain.get() {
+                        download_plan(app);
+                    }
                 }
                 VoiceInstallState::Failed | VoiceInstallState::Cancelled => {
+                    app.installer.borrow_mut().take();
+                    app.chain.set(false);
+                    s.kept.set(s.download.get_untracked().filter(|d| d.total > 0));
                     s.download.set(None);
                     s.download_error
-                        .set(Some("La descarga no terminó; vuelve a intentarlo.".into()));
+                        .set(Some(tr("La descarga no terminó; vuelve a intentarlo.").into()));
                 }
-                _ => s.download.set(Some(Download {
-                    part: *part,
-                    done: *done,
-                    total: *total,
-                })),
+                _ => {
+                    // The rate since the part was first seen to move: a part resumed starts
+                    // with the bytes it had.
+                    let now = now_ms();
+                    match app.pace.get() {
+                        Some((since, from)) if now > since + 1_000 && *done > from => {
+                            s.rate.set((*done - from) as f64 * 1_000.0 / (now - since) as f64);
+                        }
+                        None if *total > 0 => app.pace.set(Some((now, *done))),
+                        _ => {}
+                    }
+                    if *total > 0 {
+                        s.kept.set(None);
+                    }
+                    s.download.set(Some(Download {
+                        part: *part,
+                        done: *done,
+                        total: *total,
+                    }));
+                }
             }
             return;
         }
@@ -435,7 +650,7 @@ fn handle(app: &App, msg: Msg) {
     }
     // The model that was making a change is gone with the engine.
     if matches!(msg, Msg::Exited(_)) && app.edit.borrow().as_ref().is_some_and(|e| e.request.is_some()) {
-        end_edit(app, Some("El motor de voz se detuvo."));
+        end_edit(app, Some(tr("El motor de voz se detuvo.")));
     }
     let outcome = app.session.borrow_mut().on(&msg);
     let said_stop = {
@@ -520,14 +735,14 @@ fn finish_edit(app: &App, outcome: Outcome) {
     let Some(base) = app.edit.borrow().as_ref().map(|e| e.base.clone()) else { return };
     let Outcome::Ready { heard, .. } = outcome else {
         app.session.borrow_mut().open_review();
-        return end_edit(app, Some("No se oyó el cambio."));
+        return end_edit(app, Some(tr("No se oyó el cambio.")));
     };
     let heard = voice::without_stop(&heard);
     if let Some(text) = voice::edit(&base, &heard) {
         return apply_edit(app, text);
     }
     if !app.store.polish_installed.get_untracked() {
-        return end_edit(app, Some("Ese cambio necesita el modelo de pulido (Modelos)."));
+        return end_edit(app, Some(tr("Ese cambio necesita el modelo de pulido (Modelos).")));
     }
     let request = app.edit_seq.get() + 1;
     app.edit_seq.set(request);
@@ -542,7 +757,7 @@ fn finish_edit(app: &App, outcome: Outcome) {
         instruction: Some(heard),
     };
     if app.engine.borrow_mut().send(&command).is_err() {
-        end_edit(app, Some("No se pudo iniciar el motor de voz (tiro-engine)."));
+        end_edit(app, Some(tr("No se pudo iniciar el motor de voz (tiro-engine).")));
     }
 }
 
@@ -590,7 +805,7 @@ pub fn edit_selection(app: &App) {
     app.root.run(move || spawn(async move {
         let selected = blocking(move || insert::selection(target)).await.ok().flatten();
         let Some(text) = selected else {
-            return flash(&a, "Selecciona primero el texto que quieres cambiar.");
+            return flash(&a, tr("Selecciona primero el texto que quieres cambiar."));
         };
         if a.session.borrow().phase != Phase::Idle {
             return;
@@ -645,9 +860,9 @@ pub fn retry(app: &App, id: u64) {
                     d.audio = false;
                 });
                 let _ = std::fs::remove_file(paths::audio(id));
-                flash(&a, "Texto recuperado: está en el historial.");
+                flash(&a, tr("Texto recuperado: está en el historial."));
             }
-            None => flash(&a, "No se pudo transcribir el audio guardado."),
+            None => flash(&a, tr("No se pudo transcribir el audio guardado.")),
         }
         refresh_history(&a);
     }));
@@ -699,7 +914,7 @@ fn finish(app: &App, outcome: Outcome) {
                         if pressed {
                             flash(&a, key.name());
                         } else {
-                            flash(&a, "No se pudo pulsar la tecla: la aplicación ya no está al frente.");
+                            flash(&a, tr("No se pudo pulsar la tecla: la aplicación ya no está al frente."));
                         }
                     }));
                 }
@@ -746,7 +961,7 @@ fn finish(app: &App, outcome: Outcome) {
             if sandbox {
                 s.sandbox_text.set(String::new());
             }
-            flash(app, "No se oyó nada.");
+            flash(app, tr("No se oyó nada."));
         }
         Outcome::Failed { message, partial } => {
             // The engine kept the audio when it was the text that failed: nothing is lost.
@@ -761,7 +976,7 @@ fn finish(app: &App, outcome: Outcome) {
                 s.sandbox_text.set(message.clone());
             }
             if kept {
-                flash(app, &format!("{message} El audio está en el historial."));
+                flash(app, &trf("{} El audio está en el historial.", &[&message]));
             } else {
                 flash(app, &message);
             }
@@ -900,7 +1115,7 @@ pub fn paste_last(app: &App) {
     }
     let last = app.history.borrow().search("", 1).first().map(|d| d.text().to_string());
     let Some(text) = last else {
-        return flash(app, "Aún no hay dictados.");
+        return flash(app, tr("Aún no hay dictados."));
     };
     let target = insert::remember();
     let keys = app.store.settings.with_untracked(|s| s.paste_keys);
@@ -908,7 +1123,7 @@ pub fn paste_last(app: &App) {
     app.root.run(move || spawn(async move {
         let done = blocking(move || insert::insert(target, &text, keys, None)).await;
         if done.unwrap_or(Inserted::Failed) != Inserted::Pasted {
-            flash(&a, "Copiado: pégalo donde quieras.");
+            flash(&a, tr("Copiado: pégalo donde quieras."));
         }
     }));
 }
@@ -968,10 +1183,10 @@ pub fn review(app: &App, action: Review) {
                     Inserted::Pasted => {}
                     Inserted::Copied if !insert::can_paste() => flash(
                         &a,
-                        "Copiado. Para pegarlo solo, da a Tiro el permiso de Accesibilidad.",
+                        tr("Copiado. Para pegarlo solo, da a Tiro el permiso de Accesibilidad."),
                     ),
-                    Inserted::Copied => flash(&a, "Copiado: pégalo donde quieras."),
-                    Inserted::Failed => flash(&a, "No se pudo copiar el texto."),
+                    Inserted::Copied => flash(&a, tr("Copiado: pégalo donde quieras.")),
+                    Inserted::Failed => flash(&a, tr("No se pudo copiar el texto.")),
                 }
                 refresh_history(&a);
             }));
@@ -989,6 +1204,8 @@ pub fn change_settings(app: &App, f: impl FnOnce(&mut Settings)) {
         return;
     }
     let _ = next.save(&paths::home().join("settings.json"));
+    // Before the windows are built again in it (`lib.rs`).
+    crate::lang::set(next.lang);
     if next.device != before.device
         || next.keep_warm_min != before.keep_warm_min
         || next.best_quality != before.best_quality
@@ -1069,7 +1286,9 @@ fn pressed(app: &App, keys: &str, raw: bool) {
         Phase::Review => app.edit.borrow().is_none(),
         _ => false,
     };
-    dictate(app, false, raw);
+    // In the first run's last step the text goes to its box, not to a window.
+    let sandbox = app.store.trying.get_untracked() && app.store.dashboard.get_untracked();
+    dictate(app, sandbox, raw);
     let recording = app.store.phase.get_untracked() == Phase::Recording;
     if was_idle && recording && app.store.settings.with_untracked(|s| s.hold) {
         app.holding.set(true);
@@ -1089,8 +1308,8 @@ fn watch_release(app: App, keys: String, since: u64) {
             app.holding.set(false);
             let s = &app.store;
             let held = now_ms().saturating_sub(since) >= HOLD_MS;
-            if held && s.phase.get_untracked() == Phase::Recording && !s.sandbox.get_untracked() {
-                dictate(&app, false, false);
+            if held && s.phase.get_untracked() == Phase::Recording {
+                dictate(&app, s.sandbox.get_untracked(), false);
             }
         });
     });
@@ -1098,47 +1317,40 @@ fn watch_release(app: App, keys: String, since: u64) {
 
 /// Downloads `part` with `tiro-engine --install`, its progress through the engine channel.
 pub fn download(app: &App, part: VoicePart) {
-    if app.store.download.get_untracked().is_some() {
+    let s = &app.store;
+    if app.installer.borrow().is_some() {
         return;
     }
-    app.store.download_error.set(None);
-    app.store.download.set(Some(Download {
-        part,
-        done: 0,
-        total: 0,
-    }));
-    let tx = app.engine.borrow().sender();
-    let name = match part {
+    s.download_error.set(None);
+    s.rate.set(0.0);
+    app.pace.set(None);
+    let home = paths::home();
+    let mut cmd = std::process::Command::new(paths::engine_exe());
+    cmd.arg("--home").arg(&home).arg("--install").arg(match part {
         VoicePart::Speech => "speech",
         VoicePart::Polish => "polish",
         VoicePart::Quality => "quality",
+    });
+    let Ok(mut child) = crate::engine::spawn_quiet(&mut cmd, &home) else {
+        app.chain.set(false);
+        return s.download_error.set(Some(tr("No se pudo iniciar la descarga (tiro-engine).").into()));
     };
-    let home = paths::home();
-    let mut cmd = std::process::Command::new(paths::engine_exe());
-    cmd.arg("--home").arg(&home).arg("--install").arg(name);
+    s.download.set(Some(Download { part, done: 0, total: 0 }));
+    let out = child.stdout.take();
+    let child = Arc::new(Mutex::new(child));
+    let stopped = Arc::new(AtomicBool::new(false));
+    *app.installer.borrow_mut() = Some(Installer { part, child: child.clone(), stopped: stopped.clone() });
+    let tx = app.engine.borrow().sender();
     std::thread::spawn(move || {
         use std::io::BufRead;
-        let failed = || {
-            let _ = tx.send(Msg::Event(Event::Install {
-                part,
-                state: VoiceInstallState::Failed,
-                done: 0,
-                total: 0,
-            }));
-        };
-        let Ok(mut child) = crate::engine::spawn_quiet(&mut cmd, &home) else {
-            return failed();
-        };
         let mut last = None;
-        if let Some(out) = child.stdout.take() {
-            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                if let Ok(e) = serde_json::from_str::<Event>(&line) {
-                    last = Some(e.clone());
-                    let _ = tx.send(Msg::Event(e));
-                }
+        for line in out.into_iter().flat_map(|out| std::io::BufReader::new(out).lines().map_while(Result::ok)) {
+            if let Ok(e) = serde_json::from_str::<Event>(&line) {
+                last = Some(e.clone());
+                let _ = tx.send(Msg::Event(e));
             }
         }
-        let ok = child.wait().map(|s| s.success()).unwrap_or(false);
+        let ok = child.lock().unwrap_or_else(|e| e.into_inner()).wait().map(|s| s.success()).unwrap_or(false);
         let ended = matches!(
             last,
             Some(Event::Install {
@@ -1146,8 +1358,14 @@ pub fn download(app: &App, part: VoicePart) {
                 ..
             })
         );
-        if !ok && !ended {
-            failed();
+        // A process that ended badly without saying so failed, unless it was ended on purpose.
+        if !ok && !ended && !stopped.load(Ordering::SeqCst) {
+            let _ = tx.send(Msg::Event(Event::Install {
+                part,
+                state: VoiceInstallState::Failed,
+                done: 0,
+                total: 0,
+            }));
         }
     });
 }

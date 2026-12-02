@@ -1,17 +1,21 @@
-//! Tiro: local dictation. The root declares the app's windows (the dashboard, the floating
-//! bars, the review), the tray and the shortcut; `app` holds what they share.
+//! Tiro: local dictation. The root declares the app's windows (the dashboard, which is the
+//! first run until that is finished, the floating bars, the review), the tray and the
+//! shortcut; `app` holds what they share.
 
 pub mod app;
 pub mod dictation;
 pub mod engine;
 pub mod history;
 pub mod insert;
+pub mod lang;
 pub mod paths;
 pub mod settings;
+pub mod setup;
 pub mod sound;
+pub mod ui;
 pub mod voice;
-mod ui;
 
+use crate::lang::tr;
 use crate::dictation::Phase;
 use nsh_core::desktop::{QuitMode, WindowAttributes, WindowKind, WindowPosition};
 use nsh_core::element::desktop::{
@@ -60,15 +64,6 @@ pub fn App() -> impl IntoElement {
         || !store.speech_installed.get_untracked();
     store.dashboard.set(first);
     on_reopen(move || store.dashboard.set(true));
-    // The installer may have answered the start-at-login question already.
-    let a = app.clone();
-    spawn(async move {
-        let on = nsh_core::element::desktop::launch_at_login().await;
-        a.store.launch_at_login.set(on);
-        if on {
-            app::change_settings(&a, |s| s.first_run_done = true);
-        }
-    });
     // A second launch opens the dashboard, or with an argument drives this one: a pedal, a
     // mouse button or a script can dictate without the keyboard.
     let cli = app.clone();
@@ -86,19 +81,25 @@ pub fn App() -> impl IntoElement {
     });
 
     let (t1, t2, t3) = (app.clone(), app.clone(), app.clone());
-    set_tray(
-        tray()
-            .icon(TRAY_ICON)
-            .tooltip("Tiro: dictado local")
-            .on_click(move |_| store.dashboard.set(true))
-            .menu([
-                MenuItem::new("Abrir Tiro").on_select(move || store.dashboard.set(true)),
-                MenuItem::new("Dictar / terminar").on_select(move || app::toggle(&t1, false)),
-                MenuItem::new("Pegar el último dictado").on_select(move || app::paste_last(&t3)),
-                MenuItem::separator(),
-                MenuItem::new("Salir").on_select(quit),
-            ]),
-    );
+    // Set again when the interface's language changes: its texts are made in it.
+    let lang = computed(move || store.settings.with(|s| s.lang));
+    effect(move || {
+        lang.get();
+        let (t1, t3) = (t1.clone(), t3.clone());
+        set_tray(
+            tray()
+                .icon(TRAY_ICON)
+                .tooltip(tr("Tiro: dictado local"))
+                .on_click(move |_| store.dashboard.set(true))
+                .menu([
+                    MenuItem::new(tr("Abrir Tiro")).on_select(move || store.dashboard.set(true)),
+                    MenuItem::new(tr("Dictar / terminar")).on_select(move || app::toggle(&t1, false)),
+                    MenuItem::new(tr("Pegar el último dictado")).on_select(move || app::paste_last(&t3)),
+                    MenuItem::separator(),
+                    MenuItem::new(tr("Salir")).on_select(quit),
+                ]),
+        );
+    });
     on_app_quit(move || {
         let a = t2.clone();
         async move { app::shutdown(&a) }
@@ -120,11 +121,18 @@ pub fn App() -> impl IntoElement {
             window()
                 .id("dashboard")
                 .title("Tiro")
-                .default_size(size(px(880.0), px(620.0)))
+                .default_size(size(px(960.0), px(640.0)))
                 .restore_bounds(true)
                 .open(move || store.dashboard.get())
                 .on_open_change(move |e| store.dashboard.set(e.open))
-                .content(move || ui::dashboard::dashboard(d.clone())),
+                .content(move || {
+                    let (first, d) = (d.clone(), d.clone());
+                    let first_run = move || !store.settings.with(|s| s.first_run_done);
+                    view()
+                        .flex_1()
+                        .child(when(first_run, move || ui::setup::setup(first.clone())))
+                        .child(when(move || !first_run(), move || ui::dashboard::dashboard(d.clone())))
+                }),
         )
         .child(
             window()
@@ -139,7 +147,10 @@ pub fn App() -> impl IntoElement {
                         || (store.notice.with(|n| n.is_some()) && !store.dashboard.get())
                 })
                 .attributes(overlay_attrs)
-                .content(move || ui::overlay::overlay(o.clone())),
+                .content(move || {
+                    let o = o.clone();
+                    ui::in_language(store, move || ui::overlay::overlay(o.clone()))
+                }),
         )
         .child(
             window()
@@ -156,6 +167,9 @@ pub fn App() -> impl IntoElement {
                         app::review(&r1, app::Review::Discard);
                     }
                 })
-                .content(move || ui::review::review(r2.clone())),
+                .content(move || {
+                    let r2 = r2.clone();
+                    ui::in_language(store, move || ui::review::review(r2.clone()))
+                }),
         )
 }

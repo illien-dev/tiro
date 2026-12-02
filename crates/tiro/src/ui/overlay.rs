@@ -3,6 +3,7 @@
 //! that follows the microphone now (no history scrolling by), the time, and the stop button.
 //! While the text is made it says so in the pill; a failure shows under it.
 
+use crate::lang::{tr, trf};
 use crate::app::{self, App};
 use crate::dictation::Phase;
 use crate::ui::widgets::{MONO, dot_matrix, float, motion, rec_dot, rise, tok};
@@ -25,9 +26,9 @@ pub fn overlay(app: App) -> impl IntoElement {
     // What the pill says instead of the time: the models loading, the text being made.
     let doing = move || -> Option<&'static str> {
         match (store.phase.get(), store.engine_state.get()) {
-            (Phase::Recording, Some(VoiceState::Preparing)) => Some("Cargando modelos…"),
-            (Phase::Finishing, Some(VoiceState::Polishing)) => Some("Puliendo…"),
-            (Phase::Finishing, _) => Some("Transcribiendo…"),
+            (Phase::Recording, Some(VoiceState::Preparing)) => Some(tr("Cargando modelos…")),
+            (Phase::Finishing, Some(VoiceState::Polishing)) => Some(tr("Puliendo…")),
+            (Phase::Finishing, _) => Some(tr("Transcribiendo…")),
             _ => None,
         }
     };
@@ -47,7 +48,7 @@ pub fn overlay(app: App) -> impl IntoElement {
     };
     let hint = move || {
         let keys = store.settings.with(|s| key_label(&s.shortcut));
-        format!("Esc o {keys} para terminar")
+        trf("Esc o {} para terminar", &[&keys])
     };
 
     let pill = view()
@@ -107,7 +108,7 @@ pub fn overlay(app: App) -> impl IntoElement {
                 .child(
                     button()
                         .on_press(move || app::stop(&a))
-                        .accessibility_label("Terminar")
+                        .accessibility_label(tr("Terminar"))
                         .cursor_pointer()
                         .w(px(24.0))
                         .h(px(24.0))

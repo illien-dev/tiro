@@ -28,6 +28,30 @@ public.
 - A confirmation modal after each dictation: Insert, Copy, Discard. All kept in history.
 - Launch at login offered at install (Windows installer task, on by default) and at first run
   (both systems), with the warning that without it the app must be opened before each use.
+- **The first run** (`ui::setup`, logic in `setup`) takes the window's place until
+  `Settings::first_run_done`: eight steps (language, welcome, microphone, shortcut, text,
+  models, download, a first dictation), each choice saved as a setting when it is made.
+  Settings → System repeats it.
+  - The interface is in Spanish or English (`Settings::lang`, the system's language until it
+    is chosen). The app is written in Spanish; `lang::tr` looks the English up by the Spanish
+    text, and the windows are made again when the language changes (`ui::in_language`). What
+    is dictated does not depend on it: the first step says so and lists the 33 languages the
+    models declare (`lang::SPOKEN`: the 25 Parakeet writes the final text of, and 8 more that
+    Nemotron 3.5 hears and writes alone). Only Spanish and English were measured.
+  - The microphone step listens with no model: `tiro-engine --meter [--device <name>]` sends
+    the bands until its input closes.
+  - The models step asks the engine for the dedicated GPU and its memory (`--gpu`: the name,
+    then the MiB, from `llama-server --list-devices`). The quality level is shown as a
+    choice only when there is one with 11 000 MiB or more (a 12 GB card; taken from the
+    sizes of the files, not measured on such a card); otherwise it is shown as not for this
+    computer and never downloaded, whatever the settings say.
+  - The download brings what the choices need, one part after another (`app::download_plan`):
+    the voice always, the polish unless the text is left as heard, the quality level on top
+    of both. Pausing ends the installer's process; its `.part` file is resumed. The last
+    step is held back until every part is on disk and hashed. While a part comes down its
+    bar has a lit tip and a band of light running along it, and the button that waits turns
+    a ring: a large file moves the bar too slowly to show that it moves.
+  - The last step dictates into its own field as the shortcut will (`Store::trying`).
 
 ## Non-goals (v1)
 

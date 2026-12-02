@@ -2,6 +2,7 @@
 //! was pressed comes back to the front and gets the text pasted. Where that cannot be done
 //! the text stays on the clipboard and the caller says so.
 
+use crate::lang::tr;
 use crate::settings::PasteKeys;
 
 /// The app the text goes to.
@@ -36,10 +37,12 @@ impl Key {
             Key::Enter => "Enter",
             Key::Tab => "Tab",
             Key::Escape => "Esc",
+            // "Borrar" is also what deletes a dictation of the history: another word in English.
+            Key::Backspace if crate::lang::current() == crate::lang::Lang::En => "Backspace",
             Key::Backspace => "Borrar",
-            Key::Undo => "Deshacer",
-            Key::Redo => "Rehacer",
-            Key::SelectAll => "Seleccionar todo",
+            Key::Undo => tr("Deshacer"),
+            Key::Redo => tr("Rehacer"),
+            Key::SelectAll => tr("Seleccionar todo"),
         }
     }
 }

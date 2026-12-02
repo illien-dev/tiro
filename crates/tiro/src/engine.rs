@@ -14,6 +14,11 @@ pub enum Msg {
     Event(Event),
     /// The process of this generation ended; a dictation underway is lost.
     Exited(u64),
+    /// What the microphone test of that number hears (`tiro-engine --meter`).
+    Meter(u64, [f32; wire::BANDS]),
+    /// The microphone test of that number ended by itself: the microphone did not open, or
+    /// was lost.
+    MeterEnded(u64),
 }
 
 /// How to start the engine.
@@ -52,15 +57,43 @@ impl Launch {
     }
 }
 
-/// The dedicated GPU's name, asked of the engine (`--gpu`); `None` without one, or when the
-/// engine does not answer. The quality level is offered only with one.
-pub fn dedicated_gpu(launch: &Launch) -> Option<String> {
+/// A dedicated GPU, as the engine names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gpu {
+    pub name: String,
+    /// Its memory in MiB, when the polish server told it.
+    pub mib: Option<u64>,
+}
+
+impl Gpu {
+    /// The least memory that holds the quality level: its files are 8.5 GB and the final
+    /// pass of the fast level stays beside them, so a card of 12 GB is the smallest (they
+    /// report a little under their name). Taken from the files' sizes, not measured on one.
+    const QUALITY_MIB: u64 = 11_000;
+
+    /// Whether the quality level is offered on it. Memory nobody told counts as enough: the
+    /// engine falls back to the fast models when the large ones do not load.
+    pub fn holds_quality(&self) -> bool {
+        self.mib.is_none_or(|mib| mib >= Self::QUALITY_MIB)
+    }
+
+    /// Its memory as cards are sold: `24 GB`.
+    pub fn memory(&self) -> Option<String> {
+        self.mib.map(|mib| format!("{:.0} GB", mib as f64 / 1024.0))
+    }
+}
+
+/// The computer's dedicated GPU, asked of the engine (`--gpu`: its name, then its memory);
+/// `None` without one.
+pub fn dedicated_gpu(launch: &Launch) -> Option<Gpu> {
     let mut cmd = Command::new(&launch.exe);
     cmd.arg("--runtime").arg(&launch.runtime).arg("--gpu");
     cmd.envs(launch.env.iter().map(|(k, v)| (k, v)));
     let out = spawn_quiet(&mut cmd, &launch.home).ok()?.wait_with_output().ok()?;
-    let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    (out.status.success() && !name.is_empty()).then_some(name)
+    let said = String::from_utf8_lossy(&out.stdout);
+    let mut lines = said.lines().map(str::trim).filter(|l| !l.is_empty());
+    let name = lines.next().filter(|_| out.status.success())?.to_string();
+    Some(Gpu { name, mib: lines.next().and_then(|l| l.parse().ok()) })
 }
 
 pub struct Engine {

@@ -41,7 +41,7 @@ fn main() -> impl std::process::Termination {
                 .ok()
                 .and_then(|e| Some(e.parent()?.join("tiro.ico")))
                 .filter(|p| p.is_file()),
-            size: (880, 620),
+            size: (960, 640),
             ..Default::default()
         },
     )

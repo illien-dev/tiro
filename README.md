@@ -41,7 +41,7 @@ Si el texto de un dictado no se pudo generar, su audio queda en el historial con
 
 `tiro --toggle`, `tiro --cancel`, `tiro --paste-last` y `tiro --edit` manejan la app en marcha desde un pedal, un botón del ratón o un script.
 
-La primera vez, Tiro descarga los modelos desde **Modelos**: unos 1,3 GB para la voz y 5 GB para el pulido, que es opcional. En equipos sin GPU dedicada, el pulido guarda además en disco las instrucciones que ya leyó (unos 100 MB por tipo de texto), para no releerlas en cada arranque. Se guardan en `%LOCALAPPDATA%\Tiro\models` (Windows) o en `~/Library/Application Support/Tiro/models` (macOS).
+La primera vez, Tiro pregunta en ocho pasos por el idioma de la interfaz (español o inglés), el micrófono, el atajo y qué hacer con el texto, y descarga los modelos: unos 1,3 GB para la voz y 5 GB para el pulido, que es opcional. Si el equipo tiene una GPU dedicada con 12 GB de memoria o más, ofrece además un nivel de máxima calidad (8,5 GB más); sin ella no lo ofrece. La interfaz está en español o en inglés; al dictar, Tiro reconoce los 33 idiomas que declaran sus modelos, sin elegir ninguno (su calidad se midió en español e inglés). Se puede repetir desde **Ajustes → Sistema**, y los modelos se gestionan después en **Modelos**. En equipos sin GPU dedicada, el pulido guarda además en disco las instrucciones que ya leyó (unos 100 MB por tipo de texto), para no releerlas en cada arranque. Se guardan en `%LOCALAPPDATA%\Tiro\models` (Windows) o en `~/Library/Application Support/Tiro/models` (macOS).
 
 ## Compilar
 

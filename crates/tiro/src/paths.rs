@@ -27,8 +27,11 @@ pub fn audio(id: u64) -> PathBuf {
     home().join("audio").join(format!("{id}.wav"))
 }
 
-/// The engine's executable, beside Tiro's own.
+/// The engine's executable, beside Tiro's own. `TIRO_ENGINE` overrides it (tests).
 pub fn engine_exe() -> PathBuf {
+    if let Some(exe) = std::env::var_os("TIRO_ENGINE") {
+        return exe.into();
+    }
     let name = if cfg!(windows) {
         "tiro-engine.exe"
     } else {
@@ -55,4 +58,27 @@ fn exe_dir() -> PathBuf {
         .ok()
         .and_then(|e| e.parent().map(Path::to_path_buf))
         .unwrap_or_default()
+}
+
+/// The bytes free for the owner on the disk that holds `dir`, or would hold it: the nearest
+/// folder above it that exists is asked. `None` where the system is not asked (macOS).
+pub fn free_bytes(dir: &std::path::Path) -> Option<u64> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        unsafe extern "system" {
+            fn GetDiskFreeSpaceExW(dir: *const u16, free: *mut u64, total: *mut u64, all_free: *mut u64) -> i32;
+        }
+        let dir = dir.ancestors().find(|d| d.is_dir())?;
+        let wide: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+        let mut free = 0u64;
+        // SAFETY: a NUL-terminated path and one out-pointer to a local; the others are optional.
+        let known = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+        (known != 0).then_some(free)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        None
+    }
 }

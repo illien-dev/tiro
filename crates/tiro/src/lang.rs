@@ -1,0 +1,636 @@
+//! The language of the interface: Spanish, in which the app is written, or English, looked
+//! up here by the Spanish text. What Tiro hears is another matter: the models recognise the
+//! languages of [`SPOKEN`], whichever of the two the interface is in.
+
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU8, Ordering};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lang {
+    Es,
+    En,
+}
+
+impl Lang {
+    /// The system's language when it is Spanish; English for every other.
+    pub fn system() -> Lang {
+        #[cfg(windows)]
+        {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn GetUserDefaultUILanguage() -> u16;
+            }
+            // SAFETY: no arguments, no state; the low ten bits are the primary language.
+            if unsafe { GetUserDefaultUILanguage() } & 0x3ff == 0x0a { Lang::Es } else { Lang::En }
+        }
+        #[cfg(not(windows))]
+        {
+            let spanish = ["LC_ALL", "LC_MESSAGES", "LANG"]
+                .iter()
+                .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+                .is_some_and(|v| v.starts_with("es"));
+            if spanish { Lang::Es } else { Lang::En }
+        }
+    }
+
+    /// Its own name, as its speakers write it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Lang::Es => "Español",
+            Lang::En => "English",
+        }
+    }
+}
+
+static CURRENT: AtomicU8 = AtomicU8::new(0);
+
+/// Sets the language every text is made in from now on. The windows are built again by
+/// whoever calls this (`lib.rs`): a text already on screen keeps the language it was made in.
+pub fn set(lang: Lang) {
+    CURRENT.store(lang as u8, Ordering::Relaxed);
+}
+
+pub fn current() -> Lang {
+    if CURRENT.load(Ordering::Relaxed) == Lang::En as u8 { Lang::En } else { Lang::Es }
+}
+
+/// `es` in the interface's language.
+pub fn tr(es: &'static str) -> &'static str {
+    tr_in(current(), es)
+}
+
+/// `es`, a text with a `{}` for each of `args`, in the interface's language.
+pub fn trf(es: &'static str, args: &[&dyn std::fmt::Display]) -> String {
+    use std::fmt::Write;
+    let (mut out, mut rest, mut args) = (String::new(), tr(es), args.iter());
+    while let Some((before, after)) = rest.split_once("{}") {
+        out.push_str(before);
+        if let Some(arg) = args.next() {
+            let _ = write!(out, "{arg}");
+        }
+        rest = after;
+    }
+    out + rest
+}
+
+/// A number written for Spanish (`6,4`), as the interface's language writes it.
+pub fn number(es: String) -> String {
+    if current() == Lang::En { es.replace(',', ".") } else { es }
+}
+
+/// The languages the models recognise, as (ISO 639-1, name in Spanish, name in English), by
+/// name in Spanish. The first [`FINAL`] are those Parakeet Ultra writes the final text of
+/// (`tiro_engine::pipeline::PARAKEET_LANGUAGES`); the rest are heard and written by Nemotron
+/// 3.5 alone, as its file declares (`general.languages`).
+pub const SPOKEN: [(&str, &str, &str); 33] = [
+    ("de", "Alemán", "German"),
+    ("bg", "Búlgaro", "Bulgarian"),
+    ("cs", "Checo", "Czech"),
+    ("hr", "Croata", "Croatian"),
+    ("da", "Danés", "Danish"),
+    ("sk", "Eslovaco", "Slovak"),
+    ("sl", "Esloveno", "Slovenian"),
+    ("es", "Español", "Spanish"),
+    ("et", "Estonio", "Estonian"),
+    ("fi", "Finés", "Finnish"),
+    ("fr", "Francés", "French"),
+    ("el", "Griego", "Greek"),
+    ("hu", "Húngaro", "Hungarian"),
+    ("en", "Inglés", "English"),
+    ("it", "Italiano", "Italian"),
+    ("lv", "Letón", "Latvian"),
+    ("lt", "Lituano", "Lithuanian"),
+    ("mt", "Maltés", "Maltese"),
+    ("nl", "Neerlandés", "Dutch"),
+    ("pl", "Polaco", "Polish"),
+    ("pt", "Portugués", "Portuguese"),
+    ("ro", "Rumano", "Romanian"),
+    ("ru", "Ruso", "Russian"),
+    ("sv", "Sueco", "Swedish"),
+    ("uk", "Ucraniano", "Ukrainian"),
+    ("ar", "Árabe", "Arabic"),
+    ("zh", "Chino", "Chinese"),
+    ("ko", "Coreano", "Korean"),
+    ("hi", "Hindi", "Hindi"),
+    ("ja", "Japonés", "Japanese"),
+    ("nb", "Noruego", "Norwegian"),
+    ("tr", "Turco", "Turkish"),
+    ("vi", "Vietnamita", "Vietnamese"),
+];
+
+/// How many of [`SPOKEN`] Parakeet Ultra writes the final text of.
+pub const FINAL: usize = 25;
+
+/// The names of `languages` in the interface's language, in its alphabetical order, as one
+/// line.
+pub fn names(languages: &[(&str, &'static str, &'static str)]) -> String {
+    let english = current() == Lang::En;
+    let mut names: Vec<&str> = languages.iter().map(|(_, es, en)| if english { *en } else { *es }).collect();
+    if english {
+        names.sort_unstable();
+    }
+    names.join(" · ")
+}
+
+/// `es` in `lang`: itself in Spanish, and in English too when it has no translation.
+pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
+    if lang == Lang::Es {
+        return es;
+    }
+    match es {
+        // The first run.
+        "Idioma" => "Language",
+        "Bienvenida" => "Welcome",
+        "Micrófono" => "Microphone",
+        "Atajo" => "Shortcut",
+        "Texto" => "Text",
+        "Modelos" => "Models",
+        "Descarga" => "Download",
+        "Listo" => "Ready",
+        "Todo se procesa en este equipo. Ni el audio ni el texto salen de él." => {
+            "Everything is processed on this computer. Neither the audio nor the text leaves it."
+        }
+        "PASO {} DE {}" => "STEP {} OF {}",
+        "Atrás" => "Back",
+        "Continuar" => "Continue",
+        "El idioma de la interfaz" => "The interface language",
+        "Solo la interfaz está en estos dos idiomas. Al dictar, Tiro reconoce {}: los que conocen sus modelos, sin elegir ninguno antes de hablar." => {
+            "Only the interface comes in these two languages. When you dictate, Tiro recognises {}: the ones its models know, with none to pick before you speak."
+        }
+        "Ver los idiomas que reconoce" => "See the languages it recognises",
+        "Ocultar los idiomas" => "Hide the languages",
+        "PARAKEET ULTRA ESCRIBE EL TEXTO DEFINITIVO · {}" => "PARAKEET ULTRA WRITES THE FINAL TEXT · {}",
+        "NEMOTRON 3.5 LOS OYE Y ESCRIBE SOLO · {}" => "NEMOTRON 3.5 HEARS AND WRITES THEM ALONE · {}",
+        "Es lo que declaran los modelos. Tiro se midió en español e inglés; en los demás, la calidad puede variar." => {
+            "This is what the models declare. Tiro was measured in Spanish and English; in the others, quality may vary."
+        }
+        "Escribe con la voz, en cualquier aplicación" => "Write with your voice, in any app",
+        "Pulsas un atajo, hablas, y Tiro pega el texto donde estabas escribiendo. Vamos a dejarlo a tu gusto en unos pocos pasos." => {
+            "You press a shortcut, speak, and Tiro pastes the text where you were typing. A few steps set it up the way you like."
+        }
+        "Dicta donde escribes" => "Dictate where you type",
+        "Correo, documentos, chats o el terminal: el texto llega a la ventana que tenías delante." => {
+            "Email, documents, chats or the terminal: the text lands in the window you had in front."
+        }
+        "Español, inglés y {} más" => "English, Spanish and {} more",
+        "Reconoce el idioma solo. No hay que elegirlo antes de hablar." => {
+            "It recognises the language by itself. You never pick it before speaking."
+        }
+        "Nada sale de tu equipo" => "Nothing leaves your computer",
+        "Los modelos se descargan una vez y corren aquí, sin cuenta y sin conexión." => {
+            "The models are downloaded once and run here, with no account and no connection."
+        }
+        "Usar los ajustes recomendados y descargar" => "Use the recommended settings and download",
+        "Empezar" => "Start",
+        "¿Con qué micrófono?" => "Which microphone?",
+        "Di algo: si las barras se mueven, Tiro te oye." => "Say something: if the bars move, Tiro hears you.",
+        "Predeterminado del sistema" => "System default",
+        "No pude abrir ese micrófono" => "That microphone could not be opened",
+        "Te oigo bien" => "I hear you well",
+        "Di algo…" => "Say something…",
+        "Elige otro, o revisa que Windows deje a las aplicaciones usar el micrófono." => {
+            "Choose another, or check that Windows lets apps use the microphone."
+        }
+        "Así se ve el indicador flotante mientras dictas." => "This is how the floating indicator looks while you dictate.",
+        "Silenciar los altavoces mientras dicto" => "Mute the speakers while I dictate",
+        "Un sonido corto al empezar y al terminar" => "A short sound at the start and at the end",
+        "El atajo para dictar" => "The shortcut to dictate",
+        "Funciona desde cualquier ventana. Púlsalo una vez para empezar y otra para terminar." => {
+            "It works from any window. Press it once to start and again to finish."
+        }
+        "Cambiar" => "Change",
+        "Ese atajo ya lo usa otra aplicación: cámbialo." => "Another app already uses that shortcut: change it.",
+        "Mantenerlo pulsado también dicta" => "Holding it down dictates too",
+        "Hablas mientras lo sostienes y sueltas para terminar." => "You speak while you hold it and release to finish.",
+        "Terminar solo tras un silencio" => "Finish by itself after a silence",
+        "Tras {} segundos sin hablar" => "After {} seconds without speech",
+        "Nunca: termino yo con el atajo" => "Never: I finish with the shortcut",
+        "termina el dictado; con el texto en revisión, lo descarta." => {
+            "finishes the dictation; with the text under review, discards it."
+        }
+        "eh bueno" => "uh well",
+        "quiero que revises" => "I want you to check",
+        "el contrato no espera" => "the contract no wait",
+        "el anexo y me digas tres cosas el plazo el precio y la fianza" => {
+            "the annex and tell me three things the term the price and the deposit"
+        }
+        "¿Qué hace Tiro con lo que dices?" => "What does Tiro do with what you say?",
+        "Tal cual" => "As heard",
+        "Lo que se oyó, con su puntuación." => "What was heard, with its punctuation.",
+        "Limpio" => "Clean",
+        "Sin muletillas ni rectificaciones." => "No fillers, no self-corrections.",
+        "Con formato" => "Formatted",
+        "Limpio, con listas y párrafos." => "Clean, with lists and paragraphs.",
+        "TÚ DICES" => "YOU SAY",
+        "Tiro solo añade la puntuación." => "Tiro only adds the punctuation.",
+        "Tachado: lo que Tiro quita." => "Struck through: what Tiro takes out.",
+        "TIRO ESCRIBE" => "TIRO WRITES",
+        "Eh, bueno, quiero que revises el contrato, no, espera, el anexo, y me digas tres cosas: el plazo, el precio y la fianza." => {
+            "Uh, well, I want you to check the contract, no, wait, the annex, and tell me three things: the term, the price and the deposit."
+        }
+        "Quiero que revises el anexo y me digas tres cosas: el plazo, el precio y la fianza." => {
+            "I want you to check the annex and tell me three things: the term, the price and the deposit."
+        }
+        "Quiero que revises el anexo y me digas tres cosas:" => "I want you to check the annex and tell me three things:",
+        "1. El plazo." => "1. The term.",
+        "2. El precio." => "2. The price.",
+        "3. La fianza." => "3. The deposit.",
+        "«Tal cual» no descarga el modelo de pulido: {} menos. Se puede cambiar después, también por aplicación." => {
+            "“As heard” does not download the polish model: {} less. It can be changed later, per app too."
+        }
+        "Enseñarme el texto antes de insertarlo" => "Show me the text before inserting it",
+        "Ctrl+Enter lo inserta, Esc lo descarta. Sin esto, se pega al terminar." => {
+            "Ctrl+Enter inserts it, Esc discards it. Without this, it is pasted when you finish."
+        }
+        "GPU dedicada detectada · {}{}" => "Dedicated GPU detected · {}{}",
+        "GPU dedicada con poca memoria · {}{}" => "Dedicated GPU with little memory · {}{}",
+        "Sin GPU dedicada · {} núcleos" => "No dedicated GPU · {} cores",
+        "voz {} · pulido {}" => "speech {} · polish {}",
+        "Tu equipo puede con más" => "Your computer can do more",
+        "Los modelos para tu equipo" => "The models for your computer",
+        "Rápido" => "Fast",
+        "Recomendado" => "Recommended",
+        "El de todos los equipos. Texto pulido casi al instante en tu GPU." => {
+            "The one for every computer. Polished text almost at once on your GPU."
+        }
+        "VOZ" => "SPEECH",
+        "PULIDO" => "POLISH",
+        "TARDA" => "TAKES",
+        "DISCO" => "DISK",
+        "Parakeet Ultra: 4,6 % de palabras erradas en español, 1,4 % en inglés." => {
+            "Parakeet Ultra: 4.6% of words wrong in Spanish, 1.4% in English."
+        }
+        "Gemma 4 E4B: acierta 175 de 186 textos de prueba." => "Gemma 4 E4B: gets 175 of 186 test texts right.",
+        "0,4 s en pulir un párrafo." => "0.4 s to polish a paragraph.",
+        "El tuyo" => "Yours",
+        "Hechos para el procesador: Tiro transcribe mientras hablas y, al terminar, solo falta el último tramo." => {
+            "Made for the processor: Tiro transcribes while you speak and, when you finish, only the last stretch is left."
+        }
+        "Parakeet Ultra: texto 0,6 s después de terminar." => "Parakeet Ultra: text 0.6 s after you finish.",
+        "Gemma 4 E4B: 1,7 s para un dictado de 11 s." => "Gemma 4 E4B: 1.7 s for an 11 s dictation.",
+        "Guarda además unos 100 MB por tipo de texto para arrancar al instante." => {
+            "It also keeps about 100 MB per kind of text, to start at once."
+        }
+        "Máxima calidad" => "Best quality",
+        "Usa la GPU" => "Uses the GPU",
+        "Oye y pule mejor, sobre todo rectificaciones y textos largos." => {
+            "It hears and polishes better, above all self-corrections and long texts."
+        }
+        "Cohere Transcribe: 3,6 % en español, 0,4 % en inglés." => "Cohere Transcribe: 3.6% in Spanish, 0.4% in English.",
+        "Gemma 4 12B: acierta 180 de 186." => "Gemma 4 12B: gets 180 of 186 right.",
+        "1,0 s en pulir un párrafo." => "1.0 s to polish a paragraph.",
+        "rápidos {} · calidad {}" => "fast {} · quality {}",
+        "Necesita 12 GB" => "Needs 12 GB",
+        "Necesita GPU" => "Needs a GPU",
+        "Modelos más grandes, que piden una tarjeta gráfica con 12 GB de memoria de vídeo o más. En la de este equipo no caben." => {
+            "Larger models, which ask for a graphics card with 12 GB of video memory or more. They do not fit in this computer's."
+        }
+        "Modelos más grandes, que solo van fluidos en una tarjeta gráfica dedicada. En este equipo tardarían varias veces más que los rápidos." => {
+            "Larger models, which only run smoothly on a dedicated graphics card. On this computer they would take several times longer than the fast ones."
+        }
+        "Si más adelante cambias de tarjeta, Tiro te lo ofrecerá en Modelos." => {
+            "If you change the card later, Tiro will offer it in Models."
+        }
+        "Medido en una Radeon RX 7900 XTX con 186 textos de prueba y 24 grabaciones. Los rápidos se quedan de reserva: Tiro los usa si la GPU no está disponible." => {
+            "Measured on a Radeon RX 7900 XTX with 186 test texts and 24 recordings. The fast ones stay as a reserve: Tiro uses them if the GPU is not available."
+        }
+        "Tiempos medidos en cuatro núcleos de portátil, sin GPU. Los de tu equipo dependen de su procesador." => {
+            "Times measured on four laptop cores, with no GPU. Yours depend on your processor."
+        }
+        " · {} libres" => " · {} free",
+        "No hay sitio: faltan {} en el disco{}" => "No room: {} needed on the disk{}",
+        "Ya descargado: {}" => "Already downloaded: {}",
+        "Descarga: {}{}" => "Download: {}{}",
+        "Descargar" => "Download",
+        "En el equipo · {}" => "On this computer · {}",
+        "Preparando…" => "Preparing…",
+        "En pausa · " => "Paused · ",
+        "{}{} de {}" => "{}{} of {}",
+        "{} de {}" => "{} of {}",
+        "En pausa · {}" => "Paused · {}",
+        "En cola · {}" => "Queued · {}",
+        "Pendiente · {}" => "Pending · {}",
+        "Modelos descargados" => "Models downloaded",
+        "Descargando los modelos" => "Downloading the models",
+        "Tiro ya no necesita la red. Lo que elegiste está en este equipo y comprobado." => {
+            "Tiro no longer needs the network. What you chose is on this computer and checked."
+        }
+        "Es la única vez que Tiro usa la red. Podrás continuar cuando termine: el último paso prueba los modelos que elegiste." => {
+            "This is the only time Tiro uses the network. You can go on when it ends: the last step tries the models you chose."
+        }
+        "Voz" => "Speech",
+        "Pulido" => "Polish",
+        "Nemotron 3.5 y Parakeet Ultra" => "Nemotron 3.5 and Parakeet Ultra",
+        "Cohere Transcribe y Gemma 4 12B" => "Cohere Transcribe and Gemma 4 12B",
+        "Cada archivo coincide con su huella publicada." => "Every file matches its published hash.",
+        "Si se corta, sigue donde se quedó." => "If it is cut off, it goes on from where it was.",
+        "Pausar" => "Pause",
+        "Reintentar" => "Retry",
+        "Reanudar" => "Resume",
+        "Espera mientras se descargan los modelos" => "Wait while the models download",
+        "Pruébalo aquí" => "Try it here",
+        "Pulsa" => "Press",
+        "y di una frase. Vuelve a pulsarlo para terminar." => "and say a sentence. Press it again to finish.",
+        "Tu primer dictado" => "Your first dictation",
+        "Lo que digas aparece aquí, igual que aparecerá en cualquier otra aplicación." => {
+            "What you say appears here, just as it will in any other app."
+        }
+        "ESCUCHANDO: PULSA EL ATAJO PARA TERMINAR" => "LISTENING: PRESS THE SHORTCUT TO FINISH",
+        "ESCRIBIENDO…" => "WRITING…",
+        "Abrir Tiro al iniciar sesión" => "Open Tiro when I sign in",
+        "Se queda en la bandeja, sin modelos cargados hasta que dictes." => {
+            "It stays in the tray, with no models loaded until you dictate."
+        }
+        "Aspecto" => "Appearance",
+        "Sistema" => "System",
+        "Claro" => "Light",
+        "Oscuro" => "Dark",
+        "Lo demás (vocabulario, atajos, reglas por aplicación) está en la ventana de Tiro." => {
+            "The rest (vocabulary, shortcuts, rules per app) is in Tiro's window."
+        }
+        "Terminar" => "Finish",
+        "queda menos de 1 min" => "less than 1 min left",
+        "queda 1 min" => "1 min left",
+        "quedan {} min" => "{} min left",
+        "quedan {} h {} min" => "{} h {} min left",
+        "La descarga no terminó; vuelve a intentarlo." => "The download did not finish; try again.",
+        "No se pudo iniciar la descarga (tiro-engine)." => "The download could not start (tiro-engine).",
+
+        // The window.
+        "Dictar" => "Dictate",
+        "Habla y prueba cada función" => "Speak and try each feature",
+        "Historial" => "History",
+        "Lo que ya dictaste" => "What you have dictated",
+        "Vocabulario" => "Vocabulary",
+        "Nombres, siglas y textos guardados" => "Names, acronyms and saved texts",
+        "Quién escucha y quién pule" => "Who listens and who polishes",
+        "Ajustes" => "Settings",
+        "Atajos, tema y por aplicación" => "Shortcuts, theme and per app",
+        "ESTADO" => "STATUS",
+        "Falta descargar la voz" => "The speech models are not downloaded",
+        "Otra aplicación usa el atajo" => "Another app uses the shortcut",
+        "Listo, todo local" => "Ready, all local",
+        "Pulido: sin descargar" => "Polish: not downloaded",
+        "Pule: Gemma 4 12B, en la GPU" => "Polishes: Gemma 4 12B, on the GPU",
+        "Pule: Gemma 4 E4B" => "Polishes: Gemma 4 E4B",
+        "Lo que puedes hacer con la voz" => "What you can do with your voice",
+        "ESCUCHANDO" => "LISTENING",
+        "PROCESANDO" => "PROCESSING",
+        "MICRÓFONO LISTO" => "MICROPHONE READY",
+        "Pulsa el atajo y habla. Tiro escribe donde esté el cursor." => {
+            "Press the shortcut and speak. Tiro writes where the cursor is."
+        }
+        "una vez para empezar y otra para terminar, o mantenlo pulsado" => "once to start and again to finish, or hold it down",
+        "una vez para empezar y otra para terminar" => "once to start and again to finish",
+        "Probar aquí" => "Try here",
+        "Cancelar" => "Cancel",
+        "Probar aquí no inserta en ninguna parte: una tecla dicha aparece entre corchetes." => {
+            "Trying here inserts nowhere: a spoken key appears in brackets."
+        }
+        "ACTIVA" => "ON",
+        "APAGADA" => "OFF",
+        "Dices: «eh entonces nos vemos el el martes a las diez»" => "You say: “uh so let's meet on on Tuesday at ten”",
+        "Escribe: Entonces nos vemos el martes a las 10." => "It writes: So let's meet on Tuesday at 10.",
+        "FALTA EL MODELO" => "MODEL MISSING",
+        "Cambiar por voz" => "Change by voice",
+        "Dices: «cambia martes por jueves y hazlo más formal»" => "You say: “change Tuesday to Thursday and make it more formal”",
+        "Escribe: Nos reuniremos el jueves a las 10." => "It writes: We will meet on Thursday at 10.",
+        "Teclas dichas" => "Spoken keys",
+        "Dices: «ya subí los cambios, pulsa enter»" => "You say: “I pushed the changes, press enter”",
+        "Escribe: Ya subí los cambios. Y lo envía." => "It writes: I pushed the changes. And sends it.",
+        "«pulsa enter», «nuevo párrafo», «fin del dictado»" => "“press enter”, “new paragraph”, “stop dictation”",
+        "Diccionario" => "Dictionary",
+        "Oye: «el repo de enes hache»" => "It hears: “the en es aitch repo”",
+        "Escribe: El repo de NSH." => "It writes: The NSH repo.",
+        "Tus nombres y siglas" => "Your names and acronyms",
+        "PALABRA" => "WORD",
+        "PALABRAS" => "WORDS",
+        "VACÍO" => "EMPTY",
+        "Textos guardados" => "Saved texts",
+        "Dices: «mi firma»" => "You say: “my signature”",
+        "Escribe: el texto completo que guardaste con ese nombre." => "It writes: the whole text you saved under that name.",
+        "Una frase escribe un bloque" => "A phrase writes a block",
+        "TEXTO" => "TEXT",
+        "TEXTOS" => "TEXTS",
+        "NINGUNO" => "NONE",
+        "Por aplicación" => "Per app",
+        "Regla: «Code: sin pulir, enter»" => "Rule: “Code: raw, enter”",
+        "En Code dicta tal cual y envía; en el resto, pule." => "In Code it dictates as heard and sends; elsewhere, it polishes.",
+        "Cada programa, a su modo" => "Each program, its own way",
+        "REGLA" => "RULE",
+        "REGLAS" => "RULES",
+        "SIN REGLAS" => "NO RULES",
+        "ATAJOS" => "SHORTCUTS",
+        "Pegar el último" => "Paste the last one",
+        "Cambiar la selección" => "Change the selection",
+        "AUDIO GUARDADO" => "AUDIO KEPT",
+        "INSERTADO" => "INSERTED",
+        "DESCARTADO" => "DISCARDED",
+        "COPIADO" => "COPIED",
+        "SIN USAR" => "NOT USED",
+        "LOCALES, EN TU EQUIPO" => "LOCAL, ON YOUR COMPUTER",
+        "GPU dedicada · {}" => "Dedicated GPU · {}",
+        "Nivel de calidad" => "Quality level",
+        "Parakeet Ultra y Gemma 4 E4B. En cualquier equipo." => "Parakeet Ultra and Gemma 4 E4B. On any computer.",
+        "Cohere Transcribe y Gemma 4 12B, en la GPU." => "Cohere Transcribe and Gemma 4 12B, on the GPU.",
+        "Cohere Transcribe y Gemma 4 12B, en la GPU. Descárgalo para elegirlo." => {
+            "Cohere Transcribe and Gemma 4 12B, on the GPU. Download it to choose it."
+        }
+        "Si la GPU no está disponible, Tiro usa el nivel rápido sin preguntar." => {
+            "If the GPU is not available, Tiro uses the fast level without asking."
+        }
+        "En este equipo" => "On this computer",
+        "Nemotron 3.5 escucha mientras hablas; Parakeet Ultra escribe el texto definitivo." => {
+            "Nemotron 3.5 listens while you speak; Parakeet Ultra writes the final text."
+        }
+        "Gemma 4 E4B quita muletillas y rectificaciones. Opcional." => "Gemma 4 E4B takes out fillers and self-corrections. Optional.",
+        "Máxima calidad, para GPU" => "Best quality, for a GPU",
+        "Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Pide antes la voz y el pulido, que quedan de reserva." => {
+            "It hears and polishes better: 180 of 186 test texts against 175; in Spanish, 3.6% of words wrong against 4.6%. It asks for speech and polish first, which stay as a reserve."
+        }
+        "CARPETA: {}" => "FOLDER: {}",
+        "Descargar · {}" => "Download · {}",
+        "PREPARANDO…" => "PREPARING…",
+        "{} DE {}" => "{} OF {}",
+        "TUS PALABRAS" => "YOUR WORDS",
+        "Sugerencias" => "Suggestions",
+        "Palabras que corregiste al revisar un dictado. Añádelas y Tiro las escribirá bien la próxima vez." => {
+            "Words you put right while reviewing a dictation. Add them and Tiro will write them well next time."
+        }
+        "Añadir" => "Add",
+        "Descartar" => "Discard",
+        "Una palabra o nombre por línea. Si Tiro la oye de otra forma, escríbela después de «=» y se corregirá siempre, con o sin pulido: Claude=clawed|cloud. Las demás se le dan al pulido como pistas cuando suenan parecido a lo dicho." => {
+            "One word or name per line. If Tiro hears it another way, write that after “=” and it will always be put right, with or without the polish: Claude=clawed|cloud. The others are given to the polish as hints when they sound like what was said."
+        }
+        "Di solo el disparador y Tiro escribe el texto: «disparador => texto», uno por línea. Usa \\n para un salto de línea." => {
+            "Say only the trigger and Tiro writes the text: “trigger => text”, one per line. Use \\n for a line break."
+        }
+        "mi correo => ana@ejemplo.com\nfirma => Un saludo,\\nAna" => "my email => ana@example.com\nsignature => Best regards,\\nAna",
+        "Al final de un dictado: «pulsa enter» lo envía y «fin del dictado» lo termina. En medio: «punto y aparte» o «nuevo párrafo» abre un párrafo y «salto de línea» una línea." => {
+            "At the end of a dictation: “press enter” sends it and “stop dictation” finishes it. In the middle: “new paragraph” opens a paragraph and “new line” a line."
+        }
+        "Como dictado entero: «pulsa enter», «pulsa tab», «pulsa escape», «pulsa borrar», «deshaz eso», «rehaz eso», «selecciona todo». Se apagan en Ajustes." => {
+            "As a whole dictation: “press enter”, “press tab”, “press escape”, “press backspace”, “undo that”, “redo that”, “select all”. They are turned off in Settings."
+        }
+        "Con el texto en revisión, el atajo dicta un cambio: «cambia martes por jueves», «en mayúsculas», o lo que quieras («hazlo más corto») si tienes el modelo de pulido." => {
+            "With the text under review, the shortcut dictates a change: “change Tuesday to Thursday”, “uppercase”, or whatever you like (“make it shorter”) if you have the polish model."
+        }
+        "Ctrl+Alt+Espacio" => "Ctrl+Alt+Space",
+        "Ctrl+Shift+Espacio" => "Ctrl+Shift+Space",
+        "PREFERENCIAS" => "PREFERENCES",
+        "Dictado" => "Dictation",
+        "Pulsa una vez para empezar y otra para terminar, o mantenlo pulsado mientras hablas." => {
+            "Press once to start and again to finish, or hold it down while you speak."
+        }
+        "Ese atajo ya lo usa otra aplicación; elige otro." => "Another app already uses that shortcut; choose another.",
+        "Sin pulir: tal cual. Limpio: sin muletillas ni errores. Con formato: además listas y párrafos." => {
+            "Unpolished: as heard. Clean: no fillers or mistakes. Formatted: lists and paragraphs too."
+        }
+        "Sin pulir" => "Unpolished",
+        "Confirmar antes de insertar" => "Confirm before inserting",
+        "Muestra el texto para revisarlo antes de insertarlo. Desactivado: se inserta al terminar." => {
+            "Shows the text for a review before inserting it. Off: it is inserted when you finish."
+        }
+        "Mantener para hablar" => "Hold to talk",
+        "Mantén el atajo pulsado y suéltalo al terminar. Un toque corto sigue empezando y terminando." => {
+            "Hold the shortcut down and release it when you finish. A short press still starts and finishes."
+        }
+        "Terminar al callar" => "Finish on silence",
+        "El dictado termina solo tras ese silencio, sin pulsar nada." => {
+            "The dictation finishes by itself after that silence, with nothing to press."
+        }
+        "Atajo sin pulido" => "Unpolished shortcut",
+        "El mismo atajo con Shift dicta tal cual, para un nombre, una ruta o un comando." => {
+            "The same shortcut with Shift dictates as heard, for a name, a path or a command."
+        }
+        "Pegar el último dictado" => "Paste the last dictation",
+        "Lo pega otra vez donde estés: por si fue a otro sitio o a ninguno." => {
+            "Pastes it again where you are: in case it went somewhere else or nowhere."
+        }
+        "Cambiar la selección por voz" => "Change the selection by voice",
+        "Selecciona texto en cualquier aplicación, pulsa el atajo y di el cambio." => {
+            "Select text in any app, press the shortcut and say the change."
+        }
+        "Silenciar los altavoces al dictar" => "Mute the speakers while dictating",
+        "Lo que suena no llega al micrófono; vuelven al terminar." => {
+            "What is playing does not reach the microphone; they come back when you finish."
+        }
+        "Sonidos" => "Sounds",
+        "Un tono corto al empezar y al terminar." => "A short tone at the start and at the end.",
+        "Inserción" => "Insertion",
+        "«Pulsa enter», «punto y aparte», «deshaz eso»: la lista está en Vocabulario." => {
+            "“Press enter”, “new paragraph”, “undo that”: the list is in Vocabulary."
+        }
+        "Enviar al insertar" => "Send on insert",
+        "Pulsa Enter después de cada inserción: para chats y asistentes." => {
+            "Presses Enter after every insertion: for chats and assistants."
+        }
+        "Teclas para pegar" => "Keys that paste",
+        "Ctrl+V sirve en casi todo; algunas terminales piden otra." => "Ctrl+V works almost everywhere; some terminals ask for another.",
+        "Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, revisar, sin revisar, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal)." => {
+            "One line per program, with what changes in it: “Code: raw, enter”. It takes: raw, clean, formatted, enter, no enter, review, no review, ctrl+v, ctrl+shift+v, shift+insert. The name is the program's (Code, chrome, WindowsTerminal)."
+        }
+        "Code: sin pulir, enter\nWindowsTerminal: ctrl+shift+v\nslack: limpio, enter" => {
+            "Code: raw, enter\nWindowsTerminal: ctrl+shift+v\nslack: clean, enter"
+        }
+        "Programa propio" => "Your own program",
+        "La ruta de un programa tuyo: recibe cada texto por su entrada y Tiro usa lo que escriba en su salida." => {
+            "The path of a program of yours: it gets each text on its input and Tiro uses what it writes on its output."
+        }
+        "C:\\ruta\\programa.exe" => "C:\\path\\program.exe",
+        "Iniciar con el sistema" => "Start with the system",
+        "Recomendado: Tiro queda listo en la bandeja para el atajo." => "Recommended: Tiro stays ready in the tray for the shortcut.",
+        "Configuración inicial" => "First setup",
+        "Los pasos del primer día: idioma, micrófono, atajo, texto y modelos." => {
+            "The steps of the first day: language, microphone, shortcut, text and models."
+        }
+        "Repetir" => "Repeat",
+        "Idioma de la interfaz" => "Interface language",
+        "Solo cambia la interfaz: al dictar, Tiro reconoce los idiomas de sus modelos." => {
+            "It only changes the interface: when you dictate, Tiro recognises the languages of its models."
+        }
+        "Tema" => "Theme",
+        "Claro u oscuro. El indicador flotante lleva el contrario, para verse sobre cualquier fondo." => {
+            "Light or dark. The floating indicator wears the other one, to show on any background."
+        }
+        "Conservar el historial" => "Keep the history",
+        "Los dictados más antiguos se borran solos." => "Older dictations are deleted by themselves.",
+        "Siempre" => "Always",
+        "30 días" => "30 days",
+        "7 días" => "7 days",
+        "TODOS TUS DICTADOS" => "ALL YOUR DICTATIONS",
+        "Buscar en el historial" => "Search the history",
+        "Se guardan todos los dictados, también los cancelados o descartados." => {
+            "Every dictation is kept, the cancelled and discarded ones too."
+        }
+        "Transcribiendo…" => "Transcribing…",
+        "Copiar sin pulir" => "Copy unpolished",
+        "Copiar" => "Copy",
+        "Borrar" => "Delete",
+
+        // The floating indicator, the review and the tray.
+        "Cargando modelos…" => "Loading models…",
+        "Puliendo…" => "Polishing…",
+        "Esc o {} para terminar" => "Esc or {} to finish",
+        "SIN PULIR" => "UNPOLISHED",
+        "LIMPIO" => "CLEAN",
+        "CON FORMATO" => "FORMATTED",
+        "Tu dictado" => "Your dictation",
+        "Di el cambio: «hazlo más corto», «cambia martes por jueves»…" => {
+            "Say the change: “make it shorter”, “change Tuesday to Thursday”…"
+        }
+        "Aplicando el cambio…" => "Applying the change…",
+        "Se insertará en: {} · después, {}" => "It will be inserted in: {} · then, {}",
+        "Se insertará en: {}" => "It will be inserted in: {}",
+        "Sin destino: se copiará al portapapeles" => "No target: it will be copied to the clipboard",
+        "Insertar" => "Insert",
+        "⌘↩ inserta · Esc descarta (queda en el historial)" => "⌘↩ inserts · Esc discards (it stays in the history)",
+        "Ctrl+Enter inserta · Esc descarta (queda en el historial)" => {
+            "Ctrl+Enter inserts · Esc discards (it stays in the history)"
+        }
+        "Espacio" => "Space",
+        "Deshacer cambio" => "Undo change",
+        "Rehacer cambio" => "Redo change",
+        "Deshacer" => "Undo",
+        "Rehacer" => "Redo",
+        "Seleccionar todo" => "Select all",
+        "Tiro: dictado local" => "Tiro: local dictation",
+        "Abrir Tiro" => "Open Tiro",
+        "Dictar / terminar" => "Dictate / finish",
+        "Salir" => "Quit",
+
+        // What a dictation says of itself.
+        "Faltan los modelos de voz: descárgalos en Tiro." => "The speech models are missing: download them in Tiro.",
+        "No se pudo iniciar el motor de voz (tiro-engine)." => "The speech engine could not start (tiro-engine).",
+        "Ese cambio no se pudo aplicar." => "That change could not be applied.",
+        "El motor de voz se detuvo." => "The speech engine stopped.",
+        "No se oyó el cambio." => "The change was not heard.",
+        "Ese cambio necesita el modelo de pulido (Modelos)." => "That change needs the polish model (Models).",
+        "Selecciona primero el texto que quieres cambiar." => "Select first the text you want to change.",
+        "Texto recuperado: está en el historial." => "Text recovered: it is in the history.",
+        "No se pudo transcribir el audio guardado." => "The kept audio could not be transcribed.",
+        "No se pudo pulsar la tecla: la aplicación ya no está al frente." => {
+            "The key could not be pressed: the app is no longer in front."
+        }
+        "No se oyó nada." => "Nothing was heard.",
+        "{} El audio está en el historial." => "{} The audio is in the history.",
+        "Aún no hay dictados." => "There are no dictations yet.",
+        "Copiado: pégalo donde quieras." => "Copied: paste it wherever you like.",
+        "Copiado. Para pegarlo solo, da a Tiro el permiso de Accesibilidad." => {
+            "Copied. For Tiro to paste it by itself, give it the Accessibility permission."
+        }
+        "No se pudo copiar el texto." => "The text could not be copied.",
+        "No hay micrófono." => "There is no microphone.",
+        "El micrófono no envía sonido: ¿está silenciado o es otro?" => {
+            "The microphone sends no sound: is it muted, or is it another one?"
+        }
+        "El sistema no deja usar el micrófono: revisa la privacidad del micrófono." => {
+            "The system does not let Tiro use the microphone: check the microphone's privacy settings."
+        }
+        "Faltan los modelos: ábrelos en Tiro para descargarlos." => "The models are missing: open Tiro to download them.",
+        "La grabación pasó de 10 minutos." => "The recording went over 10 minutes.",
+        "Algo falló al dictar." => "Something failed while dictating.",
+        _ => es,
+    }
+}

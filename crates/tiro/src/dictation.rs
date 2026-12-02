@@ -1,6 +1,7 @@
 //! One dictation, from the shortcut to the review: what the app sends the engine and what it
 //! makes of the engine's events. Pure, so the tests drive it with events by hand.
 
+use crate::lang::tr;
 use crate::engine::Msg;
 use crate::settings::Polish;
 use tiro_engine::types::{VoicePhase, VoiceState};
@@ -132,7 +133,7 @@ impl Session {
         let active = matches!(self.phase, Phase::Recording | Phase::Finishing);
         match msg {
             Msg::Exited(_) if active => Some(self.end(Outcome::Failed {
-                message: "El motor de voz se detuvo.".into(),
+                message: tr("El motor de voz se detuvo.").into(),
                 partial: self.live(),
             })),
             Msg::Exited(_) => None,
@@ -220,14 +221,14 @@ pub fn tail(text: &str, max: usize) -> &str {
 fn failure_text(reason: Option<tiro_engine::types::VoiceFailure>, message: Option<&str>) -> String {
     use tiro_engine::types::VoiceFailure as F;
     match reason {
-        Some(F::NoMicrophone) => "No hay micrófono.".into(),
-        Some(F::SilentMicrophone) => "El micrófono no envía sonido: ¿está silenciado o es otro?".into(),
+        Some(F::NoMicrophone) => tr("No hay micrófono.").into(),
+        Some(F::SilentMicrophone) => tr("El micrófono no envía sonido: ¿está silenciado o es otro?").into(),
         Some(F::MicrophoneDenied) => {
-            "El sistema no deja usar el micrófono: revisa la privacidad del micrófono.".into()
+            tr("El sistema no deja usar el micrófono: revisa la privacidad del micrófono.").into()
         }
-        Some(F::ModelsMissing) => "Faltan los modelos: ábrelos en Tiro para descargarlos.".into(),
-        Some(F::TooLong) => "La grabación pasó de 10 minutos.".into(),
-        Some(F::WorkerCrashed) => "El motor de voz se detuvo.".into(),
-        _ => message.unwrap_or("Algo falló al dictar.").to_string(),
+        Some(F::ModelsMissing) => tr("Faltan los modelos: ábrelos en Tiro para descargarlos.").into(),
+        Some(F::TooLong) => tr("La grabación pasó de 10 minutos.").into(),
+        Some(F::WorkerCrashed) => tr("El motor de voz se detuvo.").into(),
+        _ => message.unwrap_or(tr("Algo falló al dictar.")).to_string(),
     }
 }

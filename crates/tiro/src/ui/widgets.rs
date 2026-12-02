@@ -386,10 +386,239 @@ pub fn key_label(keys: &str) -> String {
             "alt" => if cfg!(target_os = "macos") { "⌥" } else { "Alt" }.to_string(),
             "cmd" => "⌘".to_string(),
             "shift" => "Shift".to_string(),
-            "space" => "Espacio".to_string(),
+            "space" => crate::lang::tr("Espacio").to_string(),
             other if other.len() == 1 => other.to_uppercase(),
             other => other.to_string(),
         })
         .collect::<Vec<_>>()
         .join("+")
+}
+
+/// Line icons as SVG path data on a 24-unit square ([`icon`]).
+pub mod icons {
+    pub const MIC: &str = "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3";
+    pub const GLOBE: &str = "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18";
+    pub const LOCK: &str = "M7 10h10a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3zM8 10V7a4 4 0 0 1 8 0v3";
+    pub const ARROW: &str = "M5 12h14M13 6l6 6-6 6";
+    pub const CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
+    pub const DOWN: &str = "M6 9l6 6 6-6";
+    /// Three quarters of a ring: turned, it says something is being waited for.
+    pub const RING: &str = "M12 3a9 9 0 1 0 9 9";
+}
+
+/// One of [`icons`], `side` wide, stroked in `ink`.
+pub fn icon(data: &'static str, side: f32, ink: impl Fn() -> AdaptiveColor + 'static) -> impl IntoElement {
+    let k = side / 24.0;
+    canvas(move || {
+        Painter::new()
+            .scale(k, k)
+            .stroke_color(color(ink()))
+            .line_width(1.8)
+            .line_cap(nsh_core::canvas::LineCap::Round)
+            .line_join(nsh_core::canvas::LineJoin::Round)
+            .stroke_svg(data)
+    })
+    .w(px(side))
+    .h(px(side))
+    .accessibility_elements_hidden(true)
+}
+
+/// A choice to tick, with what it means under it.
+pub fn check(
+    name: &'static str,
+    help: &'static str,
+    on: impl Fn() -> bool + Copy + 'static,
+    flip: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .on_press(flip)
+        .cursor_pointer()
+        .accessibility_label(name)
+        .flex_row()
+        .gap(px(12.0))
+        .py(px(6.0))
+        .rounded(px(10.0))
+        .focus_visible(|s| s.outline(px(2.0)).outline_color(theme().ring).outline_offset(px(2.0)))
+        .child(
+            view()
+                .w(px(20.0))
+                .h(px(20.0))
+                .mt(px(1.0))
+                .rounded(px(6.0))
+                .items_center()
+                .justify_center()
+                .border_1()
+                .border_color(move || if on() { theme().foreground } else { theme().input })
+                .bg(move || if on() { theme().foreground } else { theme().card })
+                .transition_colors()
+                .duration(motion::FAST)
+                .child(icon(icons::CHECK, 14.0, move || if on() { theme().background } else { tok("clear") })),
+        )
+        .child(
+            view()
+                .flex_1()
+                .gap(px(2.0))
+                .child(text(name).text_size(px(15.0)).line_height(px(21.0)).text_color(move || theme().foreground))
+                .when(!help.is_empty(), |v| v.child(note(help))),
+        )
+}
+
+/// One of several named choices in a list that drops down: `(value, name)` each.
+pub fn pick(
+    name: &'static str,
+    choices: impl Fn() -> Vec<(String, String)> + Copy + 'static,
+    current: impl Fn() -> String + Copy + 'static,
+    on_pick: impl Fn(&str) + 'static,
+) -> impl IntoElement {
+    use nsh_base::{SelectEntry, SelectItem, select};
+    let shown = move || {
+        let value = current();
+        choices().into_iter().find(|(v, _)| *v == value).map(|(_, n)| n).unwrap_or(value)
+    };
+    select()
+        .items(move || choices().into_iter().map(|(v, n)| SelectItem::new(v, n)).collect::<Vec<_>>())
+        .value(move || Some(SharedString::from(current())))
+        .on_change(move |next: &Option<SharedString>| {
+            if let Some(next) = next {
+                on_pick(next.as_ref())
+            }
+        })
+        .accessibility_label(name)
+        .offset(px(4.0))
+        .popup_style(|s| {
+            s.p(px(4.0))
+                .rounded(px(14.0))
+                .border_1()
+                .border_color(move || theme().border)
+                .bg(move || theme().popover)
+                .shadow_md()
+        })
+        .item_class("rounded-lg focus:bg-accent selected:font-medium")
+        .render_item(|item: &SelectEntry| {
+            view().px(px(12.0)).py(px(9.0)).child(
+                text(item.title.clone()).text_size(px(14.0)).text_color(move || theme().popover_foreground),
+            )
+        })
+        .trigger(
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(10.0))
+                .h(px(46.0))
+                .px(px(14.0))
+                .rounded(px(14.0))
+                .border_1()
+                .border_color(move || theme().input)
+                .bg(move || theme().card)
+                .child(
+                    view().flex_1().child(
+                        text(shown).text_size(px(15.0)).font_weight(FontWeight::MEDIUM).text_color(move || theme().foreground),
+                    ),
+                )
+                .child(icon(icons::DOWN, 16.0, || theme().muted_foreground)),
+        )
+}
+
+/// How much of something is done, 0 to 1, as a bar; green when `complete`. While `moving`,
+/// its tip is lit and a band of light runs along what is done, again and again: a bar that
+/// grows a point a minute still shows that the work goes on.
+pub fn meter_bar(
+    done: impl Fn() -> f32 + Copy + 'static,
+    complete: impl Fn() -> bool + Copy + 'static,
+    moving: impl Fn() -> bool + Copy + 'static,
+) -> impl IntoElement {
+    view().h(px(8.0)).rounded(px(4.0)).bg(move || theme().secondary).child(
+        view()
+            .relative()
+            .overflow_hidden()
+            .h(px(8.0))
+            .min_w(px(8.0))
+            .rounded(px(4.0))
+            .w(move || relative(done().clamp(0.0, 1.0)))
+            .bg(move || if complete() { tok("ok") } else { theme().foreground })
+            .transition_all()
+            .duration(motion::BASE)
+            .child(when(move || moving() && !reduce_motion(), || {
+                // From before the bar's start to past the end of the widest one.
+                const BAND: f32 = 72.0;
+                let x = animated_value(-BAND);
+                spawn(async move {
+                    next_frame().await;
+                    let along = Timing::new(1600.0, Easing::Linear).frame_rate(motion::AMBIENT_HZ);
+                    Animation::sequence([
+                        Animation::timing(&x, PAGE_W, along),
+                        Animation::timing(&x, -BAND, Timing::new(1.0, Easing::Linear)),
+                    ])
+                    .looped(None)
+                    .start();
+                });
+                view()
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .w(px(BAND))
+                    .h(px(8.0))
+                    .rounded(px(4.0))
+                    .bg(move || theme().primary)
+                    .opacity(0.85)
+                    .bind_translate_x(&x)
+            }))
+            // Its tip stays lit and beats: seen however little is done and wherever the
+            // band is.
+            .child(when(moving, || {
+                view()
+                    .absolute()
+                    .top(px(0.0))
+                    .right(px(0.0))
+                    .w(px(8.0))
+                    .h(px(8.0))
+                    .rounded(px(4.0))
+                    .bg(move || theme().primary)
+                    .when(!reduce_motion(), |v| v.animation(pulse(900.0, 0.0)))
+            })),
+    )
+}
+
+/// The widest a column of the first run goes: its lines read badly wider, and a moving
+/// band has that far to cross.
+pub const PAGE_W: f32 = 820.0;
+
+/// A ring that turns while something is waited for (still when the system asks for reduced
+/// motion).
+pub fn spinner(side: f32, ink: impl Fn() -> AdaptiveColor + 'static) -> impl IntoElement {
+    view().child(icon(icons::RING, side, ink)).when(!reduce_motion(), |v| {
+        v.animation(KeyframeAnimation::new(Keyframes::Spin).duration(900.0).easing([0.0, 0.0, 1.0, 1.0]))
+    })
+}
+
+/// A shortcut as large key caps with a plus between them.
+pub fn big_keys(keys: impl Fn() -> String + 'static) -> impl IntoElement {
+    let keys = computed(keys);
+    view().flex_row().flex_wrap().items_center().gap(px(8.0)).child(dynamic(move || {
+        let caps: Vec<String> = keys.get().split('+').map(str::to_string).collect();
+        let last = caps.len().saturating_sub(1);
+        view().flex_row().flex_wrap().items_center().gap(px(8.0)).child(
+            caps.into_iter()
+                .enumerate()
+                .map(|(i, k)| {
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            view()
+                                .px(px(14.0))
+                                .py(px(9.0))
+                                .rounded(px(10.0))
+                                .border_1()
+                                .border_b(px(3.0))
+                                .border_color(move || theme().input)
+                                .bg(move || theme().muted)
+                                .child(text(k).font_family(MONO).text_size(px(15.0)).text_color(move || theme().foreground)),
+                        )
+                        .when(i < last, |v| v.child(text("+").font_family(MONO).text_size(px(15.0)).text_color(move || theme().muted_foreground)))
+                })
+                .collect::<Vec<_>>(),
+        )
+    }))
 }
