@@ -10,6 +10,7 @@ You need Rust 1.99.0 (pinned in `rust-toolchain.toml`). The Windows installer al
 tools\fetch-runtimes.ps1      # transcribe.cpp and llama.cpp, pinned by SHA-256
 cargo test --workspace         # the client's test needs first: cargo build -p tiro-engine --features testing
 tools\package.ps1              # target\package\Tiro-<version>-setup.exe and the zip
+sh tools/package.sh            # on a Mac: target/package/Tiro-<version>-macos.dmg and the zip
 ```
 
 The engine has tests of its own:

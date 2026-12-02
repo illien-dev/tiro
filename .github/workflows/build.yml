@@ -38,7 +38,9 @@ jobs:
           - name: macOS arm64
             os: macos-15
             run: sh tools/package.sh
-            artifacts: target/package/Tiro-*-macos.zip
+            artifacts: |
+              target/package/Tiro-*-macos.dmg
+              target/package/Tiro-*-macos.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -52,3 +54,21 @@ jobs:
           name: tiro-${{ matrix.os }}
           path: ${{ matrix.artifacts }}
           if-no-files-found: error
+
+      # Temporary, to see the window nobody here has a Mac to open. Removed before the merge.
+      - name: Look at the disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          hdiutil attach target/package/Tiro-*-macos.dmg
+          ls -la /Volumes/Tiro
+          open /Volumes/Tiro
+          sleep 10
+          screencapture -x target/package/window.png
+          du -h target/package/Tiro-*-macos.*
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: dmg-window
+          path: target/package/window.png
