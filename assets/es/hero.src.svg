@@ -20,7 +20,7 @@ frase: alguien que escribe todo el día pulsa un atajo, habla, y sus palabras ap
 entrada: el médico le recetó un jarabe para la toz y tres días de reposo (crates/tiro-engine/tests/data/improve.json, caso y07)
 salida: El médico le recetó un jarabe para la tos y tres días de reposo. (mismo caso, la respuesta registrada)
 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-label="Tiro, dictado por voz para Windows: pulsas Ctrl, Alt y Espacio y hablas, Tiro limpia lo que oyó, y la frase El médico le recetó un jarabe para la tos y tres días de reposo se escribe en el mensaje que estabas redactando.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-label="Tiro, dictado por voz para Windows y Mac: pulsas Ctrl, Alt y Espacio y hablas, Tiro limpia lo que oyó, y la frase El médico le recetó un jarabe para la tos y tres días de reposo se escribe en el mensaje que estabas redactando.">
 <style>
 @keyframes bd{to{transform:translate(-64px,0px)}}.bd{animation:bd 10.67s linear infinite}
 /* 12 s  keys |press|  parcel1 |go|  pill |==lit==|  parcel2 |go|  line1 |type|  line2 |type|====rest====|back| */
@@ -47,11 +47,11 @@ salida: El médico le recetó un jarabe para la tos y tres días de reposo. (mis
 <g id="logo"><g transform="translate(56 92) scale(0.2500)"><path fill="$ink" d="M63 46H211L201.5 82H175.5L141.8 210H104.6L138.3 82H63A18 18 0 0 1 63 46Z"/><circle fill="$accent" cx="69" cy="186" r="24"/></g></g>
 <text id="name" x="132" y="141" class="b" font-size="44" fill="$ink">Tiro</text>
 <text id="tagline" class="b" font-size="52" fill="$ink"><tspan x="64" y="250">Deja de teclear.</tspan><tspan x="64" y="312" fill="$acctext">Solo dilo.</tspan></text>
-<text id="about" class="s" font-size="20" fill="$body"><tspan x="64" y="364">Dictado por voz gratis para Windows. Habla y el</tspan><tspan x="64" y="392">texto aparece limpio en la app donde escribías.</tspan></text>
+<text id="about" class="s" font-size="20" fill="$body"><tspan x="64" y="364">Dictado por voz gratis para Windows y Mac. Habla y</tspan><tspan x="64" y="392">el texto aparece limpio en la app donde escribías.</tspan></text>
 <defs><clipPath id="feat"><rect x="56" y="440" width="530" height="52"/></clipPath></defs>
 <g id="facts" clip-path="url(#feat)">
 <g class="turn" opacity="0" style="animation-delay:-9s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Funciona en cualquier aplicación</text></g>
-<g class="turn" opacity="0" style="animation-delay:-6s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Corre en tu PC, sin nube</text></g>
+<g class="turn" opacity="0" style="animation-delay:-6s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Corre en tu equipo, sin nube</text></g>
 <g class="turn" opacity="0" style="animation-delay:-3s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Quita las muletillas</text></g>
 <g class="turn"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Gratis y sin cuenta</text></g>
 </g>

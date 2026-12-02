@@ -1,6 +1,6 @@
 #!/bin/sh
 # macOS (Apple Silicon): fetches the pinned runtimes into runtime/ (transcribe/, llama/).
-# Written for the macOS build; not yet run on a Mac.
+# GitHub runs it on its macOS runners for the macOS build.
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cache="$repo/target/runtime-cache"; out="$repo/runtime"

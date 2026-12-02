@@ -1,28 +1,29 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
-    <img src="assets/hero-light.svg" alt="Tiro, dictation software for Windows: you press Ctrl, Alt and Space and talk, Tiro cleans up what it heard, and the sentence is typed into the message you were writing" width="100%">
+    <img src="assets/hero-light.svg" alt="Tiro, dictation software for Windows and Mac: you press Ctrl, Alt and Space and talk, Tiro cleans up what it heard, and the sentence is typed into the message you were writing" width="100%">
   </picture>
 </p>
 
 <p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
 
-<h1 align="center">Tiro: dictation software for Windows</h1>
+<h1 align="center">Tiro: dictation software for Windows and Mac</h1>
 
-<p align="center"><b>Voice typing for Windows in any app. What you say never leaves your PC.</b></p>
+<p align="center"><b>Voice typing for Windows and Mac in any app. What you say never leaves your computer.</b></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20and%2011-14161a" alt="Runs on Windows 10 and 11">
-  <img src="https://img.shields.io/badge/version-0.1.0-6f7d12" alt="Version 0.1.0">
+  <img src="https://img.shields.io/badge/macOS-14%20or%20later-14161a" alt="Runs on macOS 14 or later">
+  <img src="https://img.shields.io/github/v/release/illien-dev/tiro?label=version&color=6f7d12" alt="Latest version">
   <img src="https://img.shields.io/badge/runs-offline-14161a" alt="Runs offline">
   <img src="https://img.shields.io/badge/licence-AGPL--3.0-6f7d12" alt="Licence AGPL-3.0">
 </p>
 
-<p align="center"><a href="#what-it-does-to-what-you-say">Before and after</a> · <a href="#what-you-get">What you get</a> · <a href="#how-it-works">How it works</a> · <a href="#install-tiro-on-windows">Install</a> · <a href="#voice-typing-for-windows-your-first-dictation">First dictation</a> · <a href="#tiro-vs-windows-voice-typing-vs-wispr-flow">Compare</a> · <a href="#questions-people-ask">Questions</a></p>
+<p align="center"><a href="#what-it-does-to-what-you-say">Before and after</a> · <a href="#what-you-get">What you get</a> · <a href="#how-it-works">How it works</a> · <a href="#install-tiro-on-windows-and-mac">Install</a> · <a href="#voice-typing-for-windows-and-mac-your-first-dictation">First dictation</a> · <a href="#tiro-vs-windows-voice-typing-vs-wispr-flow">Compare</a> · <a href="#questions-people-ask">Questions</a></p>
 
 ---
 
-**Tiro is free dictation software for Windows.** It is open source speech to text software that runs on your own PC: press a shortcut, talk, and what you said is typed into the app you were writing in, be it an email, a chat or a document.
+**Tiro is free dictation software for Mac and Windows.** It is open source speech to text software that runs on your own computer: press a shortcut, talk, and what you said is typed into the app you were writing in, be it an email, a chat or a document.
 
 It is made for people who write all day and would rather talk. Tiro takes out the ums, the repeats and the changes of mind, and it asks for no account, no subscription and no word limit.
 
@@ -59,75 +60,77 @@ Each example is a real result from Tiro. Cleanup is optional: your words can als
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/how-dark.svg">
-  <img src="assets/readme/how-light.svg" alt="How it works: your voice goes into your PC and through three steps inside it, where Tiro hears you, cleans the text up and types it; a crossed-out cloud stands apart, with no cloud and no account" width="100%">
+  <img src="assets/readme/how-light.svg" alt="How it works: your voice goes into your computer and through three steps inside it, where Tiro hears you, cleans the text up and types it; a crossed-out cloud stands apart, with no cloud and no account" width="100%">
 </picture></p>
 
-1. **It hears you.** A speech model on your PC turns your voice into text while you talk. A second, more careful one then goes over the same audio.
-2. **It cleans the text up.** A small language model, also on your PC, removes the fillers and fixes misheard words. It never answers what you dictate: a question stays a question.
+1. **It hears you.** A speech model on your computer turns your voice into text while you talk. A second, more careful one then goes over the same audio.
+2. **It cleans the text up.** A small language model, also on your computer, removes the fillers and fixes misheard words. It never answers what you dictate: a question stays a question.
 3. **It types it.** Tiro pastes the text into the app you were in, then puts your clipboard back as it was.
 
 The models and the measurements behind each choice are in the [design document](docs/superpowers/specs/2026-11-26-tiro-design.md).
 
-## Install Tiro on Windows
+## Install Tiro on Windows and Mac
 
-1. Download `Tiro-0.1.0-setup.exe` from the [releases page](https://github.com/illien-dev/tiro/releases).
-2. Run it and open Tiro.
-3. Answer eight short questions (the language of the app, your microphone, the shortcut) while the models download.
+1. Download from the [latest release](https://github.com/illien-dev/tiro/releases/latest): the `-setup.exe` file for Windows, the `-macos.zip` file for a Mac.
+2. Run the installer on Windows; on a Mac, open the zip and drag Tiro to Applications.
+3. Open Tiro and answer eight short questions (the language of the app, your microphone, the shortcut) while the models download.
 
 | You need | |
 |---|---|
-| System | Windows 10 (version 1809 or later) or Windows 11, 64-bit |
+| System | Windows 10 (version 1809 or later) or 11, 64-bit; macOS 14 or later on Apple Silicon |
 | Disk | 1.3 GB for the voice models. 5 GB more for the cleanup model, which is what takes out fillers and is optional |
 | Internet | Only for that download |
-| Graphics card | Not needed. If your PC has one, Tiro uses it to go faster |
+| Graphics card | Not needed. If your computer has one, Tiro uses it to go faster |
 
 > [!IMPORTANT]
-> The installer is not signed with a paid certificate yet, so Windows may show "Windows protected your PC". Choose "More info" and then "Run anyway".
+> Tiro is not signed with a paid certificate yet. If Windows warns you, choose "More info" and then "Run anyway". On a Mac, allow it in System Settings, under Privacy & Security, with Open Anyway.
 
-There is no macOS download yet: that build is written but has not been run on a Mac. To build Tiro from its source, see [docs/development.md](docs/development.md).
+To build Tiro from its source, see [docs/development.md](docs/development.md).
 
-## Voice typing for Windows: your first dictation
+## Voice typing for Windows and Mac: your first dictation
 
 1. Put the cursor where you want the text.
-2. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> and talk.
+2. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> (on a Mac, <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>Space</kbd>) and talk.
 3. Press it again to finish. The text appears for you to check.
-4. Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to insert it, or <kbd>Esc</kbd> to discard it.
+4. Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (on a Mac, <kbd>Command</kbd>+<kbd>Return</kbd>) to insert it, or <kbd>Esc</kbd> to discard it.
 
-| To | Press |
-|---|---|
-| Dictate, and finish | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> |
-| Dictate with no cleanup | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> |
-| Paste the last dictation again | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> |
-| Change the selected text by voice | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> |
+<details><summary><b>More shortcuts</b></summary>
 
-> [!TIP]
-> You can also hold the shortcut down: talk while you hold it, and let go to finish.
+| To | On Windows | On a Mac |
+|---|---|---|
+| Dictate with no cleanup | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> | <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> |
+| Paste the last dictation again | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> | <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>V</kbd> |
+| Change the selected text by voice | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>E</kbd> |
+
+On Windows you can also hold the main shortcut down: talk while you hold it, and let go to finish.
+
+</details>
 
 You can change the shortcut and skip the review in Settings. Your own words, settings for each app and everything else are in the [guide](docs/guide.md).
 
 ## Tiro vs Windows voice typing vs Wispr Flow
 
-| | Tiro | Windows voice typing | Wispr Flow | Superwhisper |
-|---|---|---|---|---|
-| Your voice is processed | On your PC | In Microsoft's cloud | In Wispr's cloud | On your device or in the cloud |
-| Price | Free, no word limit | Free with Windows | Free with a weekly word limit, then $15 a month | Free version, paid Pro |
-| Works with no internet | Yes | No | No | With its local models |
-| Takes out fillers | Yes | Only on Copilot+ PCs | Yes | Yes |
-| Open source | Yes | No | No | No |
-| Runs on | Windows | Windows | Windows, Mac, phones | Windows, Mac, phones |
+| | Tiro | Windows voice typing | Mac Dictation | Wispr Flow | Superwhisper |
+|---|---|---|---|---|---|
+| Your voice is processed | On your computer | In Microsoft's cloud | On your Mac or at Apple | In Wispr's cloud | On your device or in the cloud |
+| Price | Free, no word limit | Free with Windows | Free with macOS | Free with a weekly word limit, then $15 a month | Free version, paid Pro |
+| Works with no internet | Yes | No | When processed on your Mac | No | With its local models |
+| Takes out fillers | Yes | Only on Copilot+ PCs | No | Yes | Yes |
+| Open source | Yes | No | No | No | No |
+| Runs on | Windows, Mac | Windows | Mac | Windows, Mac, phones | Windows, Mac, phones |
 
-### A Wispr Flow alternative for Windows
+### A Wispr Flow alternative for Windows and Mac
 
-Windows voice typing (<kbd>Win</kbd>+<kbd>H</kbd>) is already on your PC and is fine for a quick line. Wispr Flow and Superwhisper are polished and also run on Mac and phones, where Tiro does not. If you want your voice to stay on your own computer and to pay nothing, Tiro is a Windows voice typing alternative that also takes out your fillers, and a Wispr Flow alternative for Windows that needs no cloud.
+Windows voice typing and Mac Dictation come with your computer and are fine for a quick line. Wispr Flow and Superwhisper are polished and also run on phones. To keep your voice on your own computer and pay nothing, Tiro is a Windows voice typing alternative that takes out your fillers, and a Wispr Flow alternative for Mac and Windows that needs no cloud.
 
 > [!NOTE]
-> Checked in December 2026 against [Microsoft's page on voice typing](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc) and [Wispr Flow's plans](https://docs.wisprflow.ai/articles/9559327591-flow-plans-and-what-s-included). Prices change.
+> Checked in December 2026 against [Microsoft's page on voice typing](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc), [Apple's page on Dictation](https://support.apple.com/guide/mac-help/use-dictation-mh40584/mac) and [Wispr Flow's plans](https://docs.wisprflow.ai/articles/9559327591-flow-plans-and-what-s-included). Prices change.
 
 ## What stays on your computer
 
-Everything. Your voice is heard, turned into text and cleaned up by programs running on your PC. There is no account to create and no server of ours to send anything to.
+Everything. Your voice is heard, turned into text and cleaned up by programs running on your computer. There is no account to create and no server of ours to send anything to.
 
-- **Your dictations** are kept in a history on your PC, so you can paste one again or retry one that failed.
+- **Your dictations** are kept in a history on your computer, so you can paste one again or retry one that failed.
 - **The internet** is used once, to download the models. After that Tiro works with the network off.
 - **The models** are files in your user folder. You can delete them from Tiro at any time.
 
@@ -139,9 +142,9 @@ Yes. It is free dictation software with no trial, no word limit and no paid tier
 
 </details>
 
-<details><summary><b>Is there offline speech to text for Windows?</b></summary>
+<details><summary><b>Is there offline speech to text for Windows and Mac?</b></summary>
 
-Yes, this is it. Once the models are downloaded, Tiro is speech to text software for Windows that works with the network off: voice to text for PC with nothing sent anywhere.
+Yes, this is it. Once the models are downloaded, Tiro works with the network off, as voice to text for PC and as a voice typing Mac app: nothing is sent anywhere.
 
 </details>
 
@@ -151,7 +154,7 @@ Tiro types wherever you can paste text, so it works as speech to text for Micros
 
 </details>
 
-<details><summary><b>Is it a Whisper dictation app for Windows?</b></summary>
+<details><summary><b>Is it a Whisper dictation app?</b></summary>
 
 No. Tiro does not use Whisper. It listens with NVIDIA Nemotron 3.5 ASR Streaming and Parakeet Ultra, and cleans up with Google Gemma 4. On a PC with a dedicated graphics card of 12 GB or more it offers a higher-quality pair, Cohere Transcribe and a larger Gemma 4, as an extra 8.5 GB download.
 
@@ -159,13 +162,13 @@ No. Tiro does not use Whisper. It listens with NVIDIA Nemotron 3.5 ASR Streaming
 
 <details><summary><b>Is this Superwhisper for Windows, or an app from Wispr Flow?</b></summary>
 
-No. Tiro is an independent project and is not related to Superwhisper or Wispr Flow. It is an AI dictation app with the same aim, talk and get clean text, built to run entirely on a Windows PC.
+No. Tiro is an independent project and is not related to Superwhisper or Wispr Flow. It is an AI dictation app with the same aim, talk and get clean text, and an open source Superwhisper alternative that runs entirely on your Windows PC or Mac.
 
 </details>
 
-<details><summary><b>Windows voice typing not working: will Tiro work?</b></summary>
+<details><summary><b>Mac dictation not working, or Windows voice typing not working: will Tiro work?</b></summary>
 
-Tiro does not depend on Windows voice typing or on Microsoft's speech service, so it works when <kbd>Win</kbd>+<kbd>H</kbd> does not. It needs a working microphone and nothing else.
+Yes. Tiro does not depend on Mac Dictation, on Windows voice typing or on their speech services, so it works when they do not. It needs a working microphone and nothing else.
 
 </details>
 
@@ -184,6 +187,12 @@ Yes. There is no time or word limit, a long dictation is split into paragraphs a
 <details><summary><b>Which languages does it understand?</b></summary>
 
 Tiro recognises the 33 languages its speech models declare, without you choosing one. Its quality was measured in Spanish and English. The app itself is in English or Spanish.
+
+</details>
+
+<details><summary><b>Does Tiro work on a Mac?</b></summary>
+
+Yes. Tiro is a dictation app for Mac as much as for Windows: it runs on Macs with Apple Silicon and macOS 14 or later. Download the `-macos.zip` file and dictate with <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>Space</kbd>. macOS asks once for the microphone, and Tiro needs the Accessibility permission to type into other apps; until you give it, the text is copied for you to paste. Intel Macs are not supported.
 
 </details>
 

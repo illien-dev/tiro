@@ -24,22 +24,22 @@
     "why": "The reader listed review before typing, teaching names and saved texts, fixing text by voice and saying keys, and said the four drawn features agree with the text."
   },
   "picture:how.src.svg": {
-    "sha": "75978a739d1d940f",
+    "sha": "0b9f33f4e2853586",
     "pass": true,
-    "answer": "Everything runs on the user's own computer: voice goes into a laptop labelled 'Your PC' with three steps, 'Hears you', 'Cleans it up' and 'Types it', beside a crossed-out cloud captioned 'No cloud / No account'.",
-    "why": "The blind judge read it as everything running on 'Your PC' in three steps (Hears you, Cleans it up, Types it) beside a crossed-out cloud captioned 'No cloud / No account'."
+    "answer": "Where the work happens: your voice goes into your own computer, which does three numbered steps (\"Hears you\", \"Cleans it up\", \"Types it\"), with \"No cloud, No account\" set apart on the right.",
+    "why": "The blind judge read it as the voice going into your own computer, which does three numbered steps (hears, cleans up, types), with 'No cloud' set apart. That matches three steps inside the person's computer and nothing going to the cloud. The unclear points (the yellow square, what exactly is cleaned) are details, not the claim."
   },
   "section:How it works": {
-    "sha": "4a1e5ae6d7476961",
+    "sha": "f44cbb5c4fa3a0d0",
     "pass": true,
-    "answer": "Three steps, all on your PC: a speech model turns voice into text and a second, more careful one goes over the audio; a small language model removes fillers and fixes misheard words without ever answering what you dictate; then Tiro pastes the text into your app and restores your clipboard.",
-    "why": "The reader said 'three steps, all on your PC' and described each step. Nothing leaving the machine is carried by 'all on your PC', though the reader did not use the word cloud."
+    "answer": "Three steps, all on your computer: a speech model turns your voice into text (a second, more careful one rechecks the audio), a small language model removes fillers and fixes misheard words without ever answering what you say, and Tiro pastes the text into your app and restores your clipboard.",
+    "why": "The reader understood 'three steps, all on your computer' and named each step. The no-cloud part was read from the picture's 'Your voice never leaves your computer' and 'No cloud / No account'; the reader noted the section's text only implies it through 'on your computer'."
   },
   "icon:hero.src.svg#1": {
-    "sha": "624ae6b76c3a68b9",
+    "sha": "605c1482620dc07f",
     "pass": true,
-    "answer": "A white microphone on a dark square. Voice input: start dictating or recording. Sure.",
-    "why": "Icon 1 was read as a microphone meaning voice input or start dictating, and the judge was sure."
+    "answer": "A white microphone on a dark square. Voice input: start dictating or recording, or a label for the microphone as the source. Sure.",
+    "why": "Icon 1 was read as a microphone meaning voice input or dictating, and the judge was sure. That matches 'the person talks'."
   },
   "icon:demo.src.svg#1": {
     "sha": "7ef931237dd8495c",
@@ -84,27 +84,27 @@
     "why": "Icon 8 was read as a mouse pointer meaning a click, 'part of a button being clicked', and the judge was sure."
   },
   "icon:how.src.svg#1": {
-    "sha": "78ca36c0693b75f5",
+    "sha": "1b247ce4b37f2d68",
     "pass": true,
-    "answer": "A white microphone, slightly larger, on a dark background. Voice input or microphone; the user's voice as the source. Sure.",
-    "why": "Icon 9 was read as a microphone meaning the user's voice as the source, and the judge was sure."
+    "answer": "A white microphone on a dark square, the same shape as icon 1 and slightly larger. Voice input or the microphone as the source of sound. Sure.",
+    "why": "Icon 9 was read as a microphone meaning voice input or the microphone as the source of sound, and the judge was sure. That matches 'the person's voice'."
   },
   "icon:how.src.svg#2": {
-    "sha": "77f003da3b9d56df",
+    "sha": "f88b5041a685387f",
     "pass": true,
-    "answer": "A yellow-green shield with a check mark. Protected, secure, private or verified safe. Sure.",
-    "why": "Icon 10 was read as a shield with a check mark meaning protected, secure or private, and the judge was sure."
+    "answer": "A yellow-green shield with a check mark inside. Protected, secure or private; a verified safe state. Sure.",
+    "why": "Icon 10 was read as a shield with a check mark meaning protected, secure or private, and the judge was sure. That matches 'protected and safe'."
   },
   "icon:how.src.svg#3": {
-    "sha": "0cc0c8f63b0c55b9",
+    "sha": "3174bf5ee32d8154",
     "pass": true,
-    "answer": "A grey cloud with a diagonal line through it. No cloud: offline, not uploaded, not synced. Sure.",
-    "why": "Icon 11 was read as a crossed-out cloud meaning no cloud, offline or not uploaded, and the judge was sure."
+    "answer": "A grey cloud with a diagonal line through it. No cloud: offline, not uploaded, nothing sent to a server. Sure.",
+    "why": "Icon 11 was read as a crossed-out cloud meaning offline, not uploaded, nothing sent to a server, and the judge was sure. That matches 'nothing goes to the internet'."
   },
   "readme": {
-    "sha": "447691254ec96c7d",
+    "sha": "16bfeaf148bc0f82",
     "pass": true,
-    "answer": "Tiro is a free, open source Windows app that lets people who write all day dictate into any app with a keyboard shortcut, removing fillers and slips and typing clean text, with all processing done on their own PC and no account or cloud.",
-    "why": "The reader's one-sentence summary has every element of the claim: people who write all day, a keyboard shortcut, dictating into any app, clean text typed, and all processing on their own PC with no account or cloud. Their start steps were also correct."
+    "answer": "Tiro is a free, open source dictation app for Windows and Mac that lets people who write all day talk instead of type: you press a shortcut, speak, and cleaned-up text is typed into whatever app you are in, with everything processed on your own computer.",
+    "why": "The reader's summary has every part of the claim: people who write all day press a shortcut, speak, and cleaned-up text is typed into whatever app they are in, with everything processed on their own computer."
   }
 }

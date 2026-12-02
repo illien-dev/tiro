@@ -4,7 +4,7 @@ Todo lo que Tiro hace una vez instalado: los atajos, los ajustes, tus palabras y
 
 ## Atajos
 
-| | Windows | macOS (aún sin probar) |
+| | Windows | macOS |
 |---|---|---|
 | Dictar / terminar | `Ctrl+Alt+Espacio` | `⌃⌥⌘Espacio` |
 | Terminar (también el botón ■ junto a las barras; al pasar el ratón muestra las teclas) | `Esc` | `Esc` |
