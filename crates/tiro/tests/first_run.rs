@@ -283,3 +283,32 @@ fn a_version_that_waits_is_offered_beside_every_section_and_a_restart_that_canno
     Ok(())
 }
 
+#[test]
+fn the_vocabulary_adds_a_word_tries_it_and_saves_a_text() -> Result<(), String> {
+    let (_one, home) = home();
+    install(&home, VoicePart::Speech);
+    let mut app = Headless::start(EngineConfig {
+        viewport: Size::new(Points(960.0), Points(900.0)),
+        ..EngineConfig::new(Root::of::<Window>())
+    })
+    .unwrap();
+    app.wait_for("Modelos")?;
+    app.press("text:Vocabulario >> nth=0")?;
+    app.wait_for("Aún no hay palabras. Añade la primera.")?;
+    app.press("Añadir palabra")?;
+    app.type_text("text:Kubernetes", "Claude")?;
+    app.type_text("text:cuber netis, cube netes", "clawed, cloud")?;
+    app.press("Guardar")?;
+    app.wait_for("«clawed»")?;
+    assert!(app.shows("Se corrige siempre") && app.shows("«cloud»"));
+    assert_eq!(settings(&home).dictionary, "Claude=clawed|cloud");
+    app.type_text("text:le pedí a clawed que lo revise", "le pedí a clawed que lo revise")?;
+    app.wait_for("le pedí a Claude que lo revise")?;
+
+    app.press("Nuevo")?;
+    app.type_text("text:mi correo", "firma")?;
+    app.type_text("text:ana@ejemplo.com", "Un saludo,\nAna")?;
+    app.wait_for("«firma»")?;
+    assert_eq!(settings(&home).snippets, "firma => Un saludo,\\nAna");
+    Ok(())
+}

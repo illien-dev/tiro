@@ -1,7 +1,8 @@
 use tiro::insert::Key;
 use tiro::settings::{PasteKeys, Polish, Settings};
 use tiro::voice::{
-    breaks, correction, edit, ends_dictation, fillers, order, replace, said, snippet, tail_key, teach, terms, Said,
+    breaks, correction, dictionary_list, dictionary_text, edit, ends_dictation, fillers, order, replace, said, snippet,
+    snippet_list, snippet_text, tail_key, teach, terms, Said,
 };
 
 const DICT: &str = "Claude=clawed|cloud code\nWispr Flow=whisper flow\nTiro\n";
@@ -12,6 +13,22 @@ fn the_dictionary_writes_a_term_where_it_was_heard() {
     // Whole words only, and words in a row only.
     assert_eq!(replace("clawedia, whisper, flow", DICT), "clawedia, whisper, flow");
     assert_eq!(replace("sin cambios", ""), "sin cambios");
+}
+
+#[test]
+fn the_vocabulary_screen_reads_and_writes_the_same_text() {
+    let list = dictionary_list(DICT);
+    assert_eq!(list[0], ("Claude".to_string(), vec!["clawed".to_string(), "cloud code".to_string()]));
+    assert_eq!(list[2], ("Tiro".to_string(), vec![]));
+    assert_eq!(dictionary_text(&list), DICT.trim_end());
+    let s = "mi correo => ana@example.com\nfirma => Saludos,\\nAna";
+    let texts = snippet_list(s);
+    assert_eq!(texts[1], ("firma".to_string(), "Saludos,\nAna".to_string()));
+    assert_eq!(snippet_text(&texts), s);
+    // A space or a line break being typed at the end stays.
+    let typing = vec![("mi ".to_string(), "Saludos,\n".to_string()), (String::new(), String::new())];
+    assert_eq!(snippet_list(&snippet_text(&typing)), typing);
+    assert_eq!(snippet("firma", &snippet_text(&texts)).as_deref(), Some("Saludos,\nAna"));
 }
 
 #[test]
