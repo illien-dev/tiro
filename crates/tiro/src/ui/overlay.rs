@@ -61,7 +61,7 @@ pub fn overlay(app: App) -> impl IntoElement {
         .rounded(px(PILL_H / 2.0))
         .bg(move || tok("widget"))
         .border_1()
-        .border_color(move || tok(if recording() { "widget-rec" } else { "widget-border" }))
+        .border_color(move || tok("widget-border"))
         .shadow_lg()
         .child(when(recording, || rec_dot(true)))
         .child(dot_matrix(bars, 5, 2.5, 2.0, true))
@@ -132,19 +132,27 @@ pub fn overlay(app: App) -> impl IntoElement {
                 )
         }));
 
-    // A red glow behind the pill, as strong as the voice is loud, so the eye finds the pill
-    // among other windows: one static shadow whose opacity follows the loudest band.
-    let rec = nsh_core::Color::from(color(tok("widget-rec")));
-    let glow = view()
-        .absolute()
-        .size_full()
-        .rounded(px(PILL_H / 2.0))
-        .shadow([
-            BoxShadow { spread: px(1.5), color: rec, ..Default::default() },
-            BoxShadow { blur: px(14.0), spread: px(2.0), color: rec, ..Default::default() },
-        ])
-        .opacity(move || if recording() { bars.get().into_iter().fold(0.0, f32::max) } else { 0.0 });
-    let pill = view().child(glow).child(pill);
+    // The light that runs round the pill's edge, drawn over its border and outside it, where
+    // it shines as strong as the voice is loud.
+    let size = signal((0.0_f32, 0.0_f32));
+    let light = border_light(size, move || {
+        if recording() {
+            Some(bars.get().into_iter().fold(0.0, f32::max))
+        } else if store.phase.get() == Phase::Finishing {
+            Some(0.0)
+        } else {
+            None
+        }
+    });
+    let pill = view()
+        .on_layout(move |b: &Bounds<Points>| {
+            let s = (b.size.width.0, b.size.height.0);
+            if size.get_untracked() != s {
+                size.set(s);
+            }
+        })
+        .child(pill)
+        .child(light);
 
     view()
         .w(px(WIDTH))
@@ -175,4 +183,82 @@ pub fn overlay(app: App) -> impl IntoElement {
             },
         ))
         .child(rise(0.0, float(pill)))
+}
+
+/// How far outside the pill its light shines.
+const HALO: f32 = 6.0;
+/// One lap of the light round the pill.
+const LAP_MS: f32 = 2400.0;
+
+/// The light that runs round the edge of a pill of `size`: a comet of `widget-glow` along the
+/// border, turned natively, and a halo outside it as strong as `level` (the voice, 0 to 1;
+/// `None`: nothing to show). With reduced motion the whole border lights, still.
+fn border_light(dims: Signal<(f32, f32)>, level: impl Fn() -> Option<f32> + 'static) -> impl IntoElement {
+    use nsh_core::canvas::{CanvasGradient, FillRule};
+    use std::f32::consts::TAU;
+    let still = reduce_motion();
+    let angle = animated_value(0.0);
+    if !still {
+        spawn(async move {
+            next_frame().await;
+            let t = Timing::new(LAP_MS, Easing::Linear).frame_rate(motion::AMBIENT_HZ);
+            Animation::timing(&angle, TAU, t).looped(None).start();
+        });
+    }
+    let paint = move || {
+        let (w, h) = dims.get();
+        let p = Painter::new();
+        let Some(level) = level() else { return p };
+        if w <= 0.0 {
+            return p;
+        }
+        let glow = color(tok("widget-glow"));
+        let clear = glow.opacity(0.0);
+        let (cx, cy) = (HALO + w / 2.0, HALO + h / 2.0);
+        // Half the lap dark, then the tail rising to the head.
+        let comet = || {
+            CanvasGradient::conic(Radians(0.0), point(px(cx), px(cy)))
+                .add_color_stop(percentage(0.0), clear)
+                .add_color_stop(percentage(0.5), clear)
+                .add_color_stop(percentage(0.92), glow)
+                .add_color_stop(percentage(1.0), clear)
+        };
+        let pill = |grow: f32| {
+            bounds(point(px(HALO - grow), px(HALO - grow)), size(px(w + 2.0 * grow), px(h + 2.0 * grow)))
+        };
+        let radius = |grow: f32| px(h / 2.0 + grow);
+        // The border itself, then three widening bands outside it, each fainter.
+        let bands = [(0.0, 1.5, 1.0), (0.0, 2.0, 0.5 * level), (2.0, 4.0, 0.25 * level), (4.0, HALO, 0.1 * level)];
+        let mut p = p;
+        for (i, (from, to, alpha)) in bands.into_iter().enumerate() {
+            if alpha <= 0.01 {
+                continue;
+            }
+            // The border band lies inside the pill's edge, the halo's outside it.
+            let (outer, inner) = if i == 0 { (0.0, -to) } else { (to, from) };
+            p = p
+                .save()
+                .begin_path()
+                .round_rect(pill(outer), radius(outer))
+                .round_rect(pill(inner), radius(inner))
+                .clip_with(FillRule::EvenOdd)
+                .global_alpha(alpha);
+            p = if still {
+                p.fill_color(glow)
+            } else {
+                p.translate(cx, cy).rotate(&angle).translate(-cx, -cy).fill_style(comet())
+            };
+            // Wide enough to cover the pill however it is turned.
+            p = p.fill_rect(cx - w, cy - w, 2.0 * w, 2.0 * w).restore();
+        }
+        p
+    };
+    canvas(paint)
+        .absolute()
+        .top(px(-HALO))
+        .left(px(-HALO))
+        .w(move || px(dims.get().0 + 2.0 * HALO))
+        .h(move || px(dims.get().1 + 2.0 * HALO))
+        .pointer_events(PointerEvents::None)
+        .accessibility_elements_hidden(true)
 }
