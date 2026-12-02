@@ -1,0 +1,280 @@
+{
+    "polish":  [
+                   {
+                       "name":  "gemma4-e4b",
+                       "repo":  "local",
+                       "file":  "gemma-4-E4B-it-Q4_K_M.gguf",
+                       "draft":  "mtp-gemma-4-E4B-it.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "gemma4-e4b-qat",
+                       "repo":  "unsloth/gemma-4-E4B-it-qat-GGUF",
+                       "file":  "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+                       "draft":  "mtp-gemma-4-E4B-it-qat.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "gemma4-e4b-qat-q2",
+                       "repo":  "unsloth/gemma-4-E4B-it-qat-GGUF",
+                       "file":  "gemma-4-E4B-it-qat-UD-Q2_K_XL.gguf",
+                       "draft":  "mtp-gemma-4-E4B-it-qat.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "gemma4-e4b-q4_0",
+                       "repo":  "unsloth/gemma-4-E4B-it-GGUF",
+                       "file":  "gemma-4-E4B-it-Q4_0.gguf",
+                       "draft":  "mtp-gemma-4-E4B-it.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "gemma4-e2b",
+                       "repo":  "unsloth/gemma-4-E2B-it-GGUF",
+                       "file":  "gemma-4-E2B-it-Q4_K_M.gguf",
+                       "draft":  "mtp-gemma-4-E2B-it.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "gemma4-e2b-qat",
+                       "repo":  "unsloth/gemma-4-E2B-it-qat-GGUF",
+                       "file":  "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf",
+                       "draft":  "mtp-gemma-4-E2B-it-qat.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "qwen3.5-4b",
+                       "repo":  "unsloth/Qwen3.5-4B-GGUF",
+                       "file":  "Qwen3.5-4B-Q4_K_M.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "qwen3.5-2b",
+                       "repo":  "unsloth/Qwen3.5-2B-GGUF",
+                       "file":  "Qwen3.5-2B-Q4_K_M.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "qwen3.5-0.8b",
+                       "repo":  "unsloth/Qwen3.5-0.8B-GGUF",
+                       "file":  "Qwen3.5-0.8B-Q4_K_M.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "lfm2.5-1.2b",
+                       "repo":  "LiquidAI/LFM2.5-1.2B-Instruct-GGUF",
+                       "file":  "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+                       "licence":  "LFM 1.0 (revenue cap)"
+                   },
+                   {
+                       "name":  "lfm2.5-350m",
+                       "repo":  "LiquidAI/LFM2.5-350M-GGUF",
+                       "file":  "LFM2.5-350M-Q4_K_M.gguf",
+                       "licence":  "LFM 1.0 (revenue cap)"
+                   },
+                   {
+                       "name":  "gemma3-1b",
+                       "repo":  "unsloth/gemma-3-1b-it-GGUF",
+                       "file":  "gemma-3-1b-it-Q4_K_M.gguf",
+                       "licence":  "Gemma terms"
+                   },
+                   {
+                       "name":  "gemma3-270m",
+                       "repo":  "unsloth/gemma-3-270m-it-GGUF",
+                       "file":  "gemma-3-270m-it-Q4_K_M.gguf",
+                       "licence":  "Gemma terms"
+                   },
+                   {
+                       "name":  "granite4-1b",
+                       "repo":  "unsloth/granite-4.0-1b-GGUF",
+                       "file":  "granite-4.0-1b-Q4_K_M.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "smollm3-3b",
+                       "repo":  "unsloth/SmolLM3-3B-GGUF",
+                       "file":  "SmolLM3-3B-Q4_K_M.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "ministral3-3b",
+                       "repo":  "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
+                       "file":  "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "llama3.2-3b",
+                       "repo":  "unsloth/Llama-3.2-3B-Instruct-GGUF",
+                       "file":  "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+                       "licence":  "Llama 3.2 Community"
+                   },
+                   {
+                       "name":  "phi4-mini",
+                       "repo":  "unsloth/Phi-4-mini-instruct-GGUF",
+                       "file":  "Phi-4-mini-instruct-Q4_K_M.gguf",
+                       "licence":  "MIT"
+                   },
+                   {
+                       "name":  "granite4-micro",
+                       "repo":  "unsloth/granite-4.0-micro-GGUF",
+                       "file":  "granite-4.0-micro-Q4_K_M.gguf",
+                       "licence":  "Apache-2.0"
+                   },
+                   {
+                       "name":  "gemma3-4b-qat",
+                       "repo":  "unsloth/gemma-3-4b-it-qat-GGUF",
+                       "file":  "gemma-3-4b-it-qat-UD-Q4_K_XL.gguf",
+                       "licence":  "Gemma terms"
+                   },
+                   {
+                       "name":  "gemma3n-e2b",
+                       "repo":  "unsloth/gemma-3n-E2B-it-GGUF",
+                       "file":  "gemma-3n-E2B-it-Q4_K_M.gguf",
+                       "licence":  "Gemma terms"
+                   },
+                   {
+                       "name":  "gemma3n-e4b",
+                       "repo":  "unsloth/gemma-3n-E4B-it-GGUF",
+                       "file":  "gemma-3n-E4B-it-Q4_K_M.gguf",
+                       "licence":  "Gemma terms"
+                   },
+                   {
+                       "name":  "qwen3.5-9b",
+                       "repo":  "unsloth/Qwen3.5-9B-GGUF",
+                       "file":  "Qwen3.5-9B-Q4_K_M.gguf",
+                       "licence":  "Apache-2.0",
+                       "tier":  "gpu"
+                   },
+                   {
+                       "name":  "gemma4-12b-qat",
+                       "repo":  "unsloth/gemma-4-12B-it-qat-GGUF",
+                       "file":  "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf",
+                       "draft":  "mtp-gemma-4-12B-it-qat.gguf",
+                       "draft_file":  "mtp-gemma-4-12B-it.gguf",
+                       "licence":  "Apache-2.0",
+                       "tier":  "gpu"
+                   }
+               ],
+    "speech":  [
+                   {
+                       "name":  "parakeet-v3",
+                       "repo":  "local",
+                       "file":  "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+                       "note":  "baseline"
+                   },
+                   {
+                       "name":  "parakeet-ultra",
+                       "repo":  "handy-computer/parakeet-ultra-gguf",
+                       "file":  "parakeet-ultra-Q8_0.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "parakeet-ultra-q5",
+                       "repo":  "handy-computer/parakeet-ultra-gguf",
+                       "file":  "parakeet-ultra-Q5_K_M.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "parakeet-ultra-q4",
+                       "repo":  "handy-computer/parakeet-ultra-gguf",
+                       "file":  "parakeet-ultra-Q4_K_M.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "orukeet",
+                       "repo":  "handy-computer/orukeet-gguf",
+                       "file":  "orukeet-Q8_0.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "canary-180m-flash",
+                       "repo":  "handy-computer/canary-180m-flash-gguf",
+                       "file":  "canary-180m-flash-Q8_0.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "canary-1b-flash",
+                       "repo":  "handy-computer/canary-1b-flash-gguf",
+                       "file":  "canary-1b-flash-Q8_0.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "canary-1b-v2",
+                       "repo":  "handy-computer/canary-1b-v2-gguf",
+                       "file":  "canary-1b-v2-Q8_0.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "granite5-470m-ctc",
+                       "repo":  "handy-computer/granite-speech-5.0-470m-turboctc-gguf",
+                       "file":  "granite-speech-5.0-470m-turboctc-Q8_0.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "whisper-small",
+                       "repo":  "handy-computer/whisper-small-gguf",
+                       "file":  "whisper-small-Q8_0.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "whisper-medium",
+                       "repo":  "handy-computer/whisper-medium-gguf",
+                       "file":  "whisper-medium-Q4_K_M.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "whisper-turbo",
+                       "repo":  "handy-computer/whisper-large-v3-turbo-gguf",
+                       "file":  "whisper-large-v3-turbo-Q8_0.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "qwen3-asr-0.6b",
+                       "repo":  "handy-computer/Qwen3-ASR-0.6B-gguf",
+                       "file":  "Qwen3-ASR-0.6B-Q8_0.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "qwen3-asr-1.7b",
+                       "repo":  "handy-computer/Qwen3-ASR-1.7B-gguf",
+                       "file":  "Qwen3-ASR-1.7B-Q4_K_M.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "cohere-transcribe",
+                       "repo":  "handy-computer/cohere-transcribe-03-2026-gguf",
+                       "file":  "cohere-transcribe-03-2026-Q4_K_M.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "granite4.1-2b",
+                       "repo":  "handy-computer/granite-speech-4.1-2b-gguf",
+                       "file":  "granite-speech-4.1-2b-Q4_K_M.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "voxtral-mini-3b",
+                       "repo":  "handy-computer/Voxtral-Mini-3B-2507-gguf",
+                       "file":  "Voxtral-Mini-3B-2507-Q4_K_M.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "voxtral-realtime-4b",
+                       "repo":  "handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf",
+                       "file":  "Voxtral-Mini-4B-Realtime-2602-Q4_K_M.gguf",
+                       "note":  ""
+                   },
+                   {
+                       "name":  "parakeet-unified-en",
+                       "repo":  "handy-computer/parakeet-unified-en-0.6b-gguf",
+                       "file":  "parakeet-unified-en-0.6b-Q8_0.gguf",
+                       "note":  "English only"
+                   },
+                   {
+                       "name":  "parakeet-110m-en",
+                       "repo":  "handy-computer/parakeet-tdt_ctc-110m-gguf",
+                       "file":  "parakeet-tdt_ctc-110m-Q8_0.gguf",
+                       "note":  "English only"
+                   }
+               ]
+}

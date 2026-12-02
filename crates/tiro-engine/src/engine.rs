@@ -104,11 +104,9 @@ mod fakes {
         }
     }
 
-    /// Answers `text`, or `hinted`'s text when run in its language; records the language of
-    /// each call.
+    /// Answers `text`; records the language of each call.
     pub struct FixedTranscriber {
         text: String,
-        hinted: Option<(String, String)>,
         languages: Arc<Mutex<Vec<Option<String>>>>,
     }
 
@@ -116,15 +114,8 @@ mod fakes {
         pub fn new(text: &str) -> Self {
             Self {
                 text: text.to_string(),
-                hinted: None,
                 languages: Arc::default(),
             }
-        }
-
-        /// Answers `text` instead when run in `language`.
-        pub fn hinted(mut self, language: &str, text: &str) -> Self {
-            self.hinted = Some((language.to_string(), text.to_string()));
-            self
         }
 
         /// The languages of the calls so far; stays valid after the transcriber is boxed.
@@ -139,10 +130,7 @@ mod fakes {
                 .lock()
                 .unwrap()
                 .push(language.map(str::to_string));
-            match &self.hinted {
-                Some((hint, text)) if language == Some(hint.as_str()) => Ok(text.clone()),
-                _ => Ok(self.text.clone()),
-            }
+            Ok(self.text.clone())
         }
     }
 

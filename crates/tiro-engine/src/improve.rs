@@ -1174,6 +1174,9 @@ pub struct Ask {
     pub system: String,
     pub turns: Vec<(Role, String)>,
     pub max_tokens: u32,
+    /// How many bytes at the start of `system` every text of the same form shares: what the
+    /// server is worth having read ahead of the text, and keeping.
+    pub fixed: usize,
 }
 
 /// What became of a text.
@@ -1210,6 +1213,7 @@ fn improve_piece<E>(
         system: polish::system_prompt(tier, &terms, typed, format, lang),
         turns: vec![(Role::User, polish::user_message(piece))],
         max_tokens: polish::max_tokens(piece),
+        fixed: polish::system_fixed(tier, typed, format).len(),
     };
     let raw = ask(&question)?;
     done.asked += 1;

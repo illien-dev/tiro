@@ -13,8 +13,8 @@ pinned() { # url sha256
   fi
   echo "$f"
 }
-t=$(pinned https://github.com/handy-computer/transcribe.cpp/releases/download/v0.4.0/transcribe-native-0.4.0-macos-arm64-metal.tar.gz eeae15ef08cfbfdd059238765a1a0f790dd39e2f0fdb05bfbb601e183286f6d7)
-l=$(pinned https://github.com/ggml-org/llama.cpp/releases/download/b11669/llama-b11669-bin-macos-arm64.tar.gz dbed55493d72bc1ba2babc8770d669c2289b5bc4ee9fb2a4dfc158d45b7d13fd)
+t=$(pinned https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.2/transcribe-native-0.5.2-macos-arm64-metal.tar.gz e61421afccf8fb3d93154e6c84b518b485fb45a06e33038628555d96f8e720f7)
+l=$(pinned https://github.com/ggml-org/llama.cpp/releases/download/b12904/llama-b12904-bin-macos-arm64.tar.gz cd2045c8ea005c7f93fbe64e38087287db453e215ba17068be576ef5804138ad)
 rm -rf "$out" "$cache/transcribe" "$cache/llama"; mkdir -p "$out/transcribe" "$out/llama" "$cache/transcribe" "$cache/llama"
 tar -xzf "$t" -C "$cache/transcribe"; tar -xzf "$l" -C "$cache/llama"
 src=$(dirname "$(find "$cache/transcribe" -name 'libtranscribe*.dylib' | head -1)")

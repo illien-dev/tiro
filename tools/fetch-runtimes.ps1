@@ -1,5 +1,6 @@
 # Fetches the pinned speech and polish runtimes into runtime\ (transcribe\ and llama\), next
-# to which tiro-engine.exe expects them. Re-running reuses the downloads in target\runtime-cache.
+# to which tiro-engine.exe expects them. Re-running reuses the downloads in target\runtime-cache,
+# and does nothing when runtime\ already holds these pins (runtime\pins says which it holds).
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $cache = Join-Path $repo 'target\runtime-cache'
@@ -19,8 +20,15 @@ function Get-Pinned($url, $sha256) {
     $file
 }
 
-$tTar = Get-Pinned 'https://github.com/handy-computer/transcribe.cpp/releases/download/v0.4.0/transcribe-native-0.4.0-windows-x86_64-cpu-vulkan.tar.gz' '9d5bd89f720d7979323e73f5220fe50fad5e38a7b0c2525225d453bd09adf2b0'
-$lZip = Get-Pinned 'https://github.com/ggml-org/llama.cpp/releases/download/b11669/llama-b11669-bin-win-vulkan-x64.zip' '2c07574e7bde71321cb785282b20cc821e951132149eeceeea32ddebdbf0598e'
+$tSha = '1a6e671b2cbf12020772583b14aad0ee0b23b8264cd5fec376fee1112eb028ae'
+$lSha = '393b013180eaaf0c0ca731cad62a6338c7d671e759eeb3e8b6acdd8705d42d3c'
+$pins = Join-Path $out 'pins'
+if ((Test-Path $pins) -and ((Get-Content $pins -Raw).Trim() -eq "$tSha $lSha")) {
+    Write-Host "runtimes in $out, as pinned"
+    return
+}
+$tTar = Get-Pinned 'https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.2/transcribe-native-0.5.2-windows-x86_64-cpu-vulkan.tar.gz' $tSha
+$lZip = Get-Pinned 'https://github.com/ggml-org/llama.cpp/releases/download/b12904/llama-b12904-bin-win-vulkan-x64.zip' $lSha
 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 $t = Join-Path $out 'transcribe'; $l = Join-Path $out 'llama'
@@ -48,4 +56,5 @@ foreach ($n in @('llama-server.exe', 'llama-server-impl.dll', 'llama.dll', 'llam
 }
 Get-ChildItem $src -Filter 'ggml-cpu-*.dll' | Copy-Item -Destination $l
 Copy-Item (Join-Path $PSScriptRoot 'licenses\llama.cpp-LICENSE') (Join-Path $l 'LICENSE')
+Set-Content -Path $pins -Value "$tSha $lSha" -Encoding ascii
 Write-Host "runtimes in $out"

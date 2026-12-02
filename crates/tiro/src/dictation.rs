@@ -45,6 +45,8 @@ pub struct Session {
     polished: Option<String>,
     /// What the engine says it is doing (`Preparing` while models load).
     pub state: Option<VoiceState>,
+    /// The terms the next dictation is started with ([`crate::voice::terms`]).
+    pub terms: Vec<String>,
 }
 
 impl Default for Session {
@@ -58,6 +60,7 @@ impl Default for Session {
             heard: String::new(),
             polished: None,
             state: None,
+            terms: Vec::new(),
         }
     }
 }
@@ -81,6 +84,7 @@ impl Session {
                     project: None,
                     polish,
                     format,
+                    terms: std::mem::take(&mut self.terms),
                 })
             }
             Phase::Recording => {
@@ -107,6 +111,14 @@ impl Session {
     pub fn reviewed(&mut self) {
         if self.phase == Phase::Review {
             self.phase = Phase::Idle;
+        }
+    }
+
+    /// Opens the review on a text that was not dictated (the selection of another app), or
+    /// again after a change dictated over it came to nothing.
+    pub fn open_review(&mut self) {
+        if self.phase == Phase::Idle {
+            self.phase = Phase::Review;
         }
     }
 
@@ -154,6 +166,12 @@ impl Session {
                         let polished = self.polished.take().filter(|p| !p.trim().is_empty());
                         let heard = std::mem::take(&mut self.heard);
                         Some(self.end(Outcome::Ready { heard, polished }))
+                    }
+                    VoiceState::Cancelled if *reason == Some(tiro_engine::types::VoiceFailure::SilentMicrophone) => {
+                        Some(self.end(Outcome::Failed {
+                            message: failure_text(*reason, None),
+                            partial: String::new(),
+                        }))
                     }
                     VoiceState::Cancelled => Some(self.end(Outcome::Nothing)),
                     VoiceState::Failed => Some(self.end(Outcome::Failed {
@@ -203,6 +221,7 @@ fn failure_text(reason: Option<tiro_engine::types::VoiceFailure>, message: Optio
     use tiro_engine::types::VoiceFailure as F;
     match reason {
         Some(F::NoMicrophone) => "No hay micrófono.".into(),
+        Some(F::SilentMicrophone) => "El micrófono no envía sonido: ¿está silenciado o es otro?".into(),
         Some(F::MicrophoneDenied) => {
             "El sistema no deja usar el micrófono: revisa la privacidad del micrófono.".into()
         }

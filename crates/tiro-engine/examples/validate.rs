@@ -9,9 +9,9 @@
 
 use tiro_engine::audio::{read_wav, BLOCK, RATE};
 use tiro_engine::engine::{Streamer, Transcriber};
-use tiro_engine::improve::{candidates, lang_of, split_pool, Lang};
+use tiro_engine::improve::{candidates, split_pool};
 use tiro_engine::llama::LlamaServer;
-use tiro_engine::pipeline::{polish_guarded, rerun_language, PARAKEET_LANGUAGES};
+use tiro_engine::pipeline::{polish_guarded, PARAKEET_LANGUAGES};
 use tiro_engine::transcribe::Runtime;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -140,7 +140,7 @@ fn run(data: &Path, polish: bool, gpu: bool) -> Result<usize, String> {
         )
         .map_err(|e| e.to_string())?;
     let mut parakeet = runtime
-        .parakeet(&models.join("parakeet-tdt-0.6b-v3-Q8_0.gguf"), THREADS)
+        .parakeet(&models.join("parakeet-ultra-Q5_K_M.gguf"), THREADS)
         .map_err(|e| e.to_string())?;
     println!(
         "loaded runtime and both models in {:.0} ms; {THREADS} threads; Parakeet languages: {}",
@@ -231,26 +231,9 @@ fn run(data: &Path, polish: bool, gpu: bool) -> Result<usize, String> {
             PARAKEET_LANGUAGES.contains(&p.as_str())
         });
         let t = Instant::now();
-        // As the pipeline does: the language routes, Parakeet detects it itself, and runs
-        // once more in the streamer's language when its text reads as another one.
-        let live_text = format!("{}{}", live.committed, live.tentative);
-        let mut rerun = None;
+        // As the pipeline does: the language routes, and Parakeet detects it itself.
         let final_text = if european {
-            let detected = parakeet.run(&pcm, None).map_err(|e| e.to_string())?;
-            match rerun_language(language.as_deref(), &live_text, &detected) {
-                Some(lang) => {
-                    let code = if lang == Lang::Es { "es" } else { "en" };
-                    let hinted = parakeet.run(&pcm, Some(code)).map_err(|e| e.to_string())?;
-                    let kept = lang_of(&hinted) == lang;
-                    rerun = Some((code, kept));
-                    if kept {
-                        hinted
-                    } else {
-                        detected
-                    }
-                }
-                None => detected,
-            }
+            parakeet.run(&pcm, None).map_err(|e| e.to_string())?
         } else {
             nemotron
                 .run(&pcm, language.as_deref())
@@ -272,12 +255,7 @@ fn run(data: &Path, polish: bool, gpu: bool) -> Result<usize, String> {
             "   final ({}, {final_ms:.0} ms): {final_text}",
             if european { "parakeet" } else { "nemotron" }
         );
-        if let Some((code, kept)) = rerun {
-            println!(
-                "   ran again in {code}: {}",
-                if kept { "kept" } else { "discarded" }
-            );
-        }
+
 
         // 3. What the offline passes detect on their own, without a hint.
         let t = Instant::now();
@@ -302,7 +280,7 @@ fn run(data: &Path, polish: bool, gpu: bool) -> Result<usize, String> {
         let draft = data.join("llm").join(tiro_engine::manifest::POLISH_DRAFT);
         let t = Instant::now();
         let mut server =
-            LlamaServer::start(&exe, &model, Some(&draft), THREADS).map_err(|e| e.to_string())?;
+            LlamaServer::start(&exe, &model, Some(&draft), THREADS, None).map_err(|e| e.to_string())?;
         println!(
             "\nllama-server (pid {}) ready in {:.0} ms",
             server.pid(),

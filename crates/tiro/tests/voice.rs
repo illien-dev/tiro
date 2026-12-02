@@ -1,0 +1,157 @@
+use tiro::insert::Key;
+use tiro::settings::{PasteKeys, Polish, Settings};
+use tiro::voice::{
+    breaks, correction, edit, ends_dictation, fillers, order, replace, said, snippet, tail_key, teach, terms, Said,
+};
+
+const DICT: &str = "Claude=clawed|cloud code\nWispr Flow=whisper flow\nTiro\n";
+
+#[test]
+fn the_dictionary_writes_a_term_where_it_was_heard() {
+    assert_eq!(replace("le pedí a Clawed que usara whisper Flow.", DICT), "le pedí a Claude que usara Wispr Flow.");
+    // Whole words only, and words in a row only.
+    assert_eq!(replace("clawedia, whisper, flow", DICT), "clawedia, whisper, flow");
+    assert_eq!(replace("sin cambios", ""), "sin cambios");
+}
+
+#[test]
+fn a_snippet_is_the_whole_dictation() {
+    let s = "mi correo => ana@example.com\nfirma => Saludos,\\nAna";
+    assert_eq!(snippet("Mi correo.", s).as_deref(), Some("ana@example.com"));
+    assert_eq!(snippet("firma", s).as_deref(), Some("Saludos,\nAna"));
+    assert_eq!(snippet("escribe mi correo", s), None);
+    assert_eq!(snippet("", s), None);
+}
+
+#[test]
+fn an_order_is_the_whole_dictation() {
+    assert_eq!(order("Pulsa Enter."), Some(Key::Enter));
+    assert_eq!(order("deshaz eso"), Some(Key::Undo));
+    assert_eq!(order("Selecciona todo"), Some(Key::SelectAll));
+    assert_eq!(order("quiero que pulses enter"), None);
+    assert_eq!(order(""), None);
+}
+
+#[test]
+fn enter_said_at_the_end_is_pressed_after_the_text() {
+    assert_eq!(tail_key("Hola, equipo. Pulsa Enter."), ("Hola, equipo.".into(), Some(Key::Enter)));
+    assert_eq!(tail_key("revisa el login, presiona enter"), ("revisa el login".into(), Some(Key::Enter)));
+    assert_eq!(tail_key("pulsa enter para seguir"), ("pulsa enter para seguir".into(), None));
+}
+
+#[test]
+fn a_spoken_break_breaks_the_paragraph() {
+    assert_eq!(breaks("Hola a todos. Punto y aparte. mañana seguimos"), "Hola a todos.\n\nMañana seguimos");
+    assert_eq!(breaks("primero, salto de línea, segundo"), "primero\nSegundo");
+    assert_eq!(breaks("una nueva línea de negocio"), "una nueva línea de negocio");
+}
+
+fn settings(dictionary: &str, snippets: &str, keys: bool) -> Settings {
+    Settings { dictionary: dictionary.into(), snippets: snippets.into(), voice_keys: keys, ..Settings::default() }
+}
+
+#[test]
+fn a_dictation_becomes_text_a_key_or_both() {
+    let on = settings("", "", true);
+    assert_eq!(said("pulsa enter", None, &on), Said::Order(Key::Enter));
+    // With the spoken keys off it is text like any other.
+    assert_eq!(
+        said("pulsa enter", None, &settings("", "", false)),
+        Said::Text { text: "pulsa enter".into(), raw: None, then: None }
+    );
+    assert_eq!(
+        said("dile a clawed que sí pulsa enter", Some("Dile a Clawed que sí. Pulsa Enter."), &settings(DICT, "", true)),
+        Said::Text {
+            text: "Dile a Claude que sí.".into(),
+            raw: Some("dile a Claude que sí".into()),
+            then: Some(Key::Enter)
+        }
+    );
+    // The polish dropped the order's words: what was heard still presses the key.
+    assert_eq!(
+        said("hola pulsa enter", Some("Hola."), &on),
+        Said::Text { text: "Hola.".into(), raw: Some("hola".into()), then: Some(Key::Enter) }
+    );
+    assert_eq!(
+        said("firma", Some("Firma."), &settings("", "firma => Saludos", true)),
+        Said::Text { text: "Saludos".into(), raw: None, then: None }
+    );
+    // The words that ended the dictation are not part of it.
+    assert_eq!(
+        said("nos vemos mañana fin del dictado", None, &on),
+        Said::Text { text: "nos vemos mañana".into(), raw: None, then: None }
+    );
+    assert!(ends_dictation("nos vemos mañana. Fin del dictado."));
+    assert!(!ends_dictation("al fin del dictado le falta"));
+}
+
+#[test]
+fn a_text_without_polish_loses_its_fillers_unless_asked_as_it_is() {
+    assert_eq!(fillers("Eh, bueno quiero, um, que revises eh el login."), "Bueno quiero, que revises el login.");
+    assert_eq!(fillers("yo yo yo creo que no no"), "yo creo que no no");
+    assert_eq!(fillers("termina así eh."), "termina así.");
+    let mut st = settings("", "", true);
+    assert_eq!(said("eh hola", None, &st), Said::Text { text: "Hola".into(), raw: None, then: None });
+    st.polish = Polish::Off;
+    assert_eq!(said("eh hola", None, &st), Said::Text { text: "eh hola".into(), raw: None, then: None });
+}
+
+#[test]
+fn a_term_is_written_where_something_all_but_it_was_said() {
+    assert_eq!(replace("uso whisper flow y paraket a diario", "Wispr Flow\nParakeet"), "uso Wispr Flow y Parakeet a diario");
+    // A short term is never guessed at, and another word is left alone.
+    assert_eq!(replace("un tiró al aire y mañana", "Tiro\nMariana"), "un tiró al aire y mañana");
+    assert_eq!(replace("Parakeet", "Parakeet"), "Parakeet");
+}
+
+#[test]
+fn the_engine_gets_the_dictionary_and_the_window_s_words() {
+    assert_eq!(
+        terms(DICT, Some("voice.rs - tiro - Visual Studio Code")),
+        ["Claude=clawed|cloud code", "Wispr Flow=whisper flow", "Tiro", "voice.rs", "Visual", "Studio", "Code"]
+    );
+    assert!(terms("", None).is_empty());
+}
+
+#[test]
+fn a_word_put_right_in_the_review_is_offered_for_the_dictionary() {
+    assert_eq!(correction("le pedí a clawed que sí", "le pedí a Claude que sí"), Some(("clawed".into(), "Claude".into())));
+    assert_eq!(correction("uso whisper flow hoy", "uso Wispr Flow hoy"), Some(("whisper flow".into(), "Wispr Flow".into())));
+    // Another word chosen, a sentence written anew, or only its case: nothing to learn.
+    assert_eq!(correction("nos vemos el martes", "nos vemos el jueves"), None);
+    assert_eq!(correction("hola qué tal", "buenas tardes a todos ustedes"), None);
+    assert_eq!(correction("hola claude", "hola Claude"), None);
+    assert_eq!(teach("Tiro\nClaude=clawed", "claude", "cloud"), "Tiro\nClaude=clawed|cloud");
+    assert_eq!(teach("Tiro", "Tiro", "tyro"), "Tiro=tyro");
+    assert_eq!(teach("", "Wispr", "whisper"), "Wispr=whisper");
+}
+
+#[test]
+fn a_simple_change_needs_no_model() {
+    assert_eq!(edit("Nos vemos el martes.", "Cambia martes por jueves.").as_deref(), Some("Nos vemos el jueves."));
+    assert_eq!(edit("call me on monday", "replace on monday with Tuesday at 5").as_deref(), Some("call me Tuesday at 5"));
+    assert_eq!(edit("hola", "en mayúsculas").as_deref(), Some("HOLA"));
+    assert_eq!(edit("Nos vemos el martes.", "hazlo más corto"), None);
+    assert_eq!(edit("Nos vemos el martes.", "cambia lunes por jueves"), None);
+}
+
+#[test]
+fn an_app_has_its_own_settings() {
+    let mut s = Settings::default();
+    s.apps = "Code: sin pulir, enter\nWindowsTerminal.exe: ctrl+shift+v, sin revisar".into();
+    let code = s.for_app(Some("code"));
+    assert_eq!((code.polish, code.auto_submit, code.confirm), (Polish::Off, true, true));
+    let term = s.for_app(Some("windowsterminal"));
+    assert_eq!((term.paste_keys, term.confirm, term.polish), (PasteKeys::CtrlShiftV, false, Polish::Clean));
+    assert_eq!(s.for_app(Some("notepad")), s);
+    assert_eq!(s.for_app(None), s);
+}
+
+#[test]
+fn the_raw_shortcut_is_the_main_one_with_one_more_modifier() {
+    let mut s = Settings::default();
+    s.shortcut = "ctrl+alt+space".into();
+    assert_eq!(s.raw_keys(), "ctrl+alt+shift+space");
+    s.shortcut = "ctrl+shift+f12".into();
+    assert_eq!(s.raw_keys(), "ctrl+shift+alt+f12");
+}

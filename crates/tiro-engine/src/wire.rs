@@ -23,6 +23,10 @@ pub enum Command {
         /// The polish may write lists and paragraphs.
         #[serde(default = "yes")]
         format: bool,
+        /// More terms for this dictation alone: the owner's dictionary, the words of the
+        /// window the text goes to.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        terms: Vec<String>,
     },
     Stop,
     Cancel,
@@ -38,6 +42,10 @@ pub enum Command {
         project: Option<PathBuf>,
         #[serde(default)]
         typed: bool,
+        /// Instead of polishing `text`, change it as this says ("hazlo más corto"): a
+        /// correction dictated over a text already written.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instruction: Option<String>,
     },
 }
 

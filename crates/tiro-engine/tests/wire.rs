@@ -11,7 +11,8 @@ fn command_lines_round_trip() {
             utterance: 1,
             project: None,
             polish: true,
-            format: true
+            format: true,
+            terms: vec![]
         }
     );
     let back = serde_json::to_string(&c).unwrap();
@@ -32,7 +33,8 @@ fn a_polish_and_its_answer_round_trip() {
             request: 3,
             text: "hola".into(),
             project: None,
-            typed: false
+            typed: false,
+            instruction: None,
         }
     );
     // A text written by hand says so.

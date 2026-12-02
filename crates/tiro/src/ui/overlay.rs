@@ -1,149 +1,177 @@
-//! The floating widget: bars that follow the microphone now (no history scrolling by), the
-//! last words heard above them, and a short status or failure under them.
+//! The floating widget, in the look the app is not wearing (dark on a light app, light on a
+//! dark one: the `widget-*` tokens of `theme.json`), so it stands out on any desktop: a small pill with the recording dot, the voice as a matrix of dots
+//! that follows the microphone now (no history scrolling by), the time, and the stop button.
+//! While the text is made it says so in the pill; a failure shows under it.
 
 use crate::app::{self, App};
-use crate::dictation::{Phase, tail};
+use crate::dictation::Phase;
+use crate::ui::widgets::{MONO, dot_matrix, float, motion, rec_dot, rise, tok};
 use crate::ui::widgets::key_label;
 use nsh_base::{button, tooltip};
 use nsh_core::prelude::*;
+use std::time::Duration;
 use tiro_engine::types::VoiceState;
-use tiro_engine::wire::BANDS;
 
-pub const WIDTH: f32 = 440.0;
-pub const HEIGHT: f32 = 172.0;
-const PILL_W: f32 = 200.0;
-const PILL_H: f32 = 44.0;
-const BAR_W: f32 = 5.0;
-const BAR_BASE: f32 = 4.0;
-const BAR_MAX: f32 = 28.0;
-/// About three lines of the live text.
-const LIVE_CHARS: usize = 150;
+pub const WIDTH: f32 = 380.0;
+/// The pill, one line over it and room under it for its glow; the stop button's tooltip is a
+/// popup of its own.
+pub const HEIGHT: f32 = 84.0;
+const PILL_H: f32 = 32.0;
 
 pub fn overlay(app: App) -> impl IntoElement {
     let store = app.store;
     let bars = crate::ui::bars::animated(store);
-    let live = move || {
-        let s = store.live.get();
-        tail(&s, LIVE_CHARS).to_string()
-    };
-    let show_live =
-        move || store.settings.with(|s| s.live_text) && !store.live.with(|l| l.is_empty());
-    let status = move || -> Option<String> {
-        if let Some(n) = store.notice.get() {
-            return Some(n);
-        }
+    let recording = move || store.phase.get() == Phase::Recording;
+    // What the pill says instead of the time: the models loading, the text being made.
+    let doing = move || -> Option<&'static str> {
         match (store.phase.get(), store.engine_state.get()) {
-            (Phase::Recording, Some(VoiceState::Preparing)) => Some("Cargando modelos…".into()),
-            (Phase::Finishing, Some(VoiceState::Polishing)) => Some("Puliendo…".into()),
-            (Phase::Finishing, _) => Some("Transcribiendo…".into()),
+            (Phase::Recording, Some(VoiceState::Preparing)) => Some("Cargando modelos…"),
+            (Phase::Finishing, Some(VoiceState::Polishing)) => Some("Puliendo…"),
+            (Phase::Finishing, _) => Some("Transcribiendo…"),
             _ => None,
         }
+    };
+    let seconds = signal(0_u64);
+    let a = app.clone();
+    set_interval(Duration::from_millis(500), move || {
+        if a.store.phase.get_untracked() == Phase::Recording {
+            let s = a.elapsed_ms() / 1000;
+            if seconds.get_untracked() != s {
+                seconds.set(s);
+            }
+        }
+    });
+    let clock = move || {
+        let s = seconds.get();
+        format!("{:02}:{:02}", s / 60, s % 60)
     };
     let hint = move || {
         let keys = store.settings.with(|s| key_label(&s.shortcut));
         format!("Esc o {keys} para terminar")
     };
+
+    let pill = view()
+        .flex_row()
+        .items_center()
+        .gap(px(10.0))
+        .h(px(PILL_H))
+        .pl(px(12.0))
+        .pr(move || if recording() { px(4.0) } else { px(14.0) })
+        .rounded(px(PILL_H / 2.0))
+        .bg(move || tok("widget"))
+        .border_1()
+        .border_color(move || tok(if recording() { "widget-rec" } else { "widget-border" }))
+        .shadow_lg()
+        .child(when(recording, || rec_dot(true)))
+        .child(dot_matrix(bars, 5, 2.5, 2.0, true))
+        .child(when(
+            move || doing().is_some(),
+            move || {
+                text(move || doing().unwrap_or_default())
+                    .font_family(MONO)
+                    .text_size(px(11.0))
+                    .text_color(move || tok("widget-fg"))
+                    .when(!reduce_motion(), |t| t.animation(crate::ui::widgets::pulse(1600.0, 0.0)))
+            },
+        ))
+        .child(when(
+            move || recording() && doing().is_none(),
+            move || {
+                text(clock)
+                    .font_family(MONO)
+                    .text_size(px(11.0))
+                    .text_color(move || tok("widget-muted"))
+            },
+        ))
+        .child(when(recording, move || {
+            let a = app.clone();
+            // The keys that also end it, shown while the pointer rests on the button.
+            view()
+                .tooltip(
+                    tooltip().delay(250.0).child(
+                        view()
+                            .px(px(10.0))
+                            .py(px(5.0))
+                            .rounded(px(8.0))
+                            .bg(move || tok("widget"))
+                            .border_1()
+                            .border_color(move || tok("widget-border"))
+                            .child(
+                                text(move || hint())
+                                    .font_family(MONO)
+                                    .text_size(px(11.0))
+                                    .text_color(move || tok("widget-muted")),
+                            ),
+                    ),
+                )
+                .child(
+                    button()
+                        .on_press(move || app::stop(&a))
+                        .accessibility_label("Terminar")
+                        .cursor_pointer()
+                        .w(px(24.0))
+                        .h(px(24.0))
+                        .rounded(px(12.0))
+                        .hit_slop(4.0)
+                        .items_center()
+                        .justify_center()
+                        .bg(move || tok("widget-button"))
+                        .transition_all()
+                        .duration(motion::FAST)
+                        .ease_out()
+                        .hover(|s| s.bg(tok("widget-button-hover")).scale(1.08))
+                        .active(|s| s.scale(0.92))
+                        .child(
+                            view()
+                                .w(px(7.0))
+                                .h(px(7.0))
+                                .rounded(px(1.75))
+                                .bg(move || tok("widget-fg")),
+                        ),
+                )
+        }));
+
+    // A red glow behind the pill, as strong as the voice is loud, so the eye finds the pill
+    // among other windows: one static shadow whose opacity follows the loudest band.
+    let rec = nsh_core::Color::from(color(tok("widget-rec")));
+    let glow = view()
+        .absolute()
+        .size_full()
+        .rounded(px(PILL_H / 2.0))
+        .shadow([
+            BoxShadow { spread: px(1.5), color: rec, ..Default::default() },
+            BoxShadow { blur: px(14.0), spread: px(2.0), color: rec, ..Default::default() },
+        ])
+        .opacity(move || if recording() { bars.get().into_iter().fold(0.0, f32::max) } else { 0.0 });
+    let pill = view().child(glow).child(pill);
+
     view()
         .w(px(WIDTH))
         .h(px(HEIGHT))
         .items_center()
         .justify_end()
         .gap(px(6.0))
-        .pb(px(6.0))
-        .child(when(show_live, move || {
-            view()
-                .max_w(px(WIDTH - 20.0))
-                .px(px(12.0))
-                .py(px(8.0))
-                .rounded(px(10.0))
-                .bg(rgba(0x111111e6))
-                .child(
-                    text(move || live())
-                        .text_size(px(13.0))
-                        .text_color(rgb(0xf2f2f2)),
-                )
-        }))
-        .child(
-            view()
-                .w(px(PILL_W))
-                .h(px(PILL_H))
-                .rounded(px(PILL_H / 2.0))
-                .bg(rgba(0x111111f0))
-                .flex_row()
-                .items_center()
-                .justify_center()
-                .gap(px(5.0))
-                .child(
-                    (0..BANDS)
-                        .map(move |i| {
-                            view()
-                                .w(px(BAR_W))
-                                .rounded(px(BAR_W / 2.0))
-                                .bg(rgb(0xffffff))
-                                .h(move || {
-                                    let v = bars.with(|b| b[i]);
-                                    px(BAR_BASE + (BAR_MAX - BAR_BASE) * v)
-                                })
-                        })
-                        .collect::<Vec<_>>(),
-                )
-                .child(view().w(px(4.0)))
-                .child(when(
-                    move || store.phase.get() == Phase::Recording,
-                    move || {
-                        let a = app.clone();
-                        // The keys that also end it, shown while the pointer rests on the button.
-                        view()
-                            .tooltip(
-                                tooltip().delay(250.0).child(
-                                    view()
-                                        .px(px(10.0))
-                                        .py(px(4.0))
-                                        .rounded(px(8.0))
-                                        .bg(rgba(0x111111f0))
-                                        .child(
-                                            text(move || hint())
-                                                .text_size(px(11.0))
-                                                .text_color(rgb(0xe0e0e0)),
-                                        ),
-                                ),
-                            )
-                            .child(
-                                button()
-                                    .on_press(move || app::stop(&a))
-                                    .accessibility_label("Terminar")
-                                    .w(px(26.0))
-                                    .h(px(26.0))
-                                    .rounded(px(13.0))
-                                    .items_center()
-                                    .justify_center()
-                                    .bg(rgba(0xffffff26))
-                                    .hover(|s| s.bg(rgba(0xffffff40)))
-                                    .active(|s| s.opacity(0.7))
-                                    .child(
-                                        view()
-                                            .w(px(9.0))
-                                            .h(px(9.0))
-                                            .rounded(px(2.0))
-                                            .bg(rgb(0xffffff)),
-                                    ),
-                            )
-                    },
-                )),
-        )
+        .pb(px(16.0))
         .child(when(
-            move || status().is_some(),
+            move || store.notice.with(|n| n.is_some()),
             move || {
-                view()
-                    .px(px(10.0))
-                    .py(px(4.0))
-                    .rounded(px(8.0))
-                    .bg(rgba(0x111111e6))
-                    .child(
-                        text(move || status().unwrap_or_default())
-                            .text_size(px(12.0))
-                            .text_color(rgb(0xd0d0d0)),
-                    )
+                rise(
+                    0.0,
+                    view()
+                        .px(px(12.0))
+                        .py(px(5.0))
+                        .rounded(px(10.0))
+                        .bg(move || tok("widget"))
+                        .border_1()
+                        .border_color(move || tok("widget-border"))
+                        .child(
+                            text(move || store.notice.get().unwrap_or_default())
+                                .font_family(MONO)
+                                .text_size(px(11.5))
+                                .text_color(move || tok("widget-fg")),
+                        ),
+                )
             },
         ))
+        .child(rise(0.0, float(pill)))
 }

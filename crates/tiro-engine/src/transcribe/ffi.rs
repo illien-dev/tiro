@@ -1,4 +1,4 @@
-//! The part of transcribe.cpp 0.4.0's C API (`transcribe.h`, `parakeet.h`) the engines use:
+//! The part of transcribe.cpp 0.5.2's C API (`transcribe.h`, `parakeet.h`) the engines use:
 //! its structs, checked against the layout the official Python binding records, and its
 //! functions, looked up in `transcribe.dll` once.
 
@@ -73,6 +73,9 @@ pub struct transcribe_model_load_params {
     pub struct_size: u64,
     pub backend: c_int,
     pub device: *mut c_void,
+    /// False, the default: the weights are served from the memory-mapped file where the
+    /// device uses host memory (the CPU), so they are not the process's own memory.
+    pub no_mmap: bool,
 }
 
 #[repr(C)]
@@ -85,6 +88,7 @@ pub struct transcribe_device_info {
     pub memory_total: u64,
     pub memory_free: u64,
     pub device_type: c_int,
+    pub device_uuid: *const c_char,
 }
 
 #[repr(C)]
@@ -189,13 +193,15 @@ const _: () = {
     assert!(offset_of!(transcribe_ext, kind) == 8);
     assert!(size_of::<transcribe_backend_init_params>() == 24);
     assert!(offset_of!(transcribe_backend_init_params, allowed_backends) == 16);
-    assert!(size_of::<transcribe_model_load_params>() == 24);
+    assert!(size_of::<transcribe_model_load_params>() == 32);
     assert!(offset_of!(transcribe_model_load_params, backend) == 8);
     assert!(offset_of!(transcribe_model_load_params, device) == 16);
-    assert!(size_of::<transcribe_device_info>() == 64);
+    assert!(offset_of!(transcribe_model_load_params, no_mmap) == 24);
+    assert!(size_of::<transcribe_device_info>() == 72);
     assert!(offset_of!(transcribe_device_info, kind) == 24);
     assert!(offset_of!(transcribe_device_info, memory_total) == 40);
     assert!(offset_of!(transcribe_device_info, device_type) == 56);
+    assert!(offset_of!(transcribe_device_info, device_uuid) == 64);
     assert!(size_of::<transcribe_session_params>() == 24);
     assert!(offset_of!(transcribe_session_params, n_threads) == 8);
     assert!(offset_of!(transcribe_session_params, n_ctx) == 16);
@@ -294,7 +300,7 @@ macro_rules! api {
             /// Looks every function up in `lib`, which the result then keeps loaded.
             ///
             /// # Safety
-            /// `lib` must be transcribe.cpp 0.4.0, whose functions have these signatures.
+            /// `lib` must be transcribe.cpp 0.5.2, whose functions have these signatures.
             unsafe fn bind(lib: libloading::Library) -> Result<Self, String> {
                 $(
                     let $name = *lib

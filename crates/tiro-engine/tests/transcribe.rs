@@ -1,6 +1,7 @@
 use tiro_engine::types::VoiceFailure;
 use tiro_engine::transcribe::{
-    discrete_gpu, language_tag, pick_language, threads, Device, DeviceType, Runtime,
+    discrete_gpu, language_tag, pick_language, stream_threads, threads, threads_of, usable_cpus,
+    Device, DeviceType, Runtime,
 };
 use tiro_engine::worker::GpuTrial;
 
@@ -53,13 +54,34 @@ fn pick_language_with_no_declared_list_passes_nothing() {
 }
 
 #[test]
-fn threads_are_eight_at_most() {
-    let n = threads();
-    let cores = std::thread::available_parallelism()
+fn the_threads_are_the_cpus_the_process_may_use_up_to_sixteen() {
+    // Measured on eight cores of sixteen threads: the final pass at 32 times real time with
+    // 16 threads against 22 with 8, the polish 14 % sooner; on four cores, 8 beat 4 for both.
+    // On sixteen cores, 32 threads were slower than 16 for both (the final pass six times).
+    assert_eq!(threads_of(4), 4);
+    assert_eq!(threads_of(8), 8);
+    assert_eq!(threads_of(16), 16);
+    assert_eq!(threads_of(32), 16);
+    assert_eq!(threads_of(0), 1);
+    assert_eq!(threads(), threads_of(usable_cpus()));
+}
+
+#[test]
+fn the_cpus_counted_are_those_the_process_is_allowed() {
+    // More threads than CPUs to run them on is the worst case: 16 threads on 8 CPUs made
+    // the final pass ten times slower. A process kept to some CPUs counts those alone.
+    let all = std::thread::available_parallelism()
         .map(|n| n.get() as u32)
         .unwrap_or(1);
-    assert_eq!(n, cores.min(8));
-    assert!(n >= 1);
+    assert!((1..=all).contains(&usable_cpus()));
+}
+
+#[test]
+fn the_live_stream_takes_eight_threads_at_most() {
+    // Its blocks are 160 ms of audio: with 16 threads its mean time is no better and its
+    // worst is (230 ms against 83).
+    assert_eq!(stream_threads(16), 8);
+    assert_eq!(stream_threads(4), 4);
 }
 
 #[test]

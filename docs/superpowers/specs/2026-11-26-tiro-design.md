@@ -5,7 +5,7 @@ Date: 2026-11-26. Status: approved in conversation (the owner delegated the rema
 ## Intent
 
 A public, free, local alternative to Wispr Flow. A global shortcut opens a small floating
-widget; the user speaks; text appears live; on stop a final pass and an optional polish run,
+widget; the user speaks; on stop a final pass and an optional polish run,
 a floating modal shows the result and the user inserts it into the app they were in, copies it
 or discards it. Every dictation is kept in a history, discarded ones too.
 
@@ -22,9 +22,9 @@ public.
   the repo, see `CLAUDE.md`).
 - A configuration dashboard: what is set up, which models, the microphone and its level, a
   sandbox to try the voice mode as the shortcut will run it, and the switches (polish,
-  formatting, live text, launch at login).
+  formatting, launch at login).
 - The floating widget: bars that follow the microphone in real time and rest at their base
-  height in silence (no scrolling history of levels), optional live text of at most 2-3 lines.
+  height in silence (no scrolling history of levels). No live text on it (removed, see below).
 - A confirmation modal after each dictation: Insert, Copy, Discard. All kept in history.
 - Launch at login offered at install (Windows installer task, on by default) and at first run
   (both systems), with the warning that without it the app must be opened before each use.
@@ -69,7 +69,7 @@ that trade-off was explained to the owner.
 tiro (NSH app, resident, small)            tiro-engine (worker, on demand)
  ├ tray, global shortcut, windows    stdin  ├ microphone (cpal)
  ├ settings (TOML), history (SQLite) ─────► ├ live: Nemotron 3.5 streaming 0.6B (transcribe.cpp)
- ├ overlay: bars + live lines        ◄───── ├ final: Parakeet TDT 0.6B v3 (transcribe.cpp)
+ ├ overlay: bars + stop button       ◄───── ├ final: Parakeet Ultra (transcribe.cpp)
  └ insert: focus + clipboard + paste stdout └ polish: llama-server + Gemma 4 E4B (+MTP)
                                               └ model downloads (SHA-256, resumable)
 ```
@@ -98,20 +98,20 @@ History: SQLite (`rusqlite`, bundled), table `dictations(id, started_at, duratio
 final, polished, inserted, cancelled, language)`. Text only in v1; audio retention later.
 
 Settings: `settings.toml` in the OS config dir: shortcut, polish (off / clean / clean +
-format), live text on/off, microphone device, threads, keep-warm minutes, launch at login.
+format), microphone device, threads, keep-warm minutes, launch at login.
 
 Default shortcut: `Ctrl+Alt+Space` (Windows), `Ctrl+Option+Cmd+Space` (macOS). While a
 dictation runs, `Esc` is registered globally to cancel and released after.
 
 Models (v1 ships the ones Argoz benchmarked): Nemotron 3.5 ASR Streaming 0.6B Q8_0 (live),
-Parakeet TDT 0.6B v3 Q8_0 (final), Gemma 4 E4B-it Q4_K_M + MTP head (polish). Downloaded on
+Parakeet Ultra Q5_K_M (final), Gemma 4 E4B-it Q4_K_M + MTP head (polish). Downloaded on
 first use from Hugging Face, verified by SHA-256. A `tiro-engine bench` mode measures WER,
 latency and memory of candidates on the owner's recordings (later work: Moonshine Streaming,
 Whisper large-v3-turbo, Qwen3-ASR, Granite Speech 5.0, Canary 1B Flash; Gemma 4 E2B,
 Qwen3.5-4B), each licence checked first.
 
-Runtimes, pinned by SHA-256 and fetched by `tools/fetch-runtimes`: transcribe.cpp 0.4.0
-native (Windows cpu+vulkan; macOS arm64 metal) and llama.cpp b11669 (Windows CPU and Vulkan;
+Runtimes, pinned by SHA-256 and fetched by `tools/fetch-runtimes`: transcribe.cpp 0.5.2
+native (Windows cpu+vulkan; macOS arm64 metal) and llama.cpp b12904 (Windows CPU and Vulkan;
 macOS arm64). Placed next to the binaries in `runtime/`.
 
 Packaging: `nsh package`; on Windows the generated Inno Setup script is patched by
@@ -152,10 +152,195 @@ CI matrix details.
   starting waits for it (at most its 30 s start limit) instead of skipping the polish.
 - **Polish prompt generalised** from "a message to a coding agent" to "text for any app";
   `format: false` asks for prose without lists.
-- **Toggle only** in v1 (hold-to-talk needs a keyboard hook per OS).
+- **Toggle only** in v1 (hold-to-talk needs a keyboard hook per OS). Superseded on Windows, see below.
 - **Models:** v1 ships the ones Argoz benchmarked; the comparison of candidates is later
   work and needs the owner's own recordings (no Spanish voice is installed for synthetic
   tests on this machine).
 - **macOS:** the code paths (capture, `libtranscribe.dylib`, Metal offload, clipboard and
   Cmd+V through Core Graphics, `.app` packaging) are written behind `cfg` but were neither
   compiled nor run.
+- **No live text on the widget:** the bubble with the last words and its setting are gone;
+  the widget is the bars, the stop button and a status line (window 380×76). The engine still
+  streams the live pass: it decides the language of the final pass and what Escape keeps.
+- **The "Matriz" look (v1.0 redesign):** graphite and dots, from `crates/tiro/theme.json` (also
+  loaded by `main.rs`, since `cargo run` does not read `nsh.json`). The widget is a 32 pt pill:
+  recording dot, the 7 bands as a 21×5 matrix of 2.5 pt dots (three columns per band, lit from
+  the centre row; the edge dot comes in by its opacity, so a column grows without steps), the
+  time and a 24 pt stop button; in silence a wave of light runs along the matrix. The matrix is
+  one canvas drawn again when the levels move, its silent wave native animated values.
+  The dashboard has its sections as tabs on top and its content in a centred column at most
+  920 pt wide. Motion tokens and the styled controls are in `ui/widgets.rs`; looping animations
+  run natively at 30 Hz and stop under the system's reduced motion. Fonts are the system's
+  (Consolas / Menlo for the monospaced labels), so none ships.
+
+## Changes after the competitor research (2026-11-30)
+
+From `reports/Competencia de dictado por voz.md`, what fitted the scope (writing by voice, the
+keyboard touched as little as possible) without a new crate. All of it is in `crates/tiro`
+except the last item; the spoken text rules are pure and tested (`voice.rs`, `tests/voice.rs`).
+
+- **Hold to talk without a hook:** NSH reports the press; the app then asks the system every
+  30 ms whether the shortcut's keys are still down (`GetAsyncKeyState`). Held 400 ms or more,
+  the release ends the dictation; released sooner, it toggles as before. macOS does not ask
+  yet, so it toggles.
+- **Stop on silence** (off, 2, 3 or 5 s): the app watches the `Bands` events it already gets;
+  after a voice was heard, that long without one stops the dictation.
+- **Two more shortcuts:** the main one with Shift dictates without the polish, and
+  `Ctrl+Alt+Shift+V` pastes the last dictation again where the owner is.
+- **Dictionary:** lines `Term` or `Term=heard|heard`. The engine gets them as `--glossary`
+  (the polish is shown those that sound like what was said and protects the taught ones); the
+  app writes each term where a heard form was said, with or without the polish.
+- **Saved texts:** `trigger => text`; a dictation that is only the trigger writes the text.
+- **Spoken keys:** "pulsa enter" at the end presses Enter after the paste; "punto y aparte"
+  and "salto de línea" break the paragraph or the line; a dictation that is only an order
+  ("deshaz eso", "selecciona todo", "pulsa tab") presses its key in the target and writes
+  nothing. A setting turns them off. Another presses Enter after every insertion.
+- **Insertion:** the paste keys can be Ctrl+Shift+V or Shift+Insert (terminals); the text is
+  kept out of the clipboard history and the cloud clipboard; the previous clipboard comes
+  back only if its sequence number shows nobody copied since; the paste waits for the
+  modifiers to be released; the desktop and the taskbar are no target (the text is copied).
+- **Review:** a button swaps the polished text and the one as heard; the history copies
+  either.
+- **Driven from outside:** `tiro --toggle`, `--cancel` and `--paste-last` reach the running
+  app through the second-launch message, for a pedal or a mouse button.
+- **Engine:** a dictation with no speech whose every sample stayed under -80 dBFS ends with
+  `silent_microphone`, and the app says the microphone sends no sound.
+
+## Second pass over the research (2026-11-30)
+
+The rest of the list that fits the scope. The dictionary no longer goes to the engine as
+`--glossary` (a change to it restarted the engine): each `Start` carries its `terms`.
+
+- **A change dictated over a text.** With a text under review, the shortcut (or "Cambiar por
+  voz") dictates a change instead of a new text. "Cambia X por Y", "en mayúsculas" and "en
+  minúsculas" are made by the app (`voice::edit`); any other goes to the polish model as
+  `Polish { instruction }` with its own prompt (`polish::EDIT`, `pipeline::edit_guarded`). No
+  guard compares the answer with the text, since a change is what was asked: the review shows
+  it and "Deshacer cambio" brings the text back. The session leaves `Review` while the change
+  is dictated; `store.editing` keeps the review window open. Measured on this machine with
+  Gemma 4 E4B warm: about 0.2 s per change.
+- **The selection of another app** (`Ctrl+Alt+Shift+E`, `tiro --edit`): the selection is
+  copied, opens in the review, the dictation that follows is the change, and Insert pastes
+  over the selection.
+- **Per-app settings** (`settings.apps`, `Settings::for_app`): a line per program name
+  (`Code: sin pulir, enter`) changes the polish, the review, Enter after inserting and the
+  paste keys for that app. The dictation going on uses `Core::active`.
+- **The window's words:** the words of the target window's title go to the engine with the
+  dictionary, as candidates by sound for the polish (a file, a project, a person).
+- **Dictionary, all but the term:** one to three words in a row that sound all but like a
+  term of six letters or more are written as the term (`voice::replace`, 0.8 alike).
+- **Words learnt from the review:** a short run of words the owner changed before inserting,
+  alike in sound, is offered in Vocabulario; accepting it adds `Term=heard` to the dictionary.
+- **Fillers without the polish:** a text with no polished form loses "eh", "um" and a word
+  said three times or more in a row, unless the owner asked for it as it is.
+- **"Fin del dictado"** said ends the dictation (the app reads the live text).
+- **The audio is kept while the text is made** (`pending.wav` in Tiro's home, removed once
+  the final pass succeeds). When that fails or the engine dies, the app moves it to
+  `audio/<id>.wav`, marks the history entry and offers "Reintentar", which runs
+  `tiro-engine --transcribe`.
+- **History kept for a time** (always, 30 or 7 days).
+- **The owner's program** (`settings.hook`): each text goes through it (stdin to stdout, 5 s)
+  before the review shows it.
+- **Speakers muted while dictating**, through `IAudioEndpointVolume` called by its place in
+  the object's table (`sound.rs`), since `windows-sys` carries no COM interface; and a short
+  tone at start and stop, made in memory. Both off by default.
+
+Left out, with the reason: pausing media in place of muting (needs the WinRT media session
+API), live text on the widget and translation (ruled out by the owner above), pre-roll with
+an open microphone (privacy, and a resident engine), triggers on a lone modifier or a mouse
+button (a low-level hook; `tiro --toggle` covers pedals and mouse buttons), a wake word (a
+model to train and always-on listening), paste with a read receipt, reading the focused field
+through accessibility, a streaming final pass, typing live into the target, auto-update and
+code signing (non-goals above), spelling by voice and chunked long dictations (no evidence of
+the need here yet).
+
+## Light and dark (2026-11-30)
+
+`theme.json` holds both looks of "Matriz": paper and graphite for light, the graphite of v1
+for dark. The owner chooses system, light or dark (`settings.look`); `main.rs` starts the app
+in it and `set_color_scheme` changes it live. The floating widget wears the other look, so
+it stands out on any desktop: its colours are tokens of their own (`widget`, `widget-fg`,
+`widget-dot-on`...) whose light values are dark and whose dark values are light.
+
+## The dashboard as a cockpit (2026-12-01)
+
+The owner found the functions hidden behind tabs. The sections are now a menu down the left
+(`dashboard::sidebar`), each with a line on what it holds, under the app's mark, with the
+state of the engine at the foot. The first section, "Dictar", says what to do first, keeps
+the sandbox, and shows what the voice can do as six pieces (`dashboard::skill`): what is
+said, what gets written, how, and whether it is on; pressing one opens the section that sets
+it up. The shortcuts that are on stay in sight at the foot. The status card and the recent
+dictations left the first section: the state is in the menu and the history a press away.
+
+The light look is white with a blue cast (`#f8fafd`), not the paper tone it had. The
+executable carries `assets/tiro.ico` as icon 1 (`build.rs` writes the `.res` by hand), since
+NSH gives the icon of `AppOptions` to the main window only and the dashboard is another.
+
+One accent, lime (`primary` in `theme.json`: `#cfe05a` light, `#e6ef9a` dark, dark ink on
+it): the main button, the switch that is on, the choice taken in a selector, the dot of the
+section in view and the state of each function, a filled pill in bold. Text, cards and edges
+stay black and white; red stays for recording and green for "ready".
+
+The mark (2026-12-01) is no longer the five bars every dictation tool wears: it is a T
+written with the gesture of the Tironian et, the one note of Tiro the scribe still in use,
+with a dot before it, the spoken word. `brand/` holds the identity; `assets/tiro.ico`,
+`tiro.png` and `tray.svg` come from it, and `widgets::mark` draws it on a canvas for the
+menu, since `svg()` needs a feature of `nsh-core` the app does not carry.
+
+## Fast on a CPU (2026-12-01)
+
+Measured in `docs/reports/2026-12-cpu-speed.md`, on four laptop-like cores: a dictation of
+80 s has its final text 0.5 s after the stop and its polish 8.6 s after it (before, about
+18 s); one of 11 s, 0.6 s and 1.7 s. What changed:
+
+- **The final pass is made in pieces** of 20 s at most (`pipeline::PIECE_MAX`), each cut at
+  the quietest moment of its last five seconds and given to Parakeet, on a thread of its own
+  (`pipeline::FinalPass`), as soon as two seconds follow it. A stop waits for the last piece
+  alone. It is also what keeps a long dictation right: Parakeet over more than 20 s drifts
+  into English and drops what was said. This takes back "a streaming final pass" and "chunked
+  long dictations" from the list of what was left out: the evidence is in the report.
+- **No second pass in the live text's language**: a language named to Parakeet does not
+  change what it writes (48 passes of 48).
+- **The final model is Parakeet Ultra at Q5_K_M** (Moondream's further training of Parakeet
+  v3, CC-BY-4.0): fewer words wrong in Spanish, a fifth faster on a CPU, 190 MB smaller. The
+  files of v3 are removed as obsolete.
+- **The polish server keeps the instructions it has read** in `<home>/voice/instructions`, on
+  a CPU only (`llama::LlamaClient::keeping`): a file of about 100 MB per form in use, written
+  the first time and read back in a tenth of a second by every later server and before a
+  text of another form. A server on a CPU reads the instructions in 7 s otherwise. The files
+  are named after the model, the runtime, the context and the version, and those of another
+  are removed. `improve::Ask::fixed` says which part of a system message is the same for
+  every text (`polish::system_fixed`).
+- **A stop while the polish server starts** no longer holds the final pass: it runs, its text
+  is sent, and the polish follows when the server is up (`Pipeline::stop_awaiting_polisher`).
+- **Threads**: the CPUs the process may use (its affinity counted), 16 at most, for the
+  final pass and the polish; 8 at most for the live stream. More threads than CPUs made the
+  final pass ten times slower.
+- **Runtimes**: transcribe.cpp 0.5.2 (the models are mapped from their files: 1.6 GB less of
+  the worker's own memory) and llama.cpp b12904 (it reads a prompt 65 % faster on a CPU).
+  `tools/fetch-runtimes` writes `runtime/pins`; `dev-install` and `package` fetch and copy
+  again when the pins change.
+- **A quality level for a dedicated GPU** (`VoicePart::Quality`, 8.5 GB, never the default):
+  Gemma 4 12B QAT for the polish (180 of 186 cases against 175, twice the time) and Cohere
+  Transcribe for the final pass of a dictation whose language the live text names as Spanish
+  or English (about a point fewer words wrong; Parakeet keeps the other languages and the
+  pieces not named yet). The engine uses it with `--quality best` when its files are there
+  and there is a dedicated GPU, and the fast models otherwise, which stay installed. The app
+  asks the engine for the GPU (`--gpu`) and shows the level, its download and its choice
+  (`Settings::best_quality`) only when there is one: on a CPU these models are several times
+  slower than the fast ones.
+- **The worker runs above normal priority** on Windows (`worker::above_the_other_programs`).
+  With another program on every CPU (32 busy processes on 32 logical CPUs), the text of a
+  16 s dictation had not come five minutes after the stop at normal priority, with 8, 4 or 2
+  threads for the live model; above it, it came 0.4 to 26 s after the stop. The threads of
+  the speech runtime wait for each other in a loop at every step, so one that loses its CPU
+  stops them all. It is a relief, not a cure: the live model is still 6 to 20 times slower
+  than on idle CPUs, and the polish server (`llama-server`) stays at normal priority, since
+  on a CPU it would hold every core above the other programs for seconds. Not measured: the
+  polish on a CPU while another program keeps it busy.
+
+Tried and left as they were: the polish model (24 models; none as exact as Gemma 4 E4B is
+as fast on a CPU, where its MTP head makes it twice as fast as models half its size), its
+quantization (Q4_0 and the QAT files are slower on a CPU), the speculation settings, the
+live model and its quantization. The `bench` mode this document promised is the examples `improve_bench` and
+`asr_bench` of `tiro-engine`.

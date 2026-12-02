@@ -35,6 +35,7 @@ fn entry(id: u64, heard: &str, cancelled: bool) -> Dictation {
         used: None,
         inserted: false,
         cancelled,
+        audio: false,
     }
 }
 
@@ -121,6 +122,20 @@ fn polish_off_asks_no_polish_and_clean_asks_no_format() {
     assert!(matches!(s.toggle(Polish::Off, false), Some(Command::Start { polish: false, format: false, .. })));
     s.cancel();
     assert!(matches!(s.toggle(Polish::Clean, false), Some(Command::Start { polish: true, format: false, .. })));
+}
+
+#[test]
+fn a_microphone_that_sends_nothing_is_said_so() {
+    let mut s = Session::default();
+    s.toggle(Polish::Clean, false);
+    s.toggle(Polish::Clean, false);
+    let silent = Msg::Event(Event::State {
+        state: VoiceState::Cancelled,
+        reason: Some(VoiceFailure::SilentMicrophone),
+        message: None,
+    });
+    assert!(matches!(s.on(&silent), Some(Outcome::Failed { message, .. }) if message.contains("no envía sonido")));
+    assert_eq!(s.phase, Phase::Idle);
 }
 
 #[test]
@@ -242,6 +257,7 @@ fn the_client_talks_to_the_engine_and_starts_it_again_after_it_exits() {
         runtime: dir.path().to_path_buf(),
         device: None,
         keep_warm_min: 1,
+        best: false,
         env: vec![("TIRO_TEST_VOICE_SCRIPT".into(), script.display().to_string())],
     });
     let mut session = Session::default();
@@ -313,4 +329,100 @@ fn a_single_loud_reading_moves_the_bars_only_part_way() {
     let mut shown = [0.0; 7];
     tiro::app::smooth(&mut shown, &[1.0; 7]);
     assert!(shown[3] > 0.0 && shown[3] < 0.5, "{shown:?}");
+}
+
+#[test]
+fn a_kept_audio_is_transcribed_again_and_a_slow_program_is_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = dir.path().join("clip.wav");
+    wav(&clip, 0.5);
+    let script = dir.path().join("script.json");
+    std::fs::write(&script, serde_json::json!({ "wav": clip, "final": "texto recuperado" }).to_string()).unwrap();
+    let mut cmd = std::process::Command::new(scripted_engine());
+    cmd.arg("--home").arg(dir.path()).arg("--transcribe").arg(&clip);
+    cmd.env("TIRO_TEST_VOICE_SCRIPT", &script);
+    let text = tiro::engine::run_piped(&mut cmd, dir.path(), "", Duration::from_secs(20));
+    assert_eq!(text.as_deref(), Some("texto recuperado"));
+    // A program that does not end in time gives nothing, and the text stands.
+    let mut idle = std::process::Command::new(scripted_engine());
+    idle.arg("--home").arg(dir.path()).env("TIRO_TEST_VOICE_SCRIPT", &script);
+    let started = Instant::now();
+    assert_eq!(tiro::engine::run_piped(&mut idle, dir.path(), "", Duration::from_millis(300)), None);
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn old_dictations_leave_the_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history.jsonl");
+    let mut h = History::open(&path);
+    for id in 1..=4 {
+        h.add(entry(id, "texto", false)).unwrap();
+    }
+    assert_eq!(h.prune(3000), [1, 2]);
+    assert!(h.prune(3000).is_empty());
+    let ids: Vec<u64> = History::open(&path).search("", 10).iter().map(|d| d.id).collect();
+    assert_eq!(ids, [4, 3]);
+}
+
+/// Touches the machine's speakers for half a second, so it runs only when asked for
+/// (`cargo test -p tiro -- --ignored`).
+#[test]
+#[ignore]
+fn the_speakers_are_muted_and_given_back() {
+    use tiro::sound::{self, Cue};
+    // Muted by the owner already: nothing to try.
+    if sound::muted().expect("the sound system answers") {
+        return;
+    }
+    sound::play(Cue::Start);
+    std::thread::sleep(Duration::from_millis(200));
+    sound::mute();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(sound::muted(), Some(true));
+    sound::unmute();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(sound::muted(), Some(false));
+    sound::play(Cue::Stop);
+    std::thread::sleep(Duration::from_millis(200));
+}
+
+fn launch(best: bool) -> Launch {
+    Launch {
+        exe: "tiro-engine".into(),
+        home: "home".into(),
+        runtime: "runtime".into(),
+        device: None,
+        keep_warm_min: 10,
+        best,
+        env: Vec::new(),
+    }
+}
+
+#[test]
+fn the_quality_level_is_asked_of_the_engine_only_when_chosen() {
+    let args = |best| launch(best).args();
+    let chosen = args(true);
+    assert_eq!(&chosen[chosen.len() - 2..], ["--quality", "best"]);
+    assert!(!args(false).iter().any(|a| a == "--quality"));
+    assert!(!Settings::default().best_quality, "the fast level is the default");
+}
+
+#[test]
+fn the_dedicated_gpu_is_asked_of_the_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("script.json");
+    let asked = |script_json: serde_json::Value| {
+        std::fs::write(&script, script_json.to_string()).unwrap();
+        let mut l = launch(false);
+        l.exe = scripted_engine();
+        l.home = dir.path().to_path_buf();
+        l.env = vec![("TIRO_TEST_VOICE_SCRIPT".into(), script.display().to_string())];
+        tiro::engine::dedicated_gpu(&l)
+    };
+    assert_eq!(
+        asked(serde_json::json!({ "wav": "none.wav", "gpu": "Radeon de prueba" })).as_deref(),
+        Some("Radeon de prueba")
+    );
+    assert_eq!(asked(serde_json::json!({ "wav": "none.wav" })), None);
 }

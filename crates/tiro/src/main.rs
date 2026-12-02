@@ -10,6 +10,8 @@ use nsh_platform_windows as platform;
 
 /// `nsh.json`'s `capabilities`, which `cargo run` does not read.
 const CAPABILITIES: &str = r#"{"application":true,"clipboard":true,"windows":{"overlay":true}}"#;
+/// `nsh.json`'s `theme`, which `cargo run` does not read either.
+const THEME: &str = include_str!("../theme.json");
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn main() -> impl std::process::Termination {
@@ -17,6 +19,8 @@ fn main() -> impl std::process::Termination {
         platform::AppSource::Rust(
             platform::Root::of::<tiro::App>()
                 .app_id("dev.tiro.app")
+                .tokens(nsh_base::tokens_of(Some(THEME)).expect("theme.json"))
+                .appearance(tiro::app::saved_appearance())
                 .capabilities_json(CAPABILITIES),
         ),
         platform::AppOptions {

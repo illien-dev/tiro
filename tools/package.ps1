@@ -6,9 +6,7 @@ Push-Location $repo
 try {
     & cargo build --release -p tiro -p tiro-engine
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
-    if (-not (Test-Path (Join-Path $repo 'runtime\transcribe\transcribe.dll'))) {
-        & (Join-Path $PSScriptRoot 'fetch-runtimes.ps1')
-    }
+    & (Join-Path $PSScriptRoot 'fetch-runtimes.ps1')
     $version = (Select-String -Path (Join-Path $repo 'Cargo.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
     $out = Join-Path $repo 'target\package'
     $dir = Join-Path $out 'Tiro'

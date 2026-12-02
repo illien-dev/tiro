@@ -168,6 +168,28 @@ impl Level {
     }
 }
 
+/// Writes 16 kHz mono audio as a 16-bit PCM WAV file.
+pub fn write_wav(path: &Path, pcm: &[f32]) -> io::Result<()> {
+    let data = (pcm.len() * 2) as u32;
+    let mut b = Vec::with_capacity(44 + pcm.len() * 2);
+    b.extend(b"RIFF");
+    b.extend((36 + data).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend(RATE.to_le_bytes());
+    b.extend((RATE * 2).to_le_bytes());
+    b.extend(2u16.to_le_bytes());
+    b.extend(16u16.to_le_bytes());
+    b.extend(b"data");
+    b.extend(data.to_le_bytes());
+    for s in pcm {
+        b.extend(((s.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes());
+    }
+    std::fs::write(path, b)
+}
+
 fn bad(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg.to_string())
 }

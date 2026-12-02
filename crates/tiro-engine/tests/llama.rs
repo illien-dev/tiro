@@ -90,6 +90,7 @@ fn hola() -> Ask {
         system: String::new(),
         turns: vec![(Role::User, "hola".into())],
         max_tokens: 50,
+        fixed: 0,
     }
 }
 
@@ -105,6 +106,7 @@ fn llama_polisher_against_fake_server() {
             (Role::User, "Falta clippy.".into()),
         ],
         max_tokens: 58,
+        fixed: 0,
     };
     let mut partials = Vec::new();
     let out = client
@@ -159,12 +161,12 @@ fn llama_polish_stops_when_partial_says_so() {
 
 #[test]
 fn llama_chat_is_not_streamed() {
-    let (url, bodies) = fake_server("  Un título  ", Duration::ZERO);
+    let (url, bodies) = fake_server("  Un tÃ­tulo  ", Duration::ZERO);
     let client = LlamaClient::new(&url);
     let body = serde_json::json!({"messages": [{"role": "user", "content": "x"}]});
     assert_eq!(
         client.chat(&body, Duration::from_secs(5)).unwrap(),
-        "Un título"
+        "Un tÃ­tulo"
     );
     assert!(bodies.lock().unwrap()[0].get("stream").is_none());
 }
@@ -204,6 +206,7 @@ fn llama_server_without_its_program_is_models_missing() {
         Path::new("model.gguf"),
         None,
         4,
+        None,
     )
     .err()
     .unwrap();
@@ -219,7 +222,7 @@ fn llama_server_without_its_draft_is_models_missing() {
     );
     std::fs::write(&exe, b"").unwrap();
     std::fs::write(&model, b"").unwrap();
-    let err = LlamaServer::start(&exe, &model, Some(&dir.path().join("mtp.gguf")), 4)
+    let err = LlamaServer::start(&exe, &model, Some(&dir.path().join("mtp.gguf")), 4, None)
         .err()
         .unwrap();
     assert_eq!(err.failure, VoiceFailure::ModelsMissing);
@@ -246,4 +249,202 @@ fn an_integrated_gpu_alone_or_none_runs_on_the_cpu() {
     assert_eq!(discrete_gpu(integrated), None);
     assert_eq!(discrete_gpu("Available devices:\n"), None);
     assert_eq!(discrete_gpu(""), None);
+}
+
+type Calls = Arc<Mutex<Vec<(String, serde_json::Value)>>>;
+
+/// A llama-server stand-in that keeps slots: a saved slot is a file it writes in `dir`, and
+/// it restores only a file it wrote. Every POST is kept, as its path and its body.
+fn fake_slots(dir: &Path) -> (String, Calls) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let calls: Calls = Arc::default();
+    let (seen, dir) = (calls.clone(), dir.to_path_buf());
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            let Ok(mut conn) = conn else { continue };
+            let mut reader = BufReader::new(conn.try_clone().unwrap());
+            let mut request_line = String::new();
+            if reader.read_line(&mut request_line).is_err() {
+                continue;
+            }
+            let mut length = 0usize;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+                if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut body = vec![0u8; length];
+            let _ = reader.read_exact(&mut body);
+            let path = request_line.split(' ').nth(1).unwrap_or_default().to_string();
+            let body: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+            let file = dir.join(body["filename"].as_str().unwrap_or("none"));
+            let (status, reply) = match path.as_str() {
+                "/health" => ("200 OK", "{}".to_string()),
+                "/apply-template" => {
+                    let prompt = format!(
+                        "<s>{}|{}",
+                        body["messages"][0]["content"].as_str().unwrap(),
+                        body["messages"][1]["content"].as_str().unwrap()
+                    );
+                    ("200 OK", serde_json::json!({"prompt": prompt}).to_string())
+                }
+                "/completion" => ("200 OK", r#"{"content":""}"#.to_string()),
+                "/slots/0?action=save" => {
+                    std::fs::write(&file, "state").unwrap();
+                    ("200 OK", r#"{"n_saved":1}"#.to_string())
+                }
+                "/slots/0?action=restore" => {
+                    if std::fs::read(&file).is_ok_and(|kept| kept == b"state") {
+                        ("200 OK", r#"{"n_restored":1}"#.to_string())
+                    } else {
+                        ("500 Internal Server Error", "{}".to_string())
+                    }
+                }
+                "/v1/chat/completions" => {
+                    let chunk = serde_json::json!({"choices": [{"delta": {"content": "Listo."}}]});
+                    ("200 OK", format!("data: {chunk}\n\ndata: [DONE]\n\n"))
+                }
+                _ => ("404 Not Found", "{}".to_string()),
+            };
+            if request_line.starts_with("POST ") {
+                seen.lock().unwrap().push((path, body));
+            }
+            let _ = write!(
+                conn,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                reply.len()
+            );
+        }
+    });
+    (url, calls)
+}
+
+/// A question whose instructions start with `fixed`, which every text of its form shares.
+fn ask_of(fixed: &str, text: &str) -> Ask {
+    Ask {
+        system: format!("{fixed}El mensaje está en español."),
+        turns: vec![(Role::User, text.into())],
+        max_tokens: 50,
+        fixed: fixed.len(),
+    }
+}
+
+/// The paths posted since `from`, in order.
+fn paths(calls: &Calls, from: usize) -> Vec<String> {
+    calls.lock().unwrap()[from..].iter().map(|(path, _)| path.clone()).collect()
+}
+
+const READ_AND_SAVED: [&str; 4] = [
+    "/apply-template",
+    "/completion",
+    "/slots/0?action=save",
+    "/v1/chat/completions",
+];
+
+fn asked(client: &mut LlamaClient, ask: &Ask) {
+    assert_eq!(client.polish(ask, Duration::from_secs(5), &mut |_| true).unwrap(), "Listo.");
+}
+
+#[test]
+fn the_fixed_instructions_are_read_once_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let (url, calls) = fake_slots(dir.path());
+    let mut client = LlamaClient::new(&url).keeping(dir.path(), "v1");
+    asked(&mut client, &ask_of("Instrucciones.\n\n", "uno"));
+    assert_eq!(paths(&calls, 0), READ_AND_SAVED);
+    {
+        let calls = calls.lock().unwrap();
+        // The server reads the prompt as its template writes it, up to where the fixed part
+        // ends, and writes nothing.
+        assert_eq!(calls[1].1["prompt"], "<s>Instrucciones.\n\n");
+        assert_eq!(calls[1].1["n_predict"], 0);
+        assert_eq!(calls[1].1["cache_prompt"], true);
+        let name = calls[2].1["filename"].as_str().unwrap();
+        assert!(name.starts_with("v1-") && name.ends_with(".bin"), "{name}");
+        assert!(dir.path().join(name).is_file());
+    }
+    // The next text of the same form finds them in the server.
+    asked(&mut client, &ask_of("Instrucciones.\n\n", "dos"));
+    assert_eq!(paths(&calls, 4), ["/v1/chat/completions"]);
+}
+
+#[test]
+fn kept_instructions_are_restored_by_a_new_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let (url, calls) = fake_slots(dir.path());
+    asked(
+        &mut LlamaClient::new(&url).keeping(dir.path(), "v1"),
+        &ask_of("Instrucciones.\n\n", "uno"),
+    );
+    let mut again = LlamaClient::new(&url).keeping(dir.path(), "v1");
+    asked(&mut again, &ask_of("Instrucciones.\n\n", "dos"));
+    assert_eq!(paths(&calls, 4), ["/slots/0?action=restore", "/v1/chat/completions"]);
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls[4].1["filename"], calls[2].1["filename"]);
+}
+
+#[test]
+fn another_form_takes_the_place_of_the_one_the_server_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let (url, calls) = fake_slots(dir.path());
+    let mut client = LlamaClient::new(&url).keeping(dir.path(), "v1");
+    asked(&mut client, &ask_of("Corto.\n\n", "uno"));
+    asked(&mut client, &ask_of("Largo.\n\n", "dos"));
+    assert_eq!(paths(&calls, 4), READ_AND_SAVED);
+    asked(&mut client, &ask_of("Corto.\n\n", "tres"));
+    assert_eq!(paths(&calls, 8), ["/slots/0?action=restore", "/v1/chat/completions"]);
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls[8].1["filename"], calls[2].1["filename"]);
+    assert_ne!(calls[6].1["filename"], calls[2].1["filename"]);
+}
+
+#[test]
+fn kept_instructions_that_do_not_restore_are_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (url, calls) = fake_slots(dir.path());
+    asked(
+        &mut LlamaClient::new(&url).keeping(dir.path(), "v1"),
+        &ask_of("Instrucciones.\n\n", "uno"),
+    );
+    let name = calls.lock().unwrap()[2].1["filename"].as_str().unwrap().to_string();
+    std::fs::write(dir.path().join(&name), "cut short").unwrap();
+    let mut again = LlamaClient::new(&url).keeping(dir.path(), "v1");
+    asked(&mut again, &ask_of("Instrucciones.\n\n", "dos"));
+    let mut expected = vec!["/slots/0?action=restore"];
+    expected.extend(READ_AND_SAVED);
+    assert_eq!(paths(&calls, 4), expected);
+    assert_eq!(std::fs::read(dir.path().join(name)).unwrap(), b"state");
+}
+
+#[test]
+fn what_another_build_kept_is_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (old, ours) = (dir.path().join("v0-00ff.bin"), dir.path().join("v1-00ff.bin"));
+    std::fs::write(&old, "x").unwrap();
+    std::fs::write(&ours, "x").unwrap();
+    let _ = LlamaClient::new("http://127.0.0.1:1").keeping(dir.path(), "v1");
+    assert!(!old.exists() && ours.exists());
+}
+
+#[test]
+fn nothing_is_kept_without_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (url, calls) = fake_slots(dir.path());
+    asked(&mut LlamaClient::new(&url), &ask_of("Instrucciones.\n\n", "uno"));
+    assert_eq!(paths(&calls, 0), ["/v1/chat/completions"]);
+}
+
+#[test]
+fn the_instructions_are_read_ahead_of_the_first_text() {
+    // The warm-up: with or without a folder, the server reads the fixed part before any text.
+    let dir = tempfile::tempdir().unwrap();
+    let (url, calls) = fake_slots(dir.path());
+    let mut client = LlamaClient::new(&url);
+    client.prepare("Instrucciones.\n\n", Duration::from_secs(5)).unwrap();
+    assert_eq!(paths(&calls, 0), ["/apply-template", "/completion"]);
 }

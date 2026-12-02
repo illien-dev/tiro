@@ -4,9 +4,11 @@
 use crate::dictation::{Outcome, Phase, Session};
 use crate::engine::{Engine, Launch, Msg};
 use crate::history::{Dictation, History};
-use crate::insert::{self, Inserted, Target};
+use crate::insert::{self, Inserted, Key, Target};
 use crate::paths;
-use crate::settings::Settings;
+use crate::settings::{Look, Polish, Settings, EDIT_KEYS, PASTE_LAST_KEYS};
+use crate::sound::{self, Cue};
+use crate::voice::{self, Said};
 use nsh_core::element::desktop::{register_global_shortcut, unregister_global_shortcut};
 use nsh_core::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -14,7 +16,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use tiro_engine::manifest;
-use tiro_engine::types::{VoiceInstallState, VoicePart, VoiceState};
+use tiro_engine::types::{VoiceInstallState, VoicePart, VoicePhase, VoiceState};
 use tiro_engine::wire::{Event, BANDS};
 
 /// Levels under this stay at rest (room noise).
@@ -35,6 +37,11 @@ const SHAPE: [f32; 4] = [1.0, 0.86, 0.7, 0.55];
 /// so the bars grow from the centre without mirroring into an oval.
 const LAYOUT: [usize; BANDS] = [5, 0, 1, 2, 3, 4, 6];
 
+/// A shortcut held at least this long dictates while it is held; released sooner, it toggles.
+const HOLD_MS: u64 = 400;
+/// A band at or over this is a voice (about -40 dBFS in the band), for the stop by silence.
+const VOICE: f32 = 0.4;
+
 /// A part being downloaded: bytes done of the total.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Download {
@@ -51,9 +58,19 @@ pub struct Store {
     pub engine_state: Signal<Option<VoiceState>>,
     pub sandbox: Signal<bool>,
     pub bands: Signal<[f32; BANDS]>,
-    pub live: Signal<String>,
     /// The text in the review window, editable.
     pub review: Signal<String>,
+    /// The review's other text: the one without the polish, or the polished one while the
+    /// first is shown. `None` when the polish changed nothing.
+    pub review_other: Signal<Option<String>>,
+    /// What the review's button to the other text says: "Sin pulir", "Deshacer cambio".
+    pub review_swap: Signal<&'static str>,
+    /// A change to the text under review is being dictated or made.
+    pub editing: Signal<bool>,
+    /// The history entry whose kept audio is being transcribed again.
+    pub retrying: Signal<Option<u64>>,
+    /// The key pressed after inserting the text under review.
+    pub review_then: Signal<Option<Key>>,
     /// A short message under the bars (a failure), cleared after a while.
     pub notice: Signal<Option<String>>,
     /// The sandbox's last result.
@@ -63,6 +80,9 @@ pub struct Store {
     pub query: Signal<String>,
     pub speech_installed: Signal<bool>,
     pub polish_installed: Signal<bool>,
+    pub quality_installed: Signal<bool>,
+    /// The dedicated GPU's name; without one the quality level is never offered.
+    pub gpu: Signal<Option<String>>,
     pub download: Signal<Option<Download>>,
     pub download_error: Signal<Option<String>>,
     /// Whether the system took the shortcut: `None` until it answers.
@@ -71,6 +91,14 @@ pub struct Store {
     pub devices: Signal<Vec<String>>,
     /// Where the text will go: the target window's title, for the review to show.
     pub target_name: Signal<Option<String>>,
+}
+
+/// A change dictated over the text under review.
+struct Edit {
+    /// The text it changes.
+    base: String,
+    /// The request the model was sent, once what was dictated is known.
+    request: Option<u64>,
 }
 
 /// What is not a signal: the engine, the session and the history.
@@ -84,12 +112,33 @@ pub struct Core {
     /// The history entry the review shows.
     reviewing: Cell<Option<u64>>,
     registered: RefCell<Option<String>>,
+    /// The shortcuts registered from the settings: to dictate, to dictate raw, to paste again.
+    shortcuts: RefCell<Vec<String>>,
+    /// The shortcut that started the dictation is still held.
+    holding: Cell<bool>,
+    /// A voice was heard in this dictation, and when it was last heard.
+    spoke: Cell<bool>,
+    last_voice: Cell<u64>,
+    /// The settings of the dictation going on: the owner's, as they are for the app the
+    /// text goes to ([`Settings::for_app`]).
+    active: RefCell<Settings>,
+    edit: RefCell<Option<Edit>>,
+    edit_seq: Cell<u64>,
+    /// The text as the review first showed it, to learn from what the owner changes.
+    shown: RefCell<String>,
     /// The app root's owner: work started from a window that closes with it (the review's
     /// Insert) runs under it, or it would be cancelled with the window.
     root: Owner,
 }
 
 pub type App = Rc<Core>;
+
+impl Core {
+    /// How long the dictation going on has lasted.
+    pub fn elapsed_ms(&self) -> u64 {
+        now_ms().saturating_sub(self.started_at.get())
+    }
+}
 
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -105,6 +154,7 @@ fn launch(s: &Settings) -> Launch {
         runtime: paths::runtime(),
         device: s.device.clone(),
         keep_warm_min: s.keep_warm_min,
+        best: s.best_quality,
         env: Vec::new(),
     }
 }
@@ -115,14 +165,19 @@ pub fn start() -> App {
     let settings = Settings::load(&home.join("settings.json"));
     let history = History::open(&home.join("history.jsonl"));
     let (engine, rx) = Engine::new(launch(&settings));
+    let active = settings.clone();
     let store = Store {
         settings: signal(settings),
         phase: signal(Phase::Idle),
         engine_state: signal(None),
         sandbox: signal(false),
         bands: signal([0.0; BANDS]),
-        live: signal(String::new()),
         review: signal(String::new()),
+        review_other: signal(None),
+        review_swap: signal("Sin pulir"),
+        editing: signal(false),
+        retrying: signal(None),
+        review_then: signal(None),
         notice: signal(None),
         sandbox_text: signal(String::new()),
         dashboard: signal(false),
@@ -130,6 +185,8 @@ pub fn start() -> App {
         query: signal(String::new()),
         speech_installed: signal(false),
         polish_installed: signal(false),
+        quality_installed: signal(false),
+        gpu: signal(None),
         download: signal(None),
         download_error: signal(None),
         shortcut_ok: signal(None),
@@ -146,11 +203,54 @@ pub fn start() -> App {
         started_at: Cell::new(0),
         reviewing: Cell::new(None),
         registered: RefCell::new(None),
+        shortcuts: RefCell::new(Vec::new()),
+        holding: Cell::new(false),
+        spoke: Cell::new(false),
+        last_voice: Cell::new(0),
+        active: RefCell::new(active),
+        edit: RefCell::new(None),
+        edit_seq: Cell::new(0),
+        shown: RefCell::new(String::new()),
         root: Owner::current(),
     });
     check_models(&app);
+    prune(&app);
     read_engine(app.clone(), Arc::new(Mutex::new(rx)));
     app
+}
+
+/// The look as NSH names it.
+fn appearance(look: Look) -> Appearance {
+    match look {
+        Look::System => Appearance::System,
+        Look::Light => Appearance::Light,
+        Look::Dark => Appearance::Dark,
+    }
+}
+
+/// The look the settings ask for, for the app to start in it (`main.rs`).
+pub fn saved_appearance() -> Appearance {
+    appearance(Settings::load(&paths::home().join("settings.json")).look)
+}
+
+/// Shows the app light or dark from now on.
+fn wear(look: Look) {
+    set_color_scheme(appearance(look));
+}
+
+/// Drops the dictations older than the settings' days, and their kept audio.
+fn prune(app: &App) {
+    let days = app.store.settings.with_untracked(|s| s.keep_days) as u64;
+    if days == 0 {
+        return;
+    }
+    let gone = app.history.borrow_mut().prune(now_ms().saturating_sub(days * 86_400_000));
+    if !gone.is_empty() {
+        for id in gone {
+            let _ = std::fs::remove_file(paths::audio(id));
+        }
+        refresh_history(app);
+    }
 }
 
 /// Reads the engine's messages in batches, off the engine thread, and handles them on it.
@@ -186,38 +286,79 @@ pub fn check_models(app: &App) {
     };
     app.store.speech_installed.set(installed(VoicePart::Speech));
     app.store.polish_installed.set(installed(VoicePart::Polish));
+    app.store.quality_installed.set(installed(VoicePart::Quality));
+}
+
+/// Whether this computer has a dedicated GPU, asked of the engine.
+pub fn ask_gpu(app: &App) {
+    let gpu = app.store.gpu;
+    let launch = launch(&app.store.settings.get_untracked());
+    spawn(async move {
+        gpu.set(blocking(move || crate::engine::dedicated_gpu(&launch)).await.ok().flatten());
+    });
 }
 
 /// The shortcut: start, or stop.
 pub fn toggle(app: &App, sandbox: bool) {
+    dictate(app, sandbox, false)
+}
+
+/// Starts a dictation, or stops the one going on. `raw` starts it without the polish.
+fn dictate(app: &App, sandbox: bool, raw: bool) {
     let s = &app.store;
-    if s.phase.get_untracked() == Phase::Review {
+    let phase = app.session.borrow().phase;
+    let editing = app.edit.borrow().is_some();
+    if phase == Phase::Review {
+        // The shortcut over a text under review dictates a change to it.
+        if !editing {
+            start_edit(app);
+        }
         return;
     }
-    if s.phase.get_untracked() == Phase::Idle && !s.speech_installed.get_untracked() {
+    if phase == Phase::Idle && !s.speech_installed.get_untracked() {
         s.dashboard.set(true);
         flash(app, "Faltan los modelos de voz: descárgalos en Tiro.");
         return;
     }
-    if s.phase.get_untracked() == Phase::Idle && !sandbox {
-        let target = insert::remember();
-        app.target.set(target);
-        s.target_name.set(target.and_then(insert::describe));
+    // A change dictated over a text keeps that text's target and settings.
+    if phase == Phase::Idle && !editing {
+        if !sandbox {
+            let target = insert::remember();
+            app.target.set(target);
+            s.target_name.set(target.and_then(insert::describe));
+        }
+        let exe = app.target.get().filter(|_| !sandbox).and_then(insert::exe_name);
+        let mut st = s.settings.with_untracked(|st| st.for_app(exe.as_deref()));
+        if raw {
+            st.polish = Polish::Off;
+        }
+        let title = s.target_name.get_untracked().filter(|_| !sandbox);
+        app.session.borrow_mut().terms = voice::terms(&st.dictionary, title.as_deref());
+        *app.active.borrow_mut() = st;
     }
-    let polish = s.settings.with_untracked(|s| s.polish);
-    let polish = if s.polish_installed.get_untracked() {
+    let (polish, sounds, mute) = {
+        let st = app.active.borrow();
+        (st.polish, st.sounds, st.mute)
+    };
+    let polish = if s.polish_installed.get_untracked() && !editing {
         polish
     } else {
-        crate::settings::Polish::Off
+        Polish::Off
     };
     let command = app.session.borrow_mut().toggle(polish, sandbox);
     let Some(command) = command else { return };
     if matches!(command, tiro_engine::wire::Command::Start { .. }) {
         app.started_at.set(now_ms());
-        s.live.set(String::new());
+        app.spoke.set(false);
         s.notice.set(None);
         s.sandbox.set(sandbox);
         s.engine_state.set(None);
+        // Muted speakers would not play the tone.
+        if mute && !sandbox {
+            sound::mute();
+        } else if sounds {
+            sound::play(Cue::Start);
+        }
     }
     if app.engine.borrow_mut().send(&command).is_err() {
         app.session.borrow_mut().cancel();
@@ -244,10 +385,21 @@ fn handle(app: &App, msg: Msg) {
         Msg::Event(Event::Bands { bands }) => {
             if s.phase.get_untracked() == Phase::Recording {
                 s.bands.update(|shown| smooth(shown, bands));
+                stop_on_silence(app, bands);
             }
             return;
         }
         Msg::Event(Event::Level { .. }) => return,
+        Msg::Event(Event::Polished { request, text }) => {
+            let ours = app.edit.borrow().as_ref().is_some_and(|e| e.request == Some(*request));
+            if ours {
+                match text {
+                    Some(text) => apply_edit(app, text.clone()),
+                    None => end_edit(app, Some("Ese cambio no se pudo aplicar.")),
+                }
+            }
+            return;
+        }
         Msg::Event(Event::Install {
             part,
             state,
@@ -258,6 +410,10 @@ fn handle(app: &App, msg: Msg) {
                 VoiceInstallState::Installed => {
                     s.download.set(None);
                     check_models(app);
+                    // The engine loads the quality level's models as it starts.
+                    if *part == VoicePart::Quality && app.session.borrow().phase == Phase::Idle {
+                        app.engine.borrow_mut().shutdown();
+                    }
                 }
                 VoiceInstallState::Failed | VoiceInstallState::Cancelled => {
                     s.download.set(None);
@@ -277,17 +433,25 @@ fn handle(app: &App, msg: Msg) {
     if !app.engine.borrow().is_current(&msg) {
         return;
     }
+    // The model that was making a change is gone with the engine.
+    if matches!(msg, Msg::Exited(_)) && app.edit.borrow().as_ref().is_some_and(|e| e.request.is_some()) {
+        end_edit(app, Some("El motor de voz se detuvo."));
+    }
     let outcome = app.session.borrow_mut().on(&msg);
-    {
+    let said_stop = {
         let session = app.session.borrow();
         s.engine_state.set(session.state);
-        let live = session.live();
-        if s.live.with_untracked(|l| *l != live) {
-            s.live.set(live);
-        }
-    }
+        matches!(&msg, Msg::Event(Event::Text { phase: VoicePhase::Live, .. }))
+            && session.phase == Phase::Recording
+            && app.active.borrow().voice_keys
+            && voice::ends_dictation(&session.live())
+    };
     if let Some(outcome) = outcome {
         finish(app, outcome);
+    }
+    if said_stop {
+        // "Fin del dictado": the shortcut's second press, said.
+        return dictate(app, s.sandbox.get_untracked(), false);
     }
     sync_phase(app);
 }
@@ -316,20 +480,265 @@ pub fn smooth(shown: &mut [f32; BANDS], heard: &[f32; BANDS]) {
     }
 }
 
+/// Ends the dictation when the owner has been silent for the settings' seconds after
+/// speaking: the second press of the shortcut, not needed. Not while the shortcut is held.
+fn stop_on_silence(app: &App, heard: &[f32; BANDS]) {
+    let after = app.store.settings.with_untracked(|s| s.auto_stop_s) as u64 * 1000;
+    if after == 0 || app.holding.get() {
+        return;
+    }
+    let now = now_ms();
+    if heard.iter().any(|h| *h >= VOICE) {
+        app.spoke.set(true);
+        app.last_voice.set(now);
+    } else if app.spoke.get() && now.saturating_sub(app.last_voice.get()) >= after {
+        app.spoke.set(false);
+        dictate(app, app.store.sandbox.get_untracked(), false);
+    }
+}
+
+/// The shortcut during the review: the next dictation is a change to the text shown ("hazlo
+/// más corto", "cambia martes por jueves"). The review stays open meanwhile.
+pub fn start_edit(app: &App) {
+    let s = &app.store;
+    if app.edit.borrow().is_some() || app.session.borrow().phase != Phase::Review {
+        return;
+    }
+    *app.edit.borrow_mut() = Some(Edit { base: s.review.get_untracked(), request: None });
+    s.editing.set(true);
+    app.session.borrow_mut().reviewed();
+    dictate(app, false, true);
+    if app.session.borrow().phase != Phase::Recording {
+        app.session.borrow_mut().open_review();
+        end_edit(app, None);
+        sync_phase(app);
+    }
+}
+
+/// The change was dictated: a simple one is made here, any other by the polish model.
+fn finish_edit(app: &App, outcome: Outcome) {
+    let Some(base) = app.edit.borrow().as_ref().map(|e| e.base.clone()) else { return };
+    let Outcome::Ready { heard, .. } = outcome else {
+        app.session.borrow_mut().open_review();
+        return end_edit(app, Some("No se oyó el cambio."));
+    };
+    let heard = voice::without_stop(&heard);
+    if let Some(text) = voice::edit(&base, &heard) {
+        return apply_edit(app, text);
+    }
+    if !app.store.polish_installed.get_untracked() {
+        return end_edit(app, Some("Ese cambio necesita el modelo de pulido (Modelos)."));
+    }
+    let request = app.edit_seq.get() + 1;
+    app.edit_seq.set(request);
+    if let Some(edit) = app.edit.borrow_mut().as_mut() {
+        edit.request = Some(request);
+    }
+    let command = tiro_engine::wire::Command::Polish {
+        request,
+        text: base,
+        project: None,
+        typed: false,
+        instruction: Some(heard),
+    };
+    if app.engine.borrow_mut().send(&command).is_err() {
+        end_edit(app, Some("No se pudo iniciar el motor de voz (tiro-engine)."));
+    }
+}
+
+/// Shows the changed text; the one before stays a press away.
+fn apply_edit(app: &App, text: String) {
+    let s = &app.store;
+    if let Some(edit) = app.edit.borrow().as_ref() {
+        s.review_other.set(Some(edit.base.clone()));
+        s.review_swap.set("Deshacer cambio");
+        // What the owner types after this is compared with the changed text.
+        app.shown.borrow_mut().clone_from(&text);
+        s.review.set(text);
+    }
+    end_edit(app, None);
+}
+
+fn end_edit(app: &App, notice: Option<&str>) {
+    app.edit.borrow_mut().take();
+    app.store.editing.set(false);
+    if let Some(notice) = notice {
+        flash(app, notice);
+    }
+}
+
+/// Puts `text` in the review: what will be inserted, its other form and the key after it.
+fn show(app: &App, id: Option<u64>, text: String, other: Option<String>, then: Option<Key>) {
+    let s = &app.store;
+    app.reviewing.set(id);
+    app.shown.borrow_mut().clone_from(&text);
+    s.review.set(text);
+    s.review_other.set(other);
+    s.review_swap.set("Sin pulir");
+    s.review_then.set(then);
+}
+
+/// The shortcut that changes by voice the text selected in the app in front: the selection
+/// opens in the review and the dictation that follows is the change; Insert writes the
+/// result over the selection.
+pub fn edit_selection(app: &App) {
+    if app.session.borrow().phase != Phase::Idle {
+        return;
+    }
+    let target = insert::remember();
+    let a = app.clone();
+    app.root.run(move || spawn(async move {
+        let selected = blocking(move || insert::selection(target)).await.ok().flatten();
+        let Some(text) = selected else {
+            return flash(&a, "Selecciona primero el texto que quieres cambiar.");
+        };
+        if a.session.borrow().phase != Phase::Idle {
+            return;
+        }
+        let s = &a.store;
+        a.target.set(target);
+        s.target_name.set(target.and_then(insert::describe));
+        *a.active.borrow_mut() = s.settings.with_untracked(|st| st.for_app(target.and_then(insert::exe_name).as_deref()));
+        show(&a, None, text, None, None);
+        a.session.borrow_mut().open_review();
+        sync_phase(&a);
+        start_edit(&a);
+    }));
+}
+
+/// Moves the audio the engine kept of a dictation whose text could not be made beside the
+/// history, under the entry `id`, to be transcribed again from there.
+fn keep_audio(app: &App, id: u64) {
+    let to = paths::audio(id);
+    let moved = to.parent().is_some_and(|dir| std::fs::create_dir_all(dir).is_ok())
+        && std::fs::rename(paths::pending_audio(), &to).is_ok();
+    if moved {
+        let _ = app.history.borrow_mut().update(id, |d| d.audio = true);
+        refresh_history(app);
+    }
+}
+
+/// Transcribes again the audio kept of the entry `id`: its text goes to the history.
+pub fn retry(app: &App, id: u64) {
+    if app.store.retrying.get_untracked().is_some() {
+        return;
+    }
+    app.store.retrying.set(Some(id));
+    let a = app.clone();
+    app.root.run(move || spawn(async move {
+        let text = blocking(move || {
+            let mut cmd = std::process::Command::new(paths::engine_exe());
+            cmd.arg("--home").arg(paths::home()).arg("--runtime").arg(paths::runtime());
+            cmd.arg("--transcribe").arg(paths::audio(id));
+            crate::engine::run_piped(&mut cmd, &paths::home(), "", std::time::Duration::from_secs(300))
+        })
+        .await
+        .ok()
+        .flatten();
+        a.store.retrying.set(None);
+        match text {
+            Some(text) => {
+                let dictionary = a.store.settings.with_untracked(|s| s.dictionary.clone());
+                let _ = a.history.borrow_mut().update(id, |d| {
+                    d.heard = voice::replace(&text, &dictionary);
+                    d.cancelled = false;
+                    d.audio = false;
+                });
+                let _ = std::fs::remove_file(paths::audio(id));
+                flash(&a, "Texto recuperado: está en el historial.");
+            }
+            None => flash(&a, "No se pudo transcribir el audio guardado."),
+        }
+        refresh_history(&a);
+    }));
+}
+
+/// A word the owner put right in the review is offered for the dictionary.
+fn learn(app: &App, used: &str) {
+    let found = voice::correction(&app.shown.borrow(), used);
+    if let Some(pair) = found {
+        change_settings(app, |st| {
+            if !st.suggestions.contains(&pair) {
+                st.suggestions.push(pair);
+                if st.suggestions.len() > 8 {
+                    st.suggestions.remove(0);
+                }
+            }
+        });
+    }
+}
+
+/// Takes a suggestion off the list, into the dictionary when `add`.
+pub fn settle_suggestion(app: &App, pair: &(String, String), add: bool) {
+    change_settings(app, |st| {
+        st.suggestions.retain(|p| p != pair);
+        if add {
+            st.dictionary = voice::teach(&st.dictionary, &pair.1, &pair.0);
+        }
+    });
+}
+
 fn finish(app: &App, outcome: Outcome) {
+    if app.edit.borrow().is_some() {
+        return finish_edit(app, outcome);
+    }
     let s = &app.store;
     let sandbox = s.sandbox.get_untracked();
     match outcome {
         Outcome::Ready { heard, polished } => {
-            let text = polished.clone().unwrap_or_else(|| heard.clone());
-            if sandbox {
-                s.sandbox_text.set(text);
-            } else {
-                let id = save(app, heard, polished, false);
-                app.reviewing.set(Some(id));
-                s.review.set(text);
-                if !s.settings.with_untracked(|s| s.confirm) {
-                    review(app, Review::Insert);
+            let st = app.active.borrow().clone();
+            match voice::said(&heard, polished.as_deref(), &st) {
+                Said::Order(key) if sandbox => s.sandbox_text.set(format!("[{}]", key.name())),
+                Said::Order(key) => {
+                    save(app, heard, None, false);
+                    app.session.borrow_mut().reviewed();
+                    let target = app.target.take();
+                    let a = app.clone();
+                    app.root.run(move || spawn(async move {
+                        let pressed = blocking(move || insert::press(target, key)).await.unwrap_or(false);
+                        if pressed {
+                            flash(&a, key.name());
+                        } else {
+                            flash(&a, "No se pudo pulsar la tecla: la aplicación ya no está al frente.");
+                        }
+                    }));
+                }
+                Said::Text { text, then, .. } if sandbox => s.sandbox_text.set(match then {
+                    Some(key) => format!("{text} [{}]", key.name()),
+                    None => text,
+                }),
+                Said::Text { text, raw, then } => {
+                    let id = save(app, heard, polished, false);
+                    show(app, Some(id), text.clone(), raw, then.or(st.auto_submit.then_some(Key::Enter)));
+                    let hook = st.hook.trim().to_string();
+                    if hook.is_empty() {
+                        if !st.confirm {
+                            review(app, Review::Insert);
+                        }
+                        return;
+                    }
+                    // The owner's program has its say; the text waits in the review meanwhile.
+                    let a = app.clone();
+                    app.root.run(move || spawn(async move {
+                        let input = text.clone();
+                        let out = blocking(move || {
+                            let mut cmd = std::process::Command::new(hook);
+                            crate::engine::run_piped(&mut cmd, &paths::home(), &input, std::time::Duration::from_secs(5))
+                        })
+                        .await
+                        .ok()
+                        .flatten();
+                        if a.reviewing.get() != Some(id) || a.store.review.with_untracked(|r| *r != text) {
+                            return;
+                        }
+                        if let Some(out) = out {
+                            a.shown.borrow_mut().clone_from(&out);
+                            a.store.review.set(out);
+                        }
+                        if !st.confirm {
+                            review(&a, Review::Insert);
+                        }
+                    }));
                 }
             }
         }
@@ -340,13 +749,22 @@ fn finish(app: &App, outcome: Outcome) {
             flash(app, "No se oyó nada.");
         }
         Outcome::Failed { message, partial } => {
-            if !partial.is_empty() && !sandbox {
-                save(app, partial, None, true);
+            // The engine kept the audio when it was the text that failed: nothing is lost.
+            let kept = !sandbox && paths::pending_audio().is_file();
+            if !sandbox && (kept || !partial.is_empty()) {
+                let id = save(app, partial, None, true);
+                if kept {
+                    keep_audio(app, id);
+                }
             }
             if sandbox {
                 s.sandbox_text.set(message.clone());
             }
-            flash(app, &message);
+            if kept {
+                flash(app, &format!("{message} El audio está en el historial."));
+            } else {
+                flash(app, &message);
+            }
         }
     }
 }
@@ -364,8 +782,10 @@ fn save(app: &App, heard: String, polished: Option<String>, cancelled: bool) -> 
         used: None,
         inserted: false,
         cancelled,
+        audio: false,
     });
     drop(history);
+    prune(app);
     refresh_history(app);
     id
 }
@@ -416,10 +836,17 @@ const INSERT_KEYS: &str = "mod+enter";
 fn sync_phase(app: &App) {
     let phase = app.session.borrow().phase;
     let s = &app.store;
-    if s.phase.get_untracked() != phase {
+    let was = s.phase.get_untracked();
+    if was != phase {
         s.phase.set(phase);
         if phase != Phase::Recording {
             s.bands.set([0.0; BANDS]);
+        }
+        if was == Phase::Recording {
+            sound::unmute();
+            if phase == Phase::Finishing && app.active.borrow().sounds {
+                sound::play(Cue::Stop);
+            }
         }
     }
     let wants_escape = matches!(phase, Phase::Recording | Phase::Review);
@@ -446,6 +873,46 @@ fn sync_phase(app: &App) {
     };
 }
 
+/// The review's button to its other text: the one without the polish, or the one before a
+/// dictated change; and back.
+pub fn swap_raw(app: &App) {
+    let s = &app.store;
+    if let Some(other) = s.review_other.get_untracked() {
+        s.review_other.set(Some(s.review.get_untracked()));
+        app.shown.borrow_mut().clone_from(&other);
+        s.review.set(other);
+        s.review_swap.update(|label| {
+            *label = match *label {
+                "Sin pulir" => "Pulido",
+                "Pulido" => "Sin pulir",
+                "Deshacer cambio" => "Rehacer cambio",
+                _ => "Deshacer cambio",
+            }
+        });
+    }
+}
+
+/// Pastes the last dictation again, where the owner is now: for when it went to the wrong
+/// place, or nowhere.
+pub fn paste_last(app: &App) {
+    if app.store.phase.get_untracked() != Phase::Idle {
+        return;
+    }
+    let last = app.history.borrow().search("", 1).first().map(|d| d.text().to_string());
+    let Some(text) = last else {
+        return flash(app, "Aún no hay dictados.");
+    };
+    let target = insert::remember();
+    let keys = app.store.settings.with_untracked(|s| s.paste_keys);
+    let a = app.clone();
+    app.root.run(move || spawn(async move {
+        let done = blocking(move || insert::insert(target, &text, keys, None)).await;
+        if done.unwrap_or(Inserted::Failed) != Inserted::Pasted {
+            flash(&a, "Copiado: pégalo donde quieras.");
+        }
+    }));
+}
+
 /// What the review window's buttons do.
 pub enum Review {
     Insert,
@@ -455,10 +922,21 @@ pub enum Review {
 
 pub fn review(app: &App, action: Review) {
     let s = &app.store;
+    // A change being dictated or made ends with the review.
+    if app.edit.borrow_mut().take().is_some() {
+        s.editing.set(false);
+        let cancelled = app.session.borrow_mut().cancel();
+        if let Some((command, _)) = cancelled {
+            let _ = app.engine.borrow_mut().send(&command);
+        }
+    }
     let text = s.review.get_untracked();
     let id = app.reviewing.take();
     app.session.borrow_mut().reviewed();
     sync_phase(app);
+    if !matches!(action, Review::Discard) {
+        learn(app, &text);
+    }
     match action {
         Review::Discard => {
             if let Some(id) = id {
@@ -475,8 +953,10 @@ pub fn review(app: &App, action: Review) {
             let target = app.target.take();
             let a = app.clone();
             let t = text.clone();
+            let then = s.review_then.get_untracked();
+            let keys = app.active.borrow().paste_keys;
             app.root.run(move || spawn(async move {
-                let done = blocking(move || insert::insert(target, &t)).await;
+                let done = blocking(move || insert::insert(target, &t, keys, then)).await;
                 let done = done.unwrap_or(Inserted::Failed);
                 if let Some(id) = id {
                     let _ = a.history.borrow_mut().update(id, |d| {
@@ -509,32 +989,111 @@ pub fn change_settings(app: &App, f: impl FnOnce(&mut Settings)) {
         return;
     }
     let _ = next.save(&paths::home().join("settings.json"));
-    if next.device != before.device || next.keep_warm_min != before.keep_warm_min {
+    if next.device != before.device
+        || next.keep_warm_min != before.keep_warm_min
+        || next.best_quality != before.best_quality
+    {
         let mut engine = app.engine.borrow_mut();
         engine.set_launch(launch(&next));
         if app.session.borrow().phase == Phase::Idle {
             engine.shutdown();
         }
     }
-    let shortcut_changed = next.shortcut != before.shortcut;
+    let shortcuts_changed = next.shortcut != before.shortcut
+        || next.raw_shortcut != before.raw_shortcut
+        || next.paste_last != before.paste_last
+        || next.edit_shortcut != before.edit_shortcut;
+    let days_changed = next.keep_days != before.keep_days;
+    if next.look != before.look {
+        wear(next.look);
+    }
     app.store.settings.set(next);
-    if shortcut_changed {
-        unregister_global_shortcut(&before.shortcut);
+    if shortcuts_changed {
         register_shortcut(app);
+    }
+    if days_changed {
+        prune(app);
     }
 }
 
-/// Registers the settings' shortcut; the store says whether the system took it.
+/// Registers the settings' shortcuts in place of those there were: the one that dictates
+/// (the store says whether the system took it), the one that dictates without the polish and
+/// the one that pastes the last dictation again.
 pub fn register_shortcut(app: &App) {
-    let keys = app.store.settings.with_untracked(|s| s.shortcut.clone());
-    let a = app.clone();
-    let taken = register_global_shortcut(&keys, move || {
-        insert::mask_menu_key();
-        toggle(&a, false)
-    });
+    for keys in app.shortcuts.borrow_mut().drain(..) {
+        unregister_global_shortcut(&keys);
+    }
+    let st = app.store.settings.get_untracked();
+    let dictates = |keys: String, raw: bool| {
+        let a = app.clone();
+        let held = keys.clone();
+        app.shortcuts.borrow_mut().push(keys.clone());
+        register_global_shortcut(&keys, move || pressed(&a, &held, raw))
+    };
+    let taken = dictates(st.shortcut.clone(), false);
     let ok = app.store.shortcut_ok;
     ok.set(None);
     spawn(async move { ok.set(Some(taken.await)) });
+    if st.raw_shortcut && !st.raw_keys().is_empty() {
+        let _ = dictates(st.raw_keys(), true);
+    }
+    if st.paste_last {
+        let a = app.clone();
+        app.shortcuts.borrow_mut().push(PASTE_LAST_KEYS.into());
+        let _ = register_global_shortcut(PASTE_LAST_KEYS, move || {
+            insert::mask_menu_key();
+            paste_last(&a)
+        });
+    }
+    if st.edit_shortcut {
+        let a = app.clone();
+        app.shortcuts.borrow_mut().push(EDIT_KEYS.into());
+        let _ = register_global_shortcut(EDIT_KEYS, move || {
+            insert::mask_menu_key();
+            edit_selection(&a)
+        });
+    }
+}
+
+/// A shortcut that dictates was pressed. While it stays held past [`HOLD_MS`] the dictation
+/// lasts as long as the hold; released sooner it goes on until the next press.
+fn pressed(app: &App, keys: &str, raw: bool) {
+    insert::mask_menu_key();
+    // The system repeats a held shortcut: those presses are the same hold.
+    if app.holding.get() {
+        return;
+    }
+    // It starts a dictation, or over a text under review the dictation of a change to it.
+    let was_idle = match app.session.borrow().phase {
+        Phase::Idle => true,
+        Phase::Review => app.edit.borrow().is_none(),
+        _ => false,
+    };
+    dictate(app, false, raw);
+    let recording = app.store.phase.get_untracked() == Phase::Recording;
+    if was_idle && recording && app.store.settings.with_untracked(|s| s.hold) {
+        app.holding.set(true);
+        watch_release(app.clone(), keys.to_string(), now_ms());
+    }
+}
+
+/// Looks every 30 ms whether `keys` are still held, and ends the dictation they started
+/// when they were held long enough to be a hold.
+fn watch_release(app: App, keys: String, since: u64) {
+    let root = app.clone();
+    root.root.run(move || {
+        set_timeout(std::time::Duration::from_millis(30), move || {
+            if insert::keys_down(&keys) {
+                return watch_release(app, keys, since);
+            }
+            app.holding.set(false);
+            let s = &app.store;
+            let held = now_ms().saturating_sub(since) >= HOLD_MS;
+            if held && s.phase.get_untracked() == Phase::Recording && !s.sandbox.get_untracked() {
+                dictate(&app, false, false);
+            }
+        });
+    });
 }
 
 /// Downloads `part` with `tiro-engine --install`, its progress through the engine channel.
@@ -552,6 +1111,7 @@ pub fn download(app: &App, part: VoicePart) {
     let name = match part {
         VoicePart::Speech => "speech",
         VoicePart::Polish => "polish",
+        VoicePart::Quality => "quality",
     };
     let home = paths::home();
     let mut cmd = std::process::Command::new(paths::engine_exe());
@@ -623,6 +1183,7 @@ pub fn list_devices(app: &App) {
 
 pub fn delete_entry(app: &App, id: u64) {
     let _ = app.history.borrow_mut().remove(id);
+    let _ = std::fs::remove_file(paths::audio(id));
     refresh_history(app);
 }
 

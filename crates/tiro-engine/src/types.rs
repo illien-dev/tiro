@@ -11,6 +11,9 @@ pub enum VoicePart {
     /// The model that polishes the text. It also writes the sessions' titles and
     /// descriptions, so installing it does not need `voice.enabled`.
     Polish,
+    /// The larger models a discrete GPU runs, for the final pass and the polish: more exact,
+    /// chosen by the owner (`--quality best`), never needed.
+    Quality,
 }
 
 /// Where a dictation stands.
@@ -50,6 +53,9 @@ pub enum VoiceFailure {
     /// Nothing was said: the dictation stopped with no speech heard. Comes with `cancelled`,
     /// never with `failed`.
     NoSpeech,
+    /// Nothing was said and the microphone sent no sound at all: it is muted, or it is the
+    /// wrong device. Comes with `cancelled`, as `NoSpeech`.
+    SilentMicrophone,
     /// Anything else; `message` says what.
     Other,
 }

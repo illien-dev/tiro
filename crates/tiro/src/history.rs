@@ -21,6 +21,10 @@ pub struct Dictation {
     pub inserted: bool,
     /// Cancelled or discarded: kept for when that was a mistake.
     pub cancelled: bool,
+    /// Its text could not be made and its audio was kept ([`crate::paths::audio`]) to try
+    /// again.
+    #[serde(default)]
+    pub audio: bool,
 }
 
 impl Dictation {
@@ -84,6 +88,18 @@ impl History {
             out.push(b'\n');
         }
         write_atomic(&self.path, &out)
+    }
+
+    /// Drops the dictations started before `before` (Unix milliseconds) and returns their
+    /// ids; the file is rewritten only when some went.
+    pub fn prune(&mut self, before: u64) -> Vec<u64> {
+        let gone: Vec<u64> = self.items.iter().filter(|d| d.at < before).map(|d| d.id).collect();
+        if let Some(&last) = gone.last() {
+            // `remove` rewrites the file without every one of them.
+            self.items.retain(|d| d.at >= before || d.id == last);
+            let _ = self.remove(last);
+        }
+        gone
     }
 
     pub fn remove(&mut self, id: u64) -> std::io::Result<()> {

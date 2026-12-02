@@ -8,6 +8,8 @@ pub mod history;
 pub mod insert;
 pub mod paths;
 pub mod settings;
+pub mod sound;
+pub mod voice;
 mod ui;
 
 use crate::dictation::Phase;
@@ -38,7 +40,7 @@ fn overlay_position() -> WindowPosition {
             let b = d.visible_bounds;
             WindowPosition::At(point(
                 b.origin.x + (b.size.width - px(ui::overlay::WIDTH)) / 2.0,
-                b.origin.y + b.size.height - px(ui::overlay::HEIGHT) - px(16.0),
+                b.origin.y + b.size.height - px(ui::overlay::HEIGHT) - px(8.0),
             ))
         }
         None => WindowPosition::Center,
@@ -67,14 +69,23 @@ pub fn App() -> impl IntoElement {
             app::change_settings(&a, |s| s.first_run_done = true);
         }
     });
+    // A second launch opens the dashboard, or with an argument drives this one: a pedal, a
+    // mouse button or a script can dictate without the keyboard.
+    let cli = app.clone();
     spawn(async move {
         loop {
-            next_second_instance().await;
-            store.dashboard.set(true);
+            let launch = next_second_instance().await;
+            match launch.args.first().map(String::as_str) {
+                Some("--toggle") => app::toggle(&cli, false),
+                Some("--cancel") => app::cancel(&cli),
+                Some("--paste-last") => app::paste_last(&cli),
+                Some("--edit") => app::edit_selection(&cli),
+                _ => store.dashboard.set(true),
+            }
         }
     });
 
-    let (t1, t2) = (app.clone(), app.clone());
+    let (t1, t2, t3) = (app.clone(), app.clone(), app.clone());
     set_tray(
         tray()
             .icon(TRAY_ICON)
@@ -83,6 +94,7 @@ pub fn App() -> impl IntoElement {
             .menu([
                 MenuItem::new("Abrir Tiro").on_select(move || store.dashboard.set(true)),
                 MenuItem::new("Dictar / terminar").on_select(move || app::toggle(&t1, false)),
+                MenuItem::new("Pegar el último dictado").on_select(move || app::paste_last(&t3)),
                 MenuItem::separator(),
                 MenuItem::new("Salir").on_select(quit),
             ]),
@@ -137,9 +149,10 @@ pub fn App() -> impl IntoElement {
                 .default_size(size(px(ui::review::WIDTH), px(ui::review::HEIGHT)))
                 .default_position(WindowPosition::Center)
                 .attributes(review_attrs)
-                .open(move || store.phase.get() == Phase::Review)
+                .open(move || store.phase.get() == Phase::Review || store.editing.get())
                 .on_open_change(move |e| {
-                    if !e.open && r1.store.phase.get_untracked() == Phase::Review {
+                    let reviewing = r1.store.phase.get_untracked() == Phase::Review || r1.store.editing.get_untracked();
+                    if !e.open && reviewing {
                         app::review(&r1, app::Review::Discard);
                     }
                 })

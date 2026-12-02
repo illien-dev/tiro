@@ -33,22 +33,22 @@ const SPEECH: &[ModelFile] = &[
         size: 411,
     },
     ModelFile {
-        name: "parakeet-tdt-0.6b-v3-Q8_0.gguf",
-        url: "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/main/parakeet-tdt-0.6b-v3-Q8_0.gguf",
-        sha256: "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7",
-        size: 739_508_576,
+        name: "parakeet-ultra-Q5_K_M.gguf",
+        url: "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/main/parakeet-ultra-Q5_K_M.gguf",
+        sha256: "f6e3d8172547a3bb468e92ff395696e6d2e0371a9e52690a27741b4e8561c997",
+        size: 549_800_864,
     },
     ModelFile {
-        name: "parakeet-tdt-0.6b-v3.LICENSE",
-        url: "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/main/LICENSE",
+        name: "parakeet-ultra.LICENSE",
+        url: "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/main/LICENSE",
         sha256: "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
         size: 18_657,
     },
     ModelFile {
-        name: "parakeet-tdt-0.6b-v3.NOTICE",
-        url: "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/main/NOTICE",
-        sha256: "6f02c515f3deed71bb0e8909c8d8449faeb365ae507f67cd026c677b1bddcec8",
-        size: 400,
+        name: "parakeet-ultra.NOTICE",
+        url: "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/main/NOTICE",
+        sha256: "8999f96f7a130b258418abd74c119b470efd906d25027759cddaea074831f1e1",
+        size: 397,
     },
 ];
 
@@ -80,10 +80,60 @@ const POLISH: &[ModelFile] = &[
     },
 ];
 
+/// The polish model of the quality level, and its multi-token-prediction head.
+pub const QUALITY_MODEL: &str = "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf";
+pub const QUALITY_DRAFT: &str = "mtp-gemma-4-12B-it-qat.gguf";
+
+/// The quality level, for a discrete GPU (`docs/reports/2026-12-cpu-speed.md`): Cohere
+/// Transcribe writes about a point fewer words wrong than Parakeet, at a third of its speed
+/// on a CPU; Gemma 4 12B passes 180 of the 186 polish cases where E4B passes 175, in twice
+/// the time. Both are Apache-2.0.
+const QUALITY: &[ModelFile] = &[
+    ModelFile {
+        name: "cohere-transcribe-03-2026-Q4_K_M.gguf",
+        url: "https://huggingface.co/handy-computer/cohere-transcribe-03-2026-gguf/resolve/main/cohere-transcribe-03-2026-Q4_K_M.gguf",
+        sha256: "0ea56826d8bd5d74b7143a4a04e022dc1bb75452cfae49d98b6acb0c1d16a1fb",
+        size: 1_558_162_944,
+    },
+    ModelFile {
+        name: "cohere-transcribe-03-2026.LICENSE",
+        url: "https://huggingface.co/handy-computer/cohere-transcribe-03-2026-gguf/resolve/main/LICENSE",
+        sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        size: 11_358,
+    },
+    ModelFile {
+        name: "cohere-transcribe-03-2026.NOTICE",
+        url: "https://huggingface.co/handy-computer/cohere-transcribe-03-2026-gguf/resolve/main/NOTICE",
+        sha256: "f271ef53db5284f96d1b6d8758579baf27cb563a3794dd832af4998f128dca1d",
+        size: 409,
+    },
+    ModelFile {
+        name: QUALITY_MODEL,
+        url: "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf",
+        sha256: "90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e95306ecf7821ea634c940c370",
+        size: 6_716_356_800,
+    },
+    ModelFile {
+        name: QUALITY_DRAFT,
+        url: "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/main/mtp-gemma-4-12B-it.gguf",
+        sha256: "fcb35dea42c71333db904cee11baac525c9ef872818ee3753f6cb156f3c6f4f6",
+        size: 253_708_800,
+    },
+    ModelFile {
+        name: "gemma-4-12B-it.LICENSE",
+        url: "https://www.apache.org/licenses/LICENSE-2.0.txt",
+        sha256: "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        size: 11_358,
+    },
+];
+
 /// Files of models this version no longer uses, which an earlier one downloaded: LFM2.5-1.2B,
-/// which wrote the sessions' titles before the polish model took them over, and Qwen3.5-2B,
-/// the polish model before Gemma 4 E4B.
+/// which wrote the sessions' titles before the polish model took them over, Qwen3.5-2B,
+/// the polish model before Gemma 4 E4B, and Parakeet v3, the final pass before Parakeet Ultra.
 pub const OBSOLETE: &[&str] = &[
+    "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+    "parakeet-tdt-0.6b-v3.LICENSE",
+    "parakeet-tdt-0.6b-v3.NOTICE",
     "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
     "LFM2.5-1.2B-Instruct.LICENSE",
     "Qwen3.5-2B-Q4_K_M.gguf",
@@ -95,6 +145,7 @@ pub fn files(part: VoicePart) -> &'static [ModelFile] {
     match part {
         VoicePart::Speech => SPEECH,
         VoicePart::Polish => POLISH,
+        VoicePart::Quality => QUALITY,
     }
 }
 

@@ -16,6 +16,17 @@ pub fn home() -> PathBuf {
     base.unwrap_or_else(std::env::temp_dir).join("Tiro")
 }
 
+/// Where the engine keeps a dictation's audio while its text is made (`pending.wav`): it is
+/// still there when that failed.
+pub fn pending_audio() -> PathBuf {
+    home().join("pending.wav")
+}
+
+/// The audio kept of the dictation `id` whose text could not be made.
+pub fn audio(id: u64) -> PathBuf {
+    home().join("audio").join(format!("{id}.wav"))
+}
+
 /// The engine's executable, beside Tiro's own.
 pub fn engine_exe() -> PathBuf {
     let name = if cfg!(windows) {

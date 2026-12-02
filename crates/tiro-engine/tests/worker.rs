@@ -119,6 +119,7 @@ impl Worker {
             project: None,
             polish,
             format: true,
+            terms: vec![],
         });
     }
 
@@ -583,6 +584,7 @@ fn glossary_of_the_prepared_project_reaches_the_polisher() {
         project: Some(project.path().to_path_buf()),
         polish: true,
         format: true,
+        terms: vec![],
     });
     w.wait_state(VoiceState::Listening);
     w.wait("live text", |e| is_text(e, VoicePhase::Live));
@@ -607,6 +609,43 @@ fn list_devices_prints_one_per_line() {
         .unwrap();
     assert!(out.status.success());
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "Mic A\nMic B\n");
+}
+
+/// Another program that takes every CPU must not hold a dictation back for minutes: at the
+/// priority of the other programs the text of 16 s of audio had not come five minutes after
+/// the stop; above it, it came within half a minute.
+#[cfg(windows)]
+#[test]
+fn the_worker_runs_above_the_other_programs() {
+    use std::os::windows::io::AsRawHandle;
+    extern "system" {
+        fn GetPriorityClass(process: *mut std::ffi::c_void) -> u32;
+    }
+    const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x8000;
+    let mut w = spawn(json!({ "final": "hola" }), &[]);
+    w.start(1, false);
+    w.wait_state(VoiceState::Listening);
+    // SAFETY: the handle of a child this test holds.
+    let class = unsafe { GetPriorityClass(w.child.as_raw_handle().cast()) };
+    assert_eq!(class, ABOVE_NORMAL_PRIORITY_CLASS);
+}
+
+#[test]
+fn the_dedicated_gpu_is_named_when_asked_and_nothing_is_printed_without_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let asked = |script: serde_json::Value| {
+        let path = dir.path().join("script.json");
+        std::fs::write(&path, script.to_string()).unwrap();
+        let out = Process::new(EXE)
+            .arg("--gpu")
+            .env("TIRO_TEST_VOICE_SCRIPT", &path)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert_eq!(asked(json!({ "wav": "none.wav", "gpu": "Radeon de prueba" })), "Radeon de prueba\n");
+    assert_eq!(asked(json!({ "wav": "none.wav" })), "");
 }
 
 #[test]
@@ -672,6 +711,7 @@ fn a_text_said_elsewhere_is_polished_behind_the_dictations_guard() {
         request: 1,
         text: "um hello there big world".into(),
         project: None,
+        instruction: None,
         typed: false,
     });
     assert_eq!(polished(&mut w, 1).as_deref(), Some(answer));
@@ -680,6 +720,7 @@ fn a_text_said_elsewhere_is_polished_behind_the_dictations_guard() {
         request: 2,
         text: "can you check why the build is failing on windows".into(),
         project: None,
+        instruction: None,
         typed: false,
     });
     assert_eq!(polished(&mut w, 2), None);
@@ -692,6 +733,7 @@ fn a_text_said_elsewhere_stands_without_a_polish_model() {
         request: 7,
         text: "hello world".into(),
         project: None,
+        instruction: None,
         typed: false,
     });
     assert_eq!(polished(&mut w, 7), None);
@@ -712,6 +754,7 @@ fn the_pcs_next_dictation_does_not_wait_behind_a_phones_polish() {
             request,
             text: text.into(),
             project: None,
+            instruction: None,
             typed: false,
         });
     }
@@ -749,6 +792,7 @@ fn a_text_said_elsewhere_waits_for_the_dictation_and_does_not_cut_its_polish() {
         request: 1,
         text: text.into(),
         project: None,
+        instruction: None,
         typed: false,
     });
     w.send(Command::Stop);
@@ -776,4 +820,42 @@ fn a_stop_before_the_polisher_is_up_waits_for_it() {
     let polished = w.wait("the polish", |e| is_text(e, VoicePhase::Polished));
     assert_eq!(committed(&polished), answer);
     w.wait_state(VoiceState::Done);
+}
+
+#[test]
+fn the_final_text_does_not_wait_for_the_polisher_to_start() {
+    let text = "please open the settings page now and check the theme";
+    let answer = "Please open the settings page now and check the theme.";
+    let script = json!({ "live": [[text, ""]], "final": text, "polished": answer,
+        "polish_start_ms": 1500 });
+    let mut w = spawn(script, &[]);
+    w.wait("ready", |e| *e == Event::Ready);
+    w.start(1, true);
+    w.wait("live text", |e| is_text(e, VoicePhase::Live));
+    let stopped = Instant::now();
+    w.send(Command::Stop);
+    w.wait("the final text", |e| is_text(e, VoicePhase::Final));
+    let took = stopped.elapsed();
+    assert!(took < Duration::from_millis(900), "the final text took {took:?}");
+    let polished = w.wait("the polish", |e| is_text(e, VoicePhase::Polished));
+    assert_eq!(committed(&polished), answer);
+    w.wait_state(VoiceState::Done);
+}
+
+#[test]
+fn the_quality_level_is_an_argument() {
+    use tiro_engine::worker::parse;
+    let args = |extra: &[&str]| {
+        let mut all = vec!["--home".to_string(), "h".to_string()];
+        all.extend(extra.iter().map(|s| s.to_string()));
+        parse(all.into_iter())
+    };
+    assert!(!args(&[]).unwrap().best);
+    assert!(args(&["--quality", "best"]).unwrap().best);
+    assert!(!args(&["--quality", "fast"]).unwrap().best);
+    assert!(args(&["--quality", "other"]).is_err());
+    assert_eq!(
+        args(&["--install", "quality"]).unwrap().install,
+        Some(tiro_engine::types::VoicePart::Quality)
+    );
 }

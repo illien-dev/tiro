@@ -2,6 +2,7 @@
 //! keep-warm time ran out, or it crashed). Its events come through one channel.
 
 use std::io::{BufRead, BufReader, Write};
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -23,8 +24,43 @@ pub struct Launch {
     pub runtime: PathBuf,
     pub device: Option<String>,
     pub keep_warm_min: u32,
+    /// The quality level: the engine uses its models when they are installed and there is
+    /// a dedicated GPU, and the usual ones otherwise.
+    pub best: bool,
     /// Extra environment, for tests (`TIRO_TEST_VOICE_SCRIPT`).
     pub env: Vec<(String, String)>,
+}
+
+impl Launch {
+    /// The engine's arguments.
+    pub fn args(&self) -> Vec<OsString> {
+        let mut args: Vec<OsString> = vec![
+            "--home".into(),
+            self.home.clone().into(),
+            "--runtime".into(),
+            self.runtime.clone().into(),
+            "--keep-warm".into(),
+            self.keep_warm_min.max(1).to_string().into(),
+        ];
+        if let Some(device) = &self.device {
+            args.extend(["--device".into(), device.into()]);
+        }
+        if self.best {
+            args.extend(["--quality".into(), "best".into()]);
+        }
+        args
+    }
+}
+
+/// The dedicated GPU's name, asked of the engine (`--gpu`); `None` without one, or when the
+/// engine does not answer. The quality level is offered only with one.
+pub fn dedicated_gpu(launch: &Launch) -> Option<String> {
+    let mut cmd = Command::new(&launch.exe);
+    cmd.arg("--runtime").arg(&launch.runtime).arg("--gpu");
+    cmd.envs(launch.env.iter().map(|(k, v)| (k, v)));
+    let out = spawn_quiet(&mut cmd, &launch.home).ok()?.wait_with_output().ok()?;
+    let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !name.is_empty()).then_some(name)
 }
 
 pub struct Engine {
@@ -104,16 +140,7 @@ impl Engine {
         let generation = self.generation;
         let l = &self.launch;
         let mut cmd = Command::new(&l.exe);
-        cmd.arg("--home")
-            .arg(&l.home)
-            .arg("--runtime")
-            .arg(&l.runtime)
-            .arg("--keep-warm")
-            .arg(l.keep_warm_min.max(1).to_string());
-        if let Some(device) = &l.device {
-            cmd.arg("--device").arg(device);
-        }
-        cmd.envs(l.env.iter().map(|(k, v)| (k, v)));
+        cmd.args(l.args()).envs(l.env.iter().map(|(k, v)| (k, v)));
         let mut child = spawn_quiet(&mut cmd, &l.home)?;
         let stdin = child.stdin.take().expect("piped");
         let stdout = child.stdout.take().expect("piped");
@@ -136,6 +163,39 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+/// Runs `cmd`, giving it `input`, and returns what it wrote when it ended well within
+/// `limit`; a program that takes longer is ended. For the owner's own program
+/// (`settings.hook`) and for the engine's one-shot modes.
+pub fn run_piped(cmd: &mut Command, home: &std::path::Path, input: &str, limit: std::time::Duration) -> Option<String> {
+    use std::io::Read;
+    let mut child = spawn_quiet(cmd, home).ok()?;
+    let (mut stdin, mut stdout) = (child.stdin.take()?, child.stdout.take()?);
+    let input = input.to_string();
+    std::thread::spawn(move || {
+        let _ = stdin.write_all(input.as_bytes());
+    });
+    let reader = std::thread::spawn(move || {
+        let mut out = String::new();
+        stdout.read_to_string(&mut out).ok().map(|_| out)
+    });
+    let until = std::time::Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let out = reader.join().ok()??;
+                return (status.success() && !out.trim().is_empty()).then(|| out.trim().to_string());
+            }
+            Ok(None) if std::time::Instant::now() < until => {
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            _ => {
+                let _ = child.kill();
+                return None;
+            }
+        }
     }
 }
 

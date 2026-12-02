@@ -1,8 +1,7 @@
 use tiro_engine::types::{VoiceFailure, VoicePhase, VoiceState};
 use tiro_engine::audio::BLOCK;
 use tiro_engine::engine::*;
-use tiro_engine::improve::Lang;
-use tiro_engine::pipeline::{rerun_language, Engines, Pipeline, MAX_UTTERANCE, SPEECH_RMS};
+use tiro_engine::pipeline::{Engines, Pipeline, MAX_UTTERANCE, SPEECH_RMS};
 use tiro_engine::wire::Event;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -151,16 +150,14 @@ fn stop_falls_back_to_nemotron_offline() {
 const SAID: &str = "quiero que el color del worktree principal sea el del proyecto";
 const TRANSLATED: &str = "I want the color of the main worktree to be the one of the project";
 
-/// A dictation whose streamer heard `live` in `locale`, and whose Parakeet answers `detected`
-/// without a hint and `hinted` in `hint`; returns the final text and Parakeet's hints.
-fn rerun_rig(
+/// A dictation whose streamer heard `live_text` in `locale` and whose Parakeet writes
+/// `detected`; returns the final text and the languages Parakeet was named.
+fn final_pass_rig(
     locale: &str,
     live_text: &str,
     detected: &str,
-    hint: &str,
-    hinted: &str,
 ) -> (Vec<(String, String)>, Vec<Option<String>>) {
-    let parakeet = FixedTranscriber::new(detected).hinted(hint, hinted);
+    let parakeet = FixedTranscriber::new(detected);
     let hints = parakeet.languages();
     let events: Events = Arc::default();
     let sink = events.clone();
@@ -185,47 +182,16 @@ fn rerun_rig(
 }
 
 #[test]
-fn a_final_pass_in_another_language_than_the_live_text_runs_again_in_the_live_one() {
-    let (finals, hints) = rerun_rig("es-US", SAID, TRANSLATED, "es", SAID);
-    assert_eq!(finals, vec![(SAID.into(), "".into())]);
-    assert_eq!(hints, vec![None, Some("es".to_string())]);
-}
-
-#[test]
-fn a_second_pass_still_in_the_wrong_language_is_discarded() {
-    let (finals, hints) = rerun_rig("es-US", SAID, TRANSLATED, "es", TRANSLATED);
+fn the_final_pass_runs_once_whatever_language_the_live_text_is_in() {
+    // Naming a language to Parakeet does not change what it writes (measured: 48 passes
+    // with a hint, on Spanish and English recordings, all equal to the pass without one),
+    // so a second pass in the live text's language would only be time.
+    let (finals, hints) = final_pass_rig("es-US", SAID, TRANSLATED);
     assert_eq!(finals, vec![(TRANSLATED.into(), "".into())]);
-    assert_eq!(hints.len(), 2);
-}
-
-#[test]
-fn a_final_pass_that_agrees_with_the_live_text_runs_once() {
-    let (finals, hints) = rerun_rig("es-US", SAID, SAID, "es", "otro texto");
+    assert_eq!(hints, vec![None]);
+    let (finals, hints) = final_pass_rig("es-US", SAID, SAID);
     assert_eq!(finals, vec![(SAID.into(), "".into())]);
     assert_eq!(hints, vec![None]);
-}
-
-#[test]
-fn the_rerun_takes_the_streamer_s_language_only_when_its_words_agree() {
-    // Disagreement in either direction.
-    assert_eq!(
-        rerun_language(Some("es-US"), SAID, TRANSLATED),
-        Some(Lang::Es)
-    );
-    assert_eq!(
-        rerun_language(Some("en-US"), TRANSLATED, SAID),
-        Some(Lang::En)
-    );
-    // Agreement, a short live text, a locale its own words contradict, no locale, a language
-    // the check cannot tell: the detected text stands.
-    assert_eq!(rerun_language(Some("es-US"), SAID, SAID), None);
-    assert_eq!(
-        rerun_language(Some("es-US"), "que el color", "the color"),
-        None
-    );
-    assert_eq!(rerun_language(Some("es-US"), TRANSLATED, TRANSLATED), None);
-    assert_eq!(rerun_language(None, SAID, TRANSLATED), None);
-    assert_eq!(rerun_language(Some("fr-FR"), SAID, TRANSLATED), None);
 }
 
 fn polished(result: Result<String, EngineError>) -> Rig {
@@ -731,6 +697,23 @@ fn silence_ends_cancelled_with_no_speech_without_a_final_pass() {
 }
 
 #[test]
+fn a_microphone_that_sends_nothing_is_told_from_a_quiet_room() {
+    let mut r = quiet_rig("parakeet wrote this text");
+    r.pipeline.start(1, vec![]);
+    for _ in 0..4 {
+        r.pipeline.audio(&[0.0; BLOCK]);
+    }
+    r.pipeline.stop();
+    assert_eq!(
+        reasons(&r.events),
+        vec![
+            (VoiceState::Listening, None),
+            (VoiceState::Cancelled, Some(VoiceFailure::SilentMicrophone)),
+        ]
+    );
+}
+
+#[test]
 fn a_loud_dictation_with_no_word_found_ends_with_no_speech_after_the_final_pass() {
     for found in ["", " . ", "…"] {
         let mut r = quiet_rig(found);
@@ -792,10 +775,307 @@ fn a_new_dictation_starts_unheard() {
     r.pipeline.audio(&[SPEECH_RMS * 4.0; BLOCK]);
     r.pipeline.cancel();
     r.pipeline.start(2, vec![]);
-    speak(&mut r, 1);
+    r.pipeline.audio(&[SPEECH_RMS / 4.0; BLOCK]);
     r.pipeline.stop();
     assert_eq!(
         reasons(&r.events).last(),
         Some(&(VoiceState::Cancelled, Some(VoiceFailure::NoSpeech)))
     );
+}
+
+#[test]
+fn the_audio_is_kept_only_when_the_final_pass_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = dir.path().join("pending.wav");
+    let mut r = failing_rig();
+    r.pipeline.keep_audio(kept.clone());
+    r.pipeline.start(1, vec![]);
+    r.pipeline.audio(&[SPEECH_RMS * 4.0; BLOCK]);
+    r.pipeline.stop();
+    assert_eq!(states(&r.events).last(), Some(&VoiceState::Failed));
+    assert_eq!(tiro_engine::audio::read_wav(&kept).unwrap().len(), BLOCK);
+
+    // The next dictation starts without it, and one that ends well leaves none.
+    let mut r = rig(vec![live("a", "")], None, None);
+    r.pipeline.keep_audio(kept.clone());
+    r.pipeline.start(1, vec![]);
+    assert!(!kept.exists());
+    r.pipeline.audio(&[SPEECH_RMS * 4.0; BLOCK]);
+    r.pipeline.stop();
+    assert_eq!(states(&r.events).last(), Some(&VoiceState::Done));
+    assert!(!kept.exists());
+}
+
+#[test]
+fn a_dictated_change_gives_the_model_s_text_or_none() {
+    let flag = std::sync::atomic::AtomicBool::new(true);
+    let never = || false;
+    let mut p = FixedPolisher::new(Ok("<texto>Nos vemos el jueves.</texto>".into()));
+    let out = tiro_engine::pipeline::edit_guarded(&mut p, "Nos vemos el martes.", "cambia martes por jueves", &flag, &never);
+    assert_eq!(out.as_deref(), Some("Nos vemos el jueves."));
+    let mut same = FixedPolisher::new(Ok("Nos vemos el martes.".into()));
+    assert_eq!(tiro_engine::pipeline::edit_guarded(&mut same, "Nos vemos el martes.", "nada", &flag, &never), None);
+}
+
+#[test]
+fn each_question_says_which_part_of_its_instructions_every_text_shares() {
+    use tiro_engine::improve::Tier;
+    use tiro_engine::polish::{system_fixed, EDIT};
+    let flag = AtomicBool::new(false);
+    let mut polisher = FixedPolisher::new(Ok("Revisa el archivo de configuración.".into()));
+    let calls = polisher.calls();
+    tiro_engine::pipeline::polish_guarded(
+        &mut polisher,
+        "eh revisa el archivo de configuración",
+        &[],
+        false,
+        true,
+        &flag,
+        &|| false,
+    );
+    tiro_engine::pipeline::edit_guarded(&mut polisher, "Nos vemos el martes.", "cambia martes por jueves", &flag, &|| false);
+    let calls = calls.lock().unwrap();
+    // A dictation: the instructions and the form; the language comes after them.
+    assert_eq!(calls[0].system[..calls[0].fixed], system_fixed(Tier::Short, false, true));
+    assert!(calls[0].system[calls[0].fixed..].starts_with("El mensaje está en"));
+    // A change: nothing in its instructions depends on the text.
+    assert_eq!(&calls[1].system[..calls[1].fixed], EDIT);
+}
+
+#[test]
+fn a_stop_that_waits_for_its_polisher_gives_the_final_text_first() {
+    // The polish server is still starting: the final pass does not wait for it.
+    let mut r = rig(vec![live("a", "")], Some("es-US"), None);
+    r.pipeline.start(1, vec![]);
+    speak(&mut r, 1);
+    r.pipeline.stop_awaiting_polisher();
+    assert_eq!(
+        texts(&r.events, VoicePhase::Final),
+        vec![("parakeet wrote this text".into(), "".into())]
+    );
+    assert_eq!(
+        states(&r.events),
+        vec![VoiceState::Listening, VoiceState::Transcribing, VoiceState::Polishing]
+    );
+    // The server is up: the text that waited is polished and the dictation ends.
+    r.pipeline.set_polisher(Some(Box::new(FixedPolisher::new(Ok("Parakeet wrote this text.".into())))));
+    r.pipeline.polisher_ready();
+    assert_eq!(
+        texts(&r.events, VoicePhase::Polished),
+        vec![("Parakeet wrote this text.".into(), "".into())]
+    );
+    assert_eq!(states(&r.events).last(), Some(&VoiceState::Done));
+    // Once: nothing waits any more.
+    r.pipeline.polisher_ready();
+    assert_eq!(states(&r.events).iter().filter(|s| **s == VoiceState::Done).count(), 1);
+}
+
+#[test]
+fn a_polisher_that_did_not_start_leaves_the_final_text() {
+    let mut r = rig(vec![live("a", "")], Some("es-US"), None);
+    r.pipeline.start(1, vec![]);
+    speak(&mut r, 1);
+    r.pipeline.stop_awaiting_polisher();
+    r.pipeline.polisher_ready();
+    assert!(texts(&r.events, VoicePhase::Polished).is_empty());
+    assert_eq!(states(&r.events).last(), Some(&VoiceState::Done));
+}
+
+#[test]
+fn a_cancel_while_the_polisher_starts_ends_the_dictation() {
+    let mut r = rig(vec![live("a", "")], Some("es-US"), None);
+    r.pipeline.start(1, vec![]);
+    speak(&mut r, 1);
+    r.pipeline.stop_awaiting_polisher();
+    r.pipeline.cancel();
+    assert_eq!(states(&r.events).last(), Some(&VoiceState::Cancelled));
+    r.pipeline.polisher_ready();
+    assert_eq!(states(&r.events).last(), Some(&VoiceState::Cancelled));
+}
+
+#[test]
+fn a_stop_with_nothing_said_does_not_wait_for_the_polisher() {
+    let mut r = rig(vec![live("", "")], Some("es-US"), None);
+    r.pipeline.start(1, vec![]);
+    speak(&mut r, 1);
+    r.pipeline.stop_awaiting_polisher();
+    assert_eq!(states(&r.events).last(), Some(&VoiceState::Cancelled));
+}
+
+/// A final-pass model that numbers its answers and keeps how much audio each one was for.
+struct Counting(Arc<Mutex<Vec<usize>>>);
+
+impl Transcriber for Counting {
+    fn run(&mut self, pcm: &[f32], _language: Option<&str>) -> Result<String, EngineError> {
+        let mut lengths = self.0.lock().unwrap();
+        lengths.push(pcm.len());
+        Ok(format!("Parte {}.", lengths.len()))
+    }
+}
+
+/// A pipeline whose final pass is a [`Counting`] model, in `language`.
+fn counting(language: &str) -> (Pipeline, Events, Arc<Mutex<Vec<usize>>>) {
+    let lengths: Arc<Mutex<Vec<usize>>> = Arc::default();
+    let events: Events = Arc::default();
+    let sink = events.clone();
+    let pipeline = Pipeline::new(
+        Engines {
+            streamer: Box::new(ScriptedStreamer::new(vec![live("a", "")], Some(language))),
+            parakeet: Box::new(Counting(lengths.clone())),
+            nemotron: Box::new(FixedTranscriber::new("nemotron wrote this text")),
+            polisher: None,
+        },
+        Box::new(move |e| sink.lock().unwrap().push(e)),
+    );
+    (pipeline, events, lengths)
+}
+
+const SECOND: usize = 16_000;
+
+/// `seconds` of a voice, in blocks; the block that starts at each second of `quiet` is silent.
+fn say(pipeline: &mut Pipeline, seconds: usize, quiet: &[usize]) {
+    for block in 0..seconds * SECOND / BLOCK {
+        let silent = quiet.iter().any(|s| s * SECOND / BLOCK == block);
+        pipeline.audio(&[if silent { 0.0 } else { 0.1 }; BLOCK]);
+    }
+}
+
+/// Waits until the final pass has been given `pieces` pieces.
+fn given(lengths: &Arc<Mutex<Vec<usize>>>, pieces: usize) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while lengths.lock().unwrap().len() < pieces {
+        assert!(std::time::Instant::now() < end, "the final pass got {:?}", lengths.lock().unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_long_dictation_is_transcribed_in_pieces_of_twenty_seconds_at_most() {
+    // Past that, Parakeet drifts into English and drops what was said (measured: 38 to 55 %
+    // of the words wrong in Spanish recordings of 100 to 180 s, 8 % in pieces).
+    let (mut pipeline, events, lengths) = counting("es-ES");
+    pipeline.start(1, vec![]);
+    say(&mut pipeline, 50, &[]);
+    pipeline.stop();
+    let lengths = lengths.lock().unwrap().clone();
+    assert_eq!(lengths.len(), 3, "{lengths:?}");
+    assert!(lengths.iter().all(|n| *n <= 20 * SECOND), "{lengths:?}");
+    assert_eq!(lengths.iter().sum::<usize>(), 50 * SECOND / BLOCK * BLOCK);
+    assert_eq!(
+        texts(&events, VoicePhase::Final),
+        vec![("Parte 1. Parte 2. Parte 3.".into(), "".into())]
+    );
+}
+
+#[test]
+fn a_piece_ends_at_the_quietest_moment_of_its_last_seconds() {
+    let (mut pipeline, _events, lengths) = counting("es-ES");
+    pipeline.start(1, vec![]);
+    // A pause at second 17, and an earlier one that is too far back to cut at.
+    say(&mut pipeline, 30, &[9, 17]);
+    pipeline.stop();
+    let first = lengths.lock().unwrap()[0];
+    let pause = 17 * SECOND / BLOCK * BLOCK;
+    assert!((pause..pause + BLOCK).contains(&first), "cut at {first}, the pause is at {pause}");
+}
+
+#[test]
+fn the_pieces_are_transcribed_while_the_dictation_goes_on() {
+    // So that a stop waits for the last piece alone, not for the whole audio.
+    let (mut pipeline, events, lengths) = counting("es-ES");
+    pipeline.start(1, vec![]);
+    say(&mut pipeline, 25, &[]);
+    given(&lengths, 1);
+    assert!(pipeline.listening());
+    assert!(texts(&events, VoicePhase::Final).is_empty());
+    pipeline.stop();
+    assert_eq!(lengths.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn a_stop_soon_after_twenty_seconds_halves_what_is_left() {
+    // Not twenty seconds and then a syllable, which is heard badly alone: a piece is cut
+    // while the dictation goes on only once two seconds follow it, and what is left at the
+    // stop, when it is too long for one piece, is cut near its middle.
+    let (mut pipeline, _events, lengths) = counting("es-ES");
+    pipeline.start(1, vec![]);
+    say(&mut pipeline, 21, &[]);
+    assert!(lengths.lock().unwrap().is_empty());
+    pipeline.stop();
+    let lengths = lengths.lock().unwrap().clone();
+    assert_eq!(lengths.len(), 2, "{lengths:?}");
+    assert!(lengths.iter().all(|n| (7 * SECOND..=20 * SECOND).contains(n)), "{lengths:?}");
+    assert_eq!(lengths.iter().sum::<usize>(), 21 * SECOND / BLOCK * BLOCK);
+}
+
+#[test]
+fn the_pieces_of_a_cancelled_dictation_do_not_reach_the_next_one() {
+    let (mut pipeline, events, lengths) = counting("es-ES");
+    pipeline.start(1, vec![]);
+    say(&mut pipeline, 25, &[]);
+    pipeline.cancel();
+    pipeline.start(2, vec![]);
+    say(&mut pipeline, 1, &[]);
+    pipeline.stop();
+    let finals = texts(&events, VoicePhase::Final);
+    assert_eq!(finals.len(), 1);
+    assert_eq!(finals[0].0, format!("Parte {}.", lengths.lock().unwrap().len()));
+}
+
+#[test]
+fn a_language_outside_parakeet_s_is_not_given_to_it_in_pieces() {
+    let (mut pipeline, events, lengths) = counting("ja-JP");
+    pipeline.start(1, vec![]);
+    say(&mut pipeline, 50, &[]);
+    pipeline.stop();
+    assert!(lengths.lock().unwrap().is_empty());
+    assert_eq!(
+        texts(&events, VoicePhase::Final),
+        vec![("nemotron wrote this text".into(), "".into())]
+    );
+}
+
+#[test]
+fn a_recording_is_cut_as_a_dictation_is() {
+    // `tiro-engine --transcribe`: the same pieces, one after another.
+    let lengths: Arc<Mutex<Vec<usize>>> = Arc::default();
+    let mut model = Counting(lengths.clone());
+    let text = tiro_engine::pipeline::transcribe(&mut model, &vec![0.1; 50 * SECOND]).unwrap();
+    assert_eq!(text, "Parte 1. Parte 2. Parte 3.");
+    assert!(lengths.lock().unwrap().iter().all(|n| *n <= 20 * SECOND));
+    assert_eq!(lengths.lock().unwrap().iter().sum::<usize>(), 50 * SECOND);
+}
+
+/// The languages the final pass was named for a dictation heard as `live_text` in `locale`,
+/// by a pipeline whose final model takes a language.
+fn named(locale: &str, live_text: &str) -> Vec<Option<String>> {
+    let parakeet = FixedTranscriber::new(SAID);
+    let hints = parakeet.languages();
+    let mut pipeline = Pipeline::new(
+        Engines {
+            streamer: Box::new(ScriptedStreamer::new(vec![live(live_text, "")], Some(locale))),
+            parakeet: Box::new(parakeet),
+            nemotron: Box::new(FixedTranscriber::new("nemotron wrote this text")),
+            polisher: None,
+        },
+        Box::new(|_| {}),
+    );
+    pipeline.name_language(true);
+    pipeline.start(1, vec![]);
+    pipeline.audio(&vec![0.1; BLOCK]);
+    pipeline.stop();
+    let hints = hints.lock().unwrap().clone();
+    hints
+}
+
+#[test]
+fn a_final_model_that_takes_a_language_is_named_the_one_the_live_text_is_in() {
+    // Cohere Transcribe writes Spanish better when told it is Spanish (3.6 % of the words
+    // wrong against 4.2 %). The language is named only when the streamer's own words agree
+    // with the locale it gave: a wrong one would be worse than none.
+    assert_eq!(named("es-US", SAID), vec![Some("es".to_string())]);
+    assert_eq!(named("en-US", TRANSLATED), vec![Some("en".to_string())]);
+    assert_eq!(named("es-US", TRANSLATED), vec![None]);
+    assert_eq!(named("es-US", "que el color"), vec![None]);
+    assert_eq!(named("fr-FR", SAID), vec![None]);
 }

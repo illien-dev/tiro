@@ -7,7 +7,7 @@ use crate::improve::{Ask, Role};
 use crate::types::VoiceFailure;
 use std::io::{BufRead, BufReader, Read};
 use std::net::TcpListener;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -22,6 +22,13 @@ const START_RETRY: Duration = Duration::from_millis(100);
 const CONTEXT: u32 = 8_192;
 /// How long `llama-server --list-devices` has to say which GPUs it sees.
 const PROBE_LIMIT: Duration = Duration::from_secs(10);
+/// How long the server has to read a form's instructions the first time (7 s on four
+/// laptop cores, measured), ahead of a text of that form.
+const READ_LIMIT: Duration = Duration::from_secs(60);
+/// How long it has to write what it read to a file, or to read it back.
+const KEEP_LIMIT: Duration = Duration::from_secs(30);
+/// Stands where the fixed instructions end, in the prompt the server's template writes.
+const MARK: &str = "\u{1}tiro\u{1}";
 
 /// The discrete GPU of a `llama-server --verbose --list-devices` log, as `--device` names
 /// it (`Vulkan0`): the first Vulkan device that does not share the system's memory
@@ -86,9 +93,28 @@ fn other(message: impl Into<String>) -> EngineError {
     }
 }
 
+/// FNV-1a over `parts`: a name for what the server keeps, the same on every run.
+fn fnv(parts: &[&[u8]]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for byte in parts.iter().flat_map(|part| part.iter().chain(&[0xff])) {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
 /// Asks an OpenAI-compatible llama-server at `base` to polish a text, or anything else.
+///
+/// The instructions are long (about 1 300 tokens) and four laptop cores read 130 to 145
+/// tokens a second, so the server reads the part every text of a form shares ([`Ask::fixed`]) once,
+/// ahead of the text ([`prepare`](Self::prepare)). With a folder ([`keeping`](Self::keeping))
+/// it also writes what it read there (`/slots`), and a later server, or the same one after a
+/// text of another form, reads the file back in a tenth of a second instead.
 pub struct LlamaClient {
     base: String,
+    /// The folder the server keeps its slots in, and what their names start with.
+    kept: Option<(PathBuf, String)>,
+    /// The fixed instructions the server's slot holds, by their hash.
+    held: Option<u64>,
 }
 
 impl LlamaClient {
@@ -96,7 +122,102 @@ impl LlamaClient {
     pub fn new(base: &str) -> Self {
         Self {
             base: base.trim_end_matches('/').to_string(),
+            kept: None,
+            held: None,
         }
+    }
+
+    /// Keeps the instructions the server reads in `dir`, which the server was started with as
+    /// its `--slot-save-path`, in files whose names start with `stamp`: the model, the
+    /// runtime and the version that wrote them. Files of another stamp are removed.
+    pub fn keeping(mut self, dir: &Path, stamp: &str) -> Self {
+        let _ = std::fs::create_dir_all(dir);
+        let ours = format!("{stamp}-");
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if !entry.file_name().to_string_lossy().starts_with(&ours) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+        self.kept = Some((dir.to_path_buf(), ours));
+        self
+    }
+
+    /// Posts `body` to `path` and returns the JSON answered. Waits at most `timeout`.
+    fn post(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+        timeout: Duration,
+    ) -> Result<serde_json::Value, EngineError> {
+        let mut response = Self::agent(timeout)
+            .post(&format!("{}{path}", self.base))
+            .header("Content-Type", "application/json")
+            .send(body.to_string())
+            .map_err(|e| other(format!("llama-server request: {e}")))?;
+        let status = response.status();
+        let reply = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| other(format!("llama-server reply: {e}")))?;
+        if status != 200 {
+            return Err(other(format!("llama-server answered {status}")));
+        }
+        serde_json::from_str(&reply).map_err(|e| other(format!("llama-server reply: {e}")))
+    }
+
+    /// Has the server's slot hold `fixed`, the start of a system message, and nothing after
+    /// it: read back from its file when there is one, else read (within `timeout`) and
+    /// written to it. Nothing is done when the slot holds it already.
+    pub fn prepare(&mut self, fixed: &str, timeout: Duration) -> Result<(), EngineError> {
+        let key = fnv(&[fixed.as_bytes()]);
+        if self.held == Some(key) {
+            return Ok(());
+        }
+        self.held = None;
+        let file = self
+            .kept
+            .as_ref()
+            .map(|(dir, ours)| (dir.clone(), format!("{ours}{key:016x}.bin")));
+        if let Some((dir, name)) = &file {
+            if dir.join(name).is_file() {
+                let restore = serde_json::json!({"filename": name});
+                if self.post("/slots/0?action=restore", &restore, KEEP_LIMIT).is_ok() {
+                    self.held = Some(key);
+                    return Ok(());
+                }
+                let _ = std::fs::remove_file(dir.join(name));
+            }
+        }
+        // The prompt as the model's template writes it, cut where the fixed part ends: read
+        // so, the slot holds exactly what the next text's prompt starts with.
+        let templated = self.post(
+            "/apply-template",
+            &serde_json::json!({
+                "messages": [
+                    {"role": "system", "content": format!("{fixed}{MARK}")},
+                    {"role": "user", "content": "x"},
+                ],
+                "chat_template_kwargs": {"enable_thinking": false},
+            }),
+            KEEP_LIMIT,
+        )?;
+        let (start, _) = templated["prompt"]
+            .as_str()
+            .and_then(|prompt| prompt.split_once(MARK))
+            .ok_or_else(|| other("llama-server's template does not show the instructions"))?;
+        self.post(
+            "/completion",
+            &serde_json::json!({"prompt": start, "n_predict": 0, "cache_prompt": true}),
+            timeout,
+        )?;
+        self.held = Some(key);
+        if let Some((_, name)) = &file {
+            let save = serde_json::json!({"filename": name});
+            if let Err(e) = self.post("/slots/0?action=save", &save, KEEP_LIMIT) {
+                eprintln!("tiro-engine: the instructions were not kept ({})", e.message);
+            }
+        }
+        Ok(())
     }
 
     fn agent(timeout: Duration) -> ureq::Agent {
@@ -120,21 +241,7 @@ impl LlamaClient {
     /// Posts `body` (a chat completion request) to `/v1/chat/completions` and returns the
     /// text of the first choice, trimmed. Waits at most `timeout`.
     pub fn chat(&self, body: &serde_json::Value, timeout: Duration) -> Result<String, EngineError> {
-        let mut response = Self::agent(timeout)
-            .post(&format!("{}/v1/chat/completions", self.base))
-            .header("Content-Type", "application/json")
-            .send(body.to_string())
-            .map_err(|e| other(format!("llama-server request: {e}")))?;
-        let status = response.status();
-        let reply = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| other(format!("llama-server reply: {e}")))?;
-        if status != 200 {
-            return Err(other(format!("llama-server answered {status}")));
-        }
-        let reply: serde_json::Value =
-            serde_json::from_str(&reply).map_err(|e| other(format!("llama-server reply: {e}")))?;
+        let reply = self.post("/v1/chat/completions", body, timeout)?;
         reply["choices"][0]["message"]["content"]
             .as_str()
             .map(|s| s.trim().to_string())
@@ -219,6 +326,16 @@ impl Polisher for LlamaClient {
         timeout: Duration,
         partial: &mut dyn FnMut(&str) -> bool,
     ) -> Result<String, EngineError> {
+        match ask.system.get(..ask.fixed) {
+            // A text whose form the slot does not hold: the form's file takes its place,
+            // instead of the server reading the form again after the last one.
+            Some(fixed) if self.kept.is_some() && !fixed.is_empty() => {
+                if let Err(e) = self.prepare(fixed, READ_LIMIT) {
+                    eprintln!("tiro-engine: the instructions are read with the text ({})", e.message);
+                }
+            }
+            _ => self.held = None,
+        }
         self.chat_stream(&request(ask), timeout, partial)
     }
 }
@@ -235,14 +352,30 @@ impl LlamaServer {
     /// checks them with the model (`--spec-type draft-mtp`): the same answer, written faster.
     /// The model runs on the discrete GPU when the machine has one ([`probe_gpu`]), several
     /// times faster than on the CPU; when it has none, or the server does not start on it
-    /// (too little memory, a driver that fails), on the CPU.
+    /// (too little memory, a driver that fails), on the CPU. There, with `kept`, the server
+    /// keeps the instructions it reads in that folder ([`LlamaClient::keeping`]): a CPU takes
+    /// 7 to 10 s to read them, a GPU half a second, which is not worth the files.
     pub fn start(
         exe: &Path,
         model: &Path,
         draft: Option<&Path>,
         threads: u32,
+        kept: Option<&Path>,
     ) -> Result<Self, EngineError> {
-        Self::start_with(exe, model, draft, threads, |_| {})
+        Self::start_with(exe, model, draft, threads, kept, |_| {})
+    }
+
+    /// Starts `exe` on `model` on the discrete GPU, or not at all: for the quality level's
+    /// model, which a CPU writes too slowly with. An error without such a GPU, or when the
+    /// server does not start on it.
+    pub fn start_on_gpu(
+        exe: &Path,
+        model: &Path,
+        draft: Option<&Path>,
+        threads: u32,
+    ) -> Result<Self, EngineError> {
+        let gpu = probe_gpu(exe).ok_or_else(|| other("no discrete GPU"))?;
+        Self::spawn(exe, model, draft, threads, Some(&gpu), None, &mut |_| {})
     }
 
     /// [`start`](Self::start), handing the child to `spawned` as soon as it runs, before
@@ -252,6 +385,7 @@ impl LlamaServer {
         model: &Path,
         draft: Option<&Path>,
         threads: u32,
+        kept: Option<&Path>,
         mut spawned: impl FnMut(&Child),
     ) -> Result<Self, EngineError> {
         let files = [
@@ -268,7 +402,7 @@ impl LlamaServer {
             }
         }
         if let Some(gpu) = probe_gpu(exe) {
-            match Self::spawn(exe, model, draft, threads, Some(&gpu), &mut spawned) {
+            match Self::spawn(exe, model, draft, threads, Some(&gpu), None, &mut spawned) {
                 Ok(server) => return Ok(server),
                 Err(e) => eprintln!(
                     "tiro-engine: llama-server did not start on {gpu} ({}); on the CPU",
@@ -276,7 +410,25 @@ impl LlamaServer {
                 ),
             }
         }
-        Self::spawn(exe, model, draft, threads, None, &mut spawned)
+        let kept = kept.filter(|_| !cfg!(target_os = "macos"));
+        Self::spawn(exe, model, draft, threads, None, kept, &mut spawned)
+    }
+
+    /// What the files the server keeps depend on besides the instructions: the model, the
+    /// runtime's build (the sizes of its files), the context and this version.
+    fn stamp(exe: &Path, model: &Path) -> String {
+        let size = |path: &Path| std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        let runtime: u64 = exe
+            .parent()
+            .and_then(|dir| std::fs::read_dir(dir).ok())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| size(&entry.path()))
+            .sum();
+        let parts = [size(model), runtime, u64::from(CONTEXT)].map(u64::to_le_bytes);
+        let hash = fnv(&[&parts[0], &parts[1], &parts[2], env!("CARGO_PKG_VERSION").as_bytes()]);
+        format!("{hash:016x}")
     }
 
     /// One start of the server, on `gpu` (as `--device` names it) or on the CPU alone.
@@ -286,6 +438,7 @@ impl LlamaServer {
         draft: Option<&Path>,
         threads: u32,
         gpu: Option<&str>,
+        kept: Option<&Path>,
         spawned: &mut dyn FnMut(&Child),
     ) -> Result<Self, EngineError> {
         let port = free_port()?;
@@ -307,6 +460,14 @@ impl LlamaServer {
         if let Some(draft) = draft {
             command.args(["--spec-type", "draft-mtp", "-md"]).arg(draft);
         }
+        // The server does not start with a folder that is not there.
+        let kept = kept.filter(|dir| std::fs::create_dir_all(dir).is_ok());
+        if let Some(dir) = kept {
+            // The server joins the folder and a file's name as they are.
+            let mut folder = dir.as_os_str().to_os_string();
+            folder.push(std::path::MAIN_SEPARATOR_STR);
+            command.arg("--slot-save-path").arg(folder);
+        }
         command
             // stdout is the worker's line channel to argozd: the server must not write there,
             // and an unread pipe would fill and stall it.
@@ -318,9 +479,13 @@ impl LlamaServer {
             .spawn()
             .map_err(|e| other(format!("starting llama-server: {e}")))?;
         spawned(&child);
+        let client = LlamaClient::new(&format!("http://127.0.0.1:{port}"));
         let mut server = Self {
             child,
-            client: LlamaClient::new(&format!("http://127.0.0.1:{port}")),
+            client: match kept {
+                Some(dir) => client.keeping(dir, &Self::stamp(exe, model)),
+                None => client,
+            },
         };
         // On an error `server` is dropped, which stops the child.
         server.wait_ready()?;
@@ -352,6 +517,11 @@ impl LlamaServer {
     /// The child's process id.
     pub fn pid(&self) -> u32 {
         self.child.id()
+    }
+
+    /// [`LlamaClient::prepare`] on this server: the warm-up, ahead of the first text.
+    pub fn prepare(&mut self, fixed: &str, timeout: Duration) -> Result<(), EngineError> {
+        self.client.prepare(fixed, timeout)
     }
 
     /// [`LlamaClient::chat`] to this server.

@@ -1,3 +1,4 @@
+- Scope: Tiro replaces the keyboard with the microphone: writing by voice in any app (dictate, correct, edit, format, send) while touching the keyboard as little as possible. Turn down features outside that, such as meeting recording, audio or video file transcription, or an assistant that answers.
 - Performance comes first in every feature: the least code, the smallest build and the least memory that does the job. Prefer std over a crate, one crate over two, and no feature flags you do not use. This is why the app is Rust on NSH.
 - Toolchain is pinned to 1.99.0 (`rust-toolchain.toml`): cargo 1.100 fails on this machine with "Access is denied (os error 5)" when running build scripts.
 - Build only into `target/` of this repo; build scripts run from `%TEMP%` are blocked on this machine.

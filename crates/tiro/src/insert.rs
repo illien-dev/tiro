@@ -2,6 +2,8 @@
 //! was pressed comes back to the front and gets the text pasted. Where that cannot be done
 //! the text stays on the clipboard and the caller says so.
 
+use crate::settings::PasteKeys;
+
 /// The app the text goes to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Target(isize);
@@ -15,8 +17,37 @@ pub enum Inserted {
     Failed,
 }
 
+/// A key Tiro presses for the owner: said ("pulsa enter") or set to follow every insertion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    Enter,
+    Tab,
+    Escape,
+    Backspace,
+    Undo,
+    Redo,
+    SelectAll,
+}
+
+impl Key {
+    /// Its name, for the review to say what will be pressed.
+    pub fn name(self) -> &'static str {
+        match self {
+            Key::Enter => "Enter",
+            Key::Tab => "Tab",
+            Key::Escape => "Esc",
+            Key::Backspace => "Borrar",
+            Key::Undo => "Deshacer",
+            Key::Redo => "Rehacer",
+            Key::SelectAll => "Seleccionar todo",
+        }
+    }
+}
+
 /// How long the pasted text stays on the clipboard before what was there comes back.
 const RESTORE_AFTER: std::time::Duration = std::time::Duration::from_millis(400);
+/// How long the app gets to take the paste before the key that follows it.
+const AFTER_PASTE: std::time::Duration = std::time::Duration::from_millis(120);
 
 /// The window (Windows) or app (macOS) that has the focus now, unless it is Tiro's own.
 pub fn remember() -> Option<Target> {
@@ -28,13 +59,47 @@ pub fn describe(target: Target) -> Option<String> {
     sys::describe(target.0).filter(|s| !s.trim().is_empty())
 }
 
-/// Pastes `text` into `target`, restoring the clipboard after; blocks for about half a
-/// second, so call it off the UI thread.
-pub fn insert(target: Option<Target>, text: &str) -> Inserted {
+/// The name of the program `target` belongs to, without its folder or `.exe` (`Code`,
+/// `chrome`): what a line of the settings' `apps` names.
+pub fn exe_name(target: Target) -> Option<String> {
+    sys::exe_name(target.0)
+}
+
+/// The text selected in `target`, taken by copying it; the clipboard is put back as it
+/// was. `None` when nothing is selected or the app is no longer in front. Blocks for up to
+/// a second and a half.
+pub fn selection(target: Option<Target>) -> Option<String> {
+    let Target(t) = target?;
+    sys::wait_modifiers_up();
+    if !sys::is_front(t) {
+        return None;
+    }
     let before = sys::clipboard_text();
-    if !sys::set_clipboard_text(text) {
+    let seq = sys::clipboard_seq();
+    if !sys::copy_keys() {
+        return None;
+    }
+    let copied = (0..25).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        sys::clipboard_seq() != seq
+    });
+    let text = if copied { sys::clipboard_text() } else { None };
+    if let (true, Some(before)) = (copied, before) {
+        sys::set_clipboard_text(&before, false);
+    }
+    text.filter(|t| !t.trim().is_empty())
+}
+
+/// Pastes `text` into `target` with `keys`, presses `then` after it, and restores the
+/// clipboard; blocks for about half a second, so call it off the UI thread. The text is kept
+/// out of the clipboard's history, and what was on the clipboard comes back only if nobody
+/// copied something else meanwhile.
+pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<Key>) -> Inserted {
+    let before = sys::clipboard_text();
+    if !sys::set_clipboard_text(text, true) {
         return Inserted::Failed;
     }
+    let mine = sys::clipboard_seq();
     let Some(Target(t)) = target else {
         return Inserted::Copied;
     };
@@ -52,19 +117,43 @@ pub fn insert(target: Option<Target>, text: &str) -> Inserted {
             }
         }
     }
-    if !ready || !sys::paste_into(t) {
+    // The shortcut that asked for this may still be held: its Alt or Shift would turn the
+    // paste into another chord.
+    sys::wait_modifiers_up();
+    if !ready || !sys::paste_into(t, keys) {
         return Inserted::Copied;
+    }
+    if let Some(key) = then {
+        std::thread::sleep(AFTER_PASTE);
+        if sys::is_front(t) {
+            sys::press(key);
+        }
     }
     std::thread::sleep(RESTORE_AFTER);
     if let Some(before) = before {
-        sys::set_clipboard_text(&before);
+        if sys::clipboard_seq() == mine {
+            sys::set_clipboard_text(&before, false);
+        }
     }
     Inserted::Pasted
 }
 
+/// Presses `key` in `target` while it is still in front (an order said: "pulsa enter").
+pub fn press(target: Option<Target>, key: Key) -> bool {
+    let Some(Target(t)) = target else { return false };
+    sys::wait_modifiers_up();
+    sys::is_front(t) && sys::press(key)
+}
+
+/// Whether every key of `shortcut` (`ctrl+alt+space`) is held now; `false` where that cannot
+/// be asked.
+pub fn keys_down(shortcut: &str) -> bool {
+    sys::keys_down(shortcut)
+}
+
 /// Puts `text` on the clipboard.
 pub fn copy(text: &str) -> bool {
-    sys::set_clipboard_text(text)
+    sys::set_clipboard_text(text, false)
 }
 
 /// Called when the shortcut fires, its keys still held. Releasing Alt after Ctrl+Alt sends
@@ -86,16 +175,18 @@ mod sys {
     use std::ptr::null_mut;
     use windows_sys::Win32::Foundation::{GlobalFree, HWND};
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable,
-        OpenClipboard, SetClipboardData,
+        CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
+        IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
     };
     use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_CONTROL,
+        GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
+        VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
     };
+    use super::{Key, PasteKeys};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, SetForegroundWindow,
+        GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, SetForegroundWindow,
         ShowWindow, SW_RESTORE,
     };
 
@@ -110,7 +201,13 @@ mod sys {
             }
             let mut pid = 0;
             GetWindowThreadProcessId(h, &mut pid);
-            (pid != GetCurrentProcessId()).then_some(h as isize)
+            // The desktop and the taskbar swallow a paste without a word: no target, so the
+            // text is copied and the owner told.
+            let mut class = [0u16; 64];
+            let n = GetClassNameW(h, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
+            let class = String::from_utf16_lossy(&class[..n]);
+            let shell = matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd");
+            (pid != GetCurrentProcessId() && !shell).then_some(h as isize)
         }
     }
 
@@ -119,6 +216,35 @@ mod sys {
         // SAFETY: a buffer of the length given.
         let n = unsafe { GetWindowTextW(t as HWND, buf.as_mut_ptr(), buf.len() as i32) };
         (n > 0).then(|| String::from_utf16_lossy(&buf[..n as usize]))
+    }
+
+    pub fn exe_name(t: isize) -> Option<String> {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        let mut buf = [0u16; 512];
+        let mut len = buf.len() as u32;
+        // SAFETY: the process is opened to ask its name only and closed here; the buffer is
+        // of the length given.
+        let ok = unsafe {
+            let mut pid = 0;
+            GetWindowThreadProcessId(t as HWND, &mut pid);
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                return None;
+            }
+            let ok = QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut len) != 0;
+            CloseHandle(process);
+            ok
+        };
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        let stem = std::path::Path::new(&path).file_stem()?.to_str()?.to_string();
+        ok.then_some(stem)
+    }
+
+    pub fn copy_keys() -> bool {
+        chord(&[VK_CONTROL], 0x43)
     }
 
     pub fn bring_to_front(t: isize) -> bool {
@@ -157,8 +283,66 @@ mod sys {
         }
     }
 
+    fn send(inputs: &[INPUT]) -> bool {
+        // SAFETY: a valid array of keyboard inputs and its length.
+        let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+        sent as usize == inputs.len()
+    }
+
+    /// Presses `key_code` with `mods` held around it.
+    fn chord(mods: &[u16], key_code: u16) -> bool {
+        let mut inputs: Vec<INPUT> = mods.iter().map(|&m| key(m, false)).collect();
+        inputs.push(key(key_code, false));
+        inputs.push(key(key_code, true));
+        inputs.extend(mods.iter().rev().map(|&m| key(m, true)));
+        send(&inputs)
+    }
+
+    fn down(vk: u16) -> bool {
+        // SAFETY: a key state query.
+        unsafe { GetAsyncKeyState(vk as i32) < 0 }
+    }
+
+    /// Waits, for a second at most, until no modifier is held.
+    pub fn wait_modifiers_up() {
+        for _ in 0..50 {
+            if ![VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN].into_iter().any(down) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    pub fn press(k: Key) -> bool {
+        match k {
+            Key::Enter => chord(&[], 0x0D),
+            Key::Tab => chord(&[], 0x09),
+            Key::Escape => chord(&[], 0x1B),
+            Key::Backspace => chord(&[], 0x08),
+            Key::Undo => chord(&[VK_CONTROL], 0x5A),
+            Key::Redo => chord(&[VK_CONTROL], 0x59),
+            Key::SelectAll => chord(&[VK_CONTROL], 0x41),
+        }
+    }
+
+    pub fn keys_down(shortcut: &str) -> bool {
+        shortcut.split('+').all(|k| match k {
+            "ctrl" | "mod" => down(VK_CONTROL),
+            "alt" => down(VK_MENU),
+            "shift" => down(VK_SHIFT),
+            "cmd" => down(VK_LWIN) || down(VK_RWIN),
+            "space" => down(0x20),
+            f if f.len() > 1 && f.starts_with('f') => {
+                f[1..].parse::<u16>().is_ok_and(|n| (1..=24).contains(&n) && down(0x6F + n))
+            }
+            c if c.len() == 1 && c.as_bytes()[0].is_ascii_alphanumeric() => {
+                down(c.as_bytes()[0].to_ascii_uppercase() as u16)
+            }
+            _ => false,
+        })
+    }
+
     pub fn mask_menu_key() {
-        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU};
         // SAFETY: key state queries and a valid array of keyboard inputs.
         unsafe {
             if GetAsyncKeyState(VK_MENU as i32) >= 0 {
@@ -170,11 +354,7 @@ mod sys {
             } else {
                 [key(VK_CONTROL, false), key(VK_CONTROL, true)]
             };
-            SendInput(
-                inputs.len() as u32,
-                inputs.as_ptr(),
-                std::mem::size_of::<INPUT>() as i32,
-            );
+            send(&inputs);
         }
     }
 
@@ -184,27 +364,43 @@ mod sys {
     }
 
     /// Pastes, checking once more right before that `t` is still in front.
-    pub fn paste_into(t: isize) -> bool {
-        is_front(t) && paste()
+    pub fn paste_into(t: isize, keys: PasteKeys) -> bool {
+        const V: u16 = 0x56;
+        const INSERT: u16 = 0x2D;
+        is_front(t)
+            && match keys {
+                PasteKeys::CtrlV => chord(&[VK_CONTROL], V),
+                PasteKeys::CtrlShiftV => chord(&[VK_CONTROL, VK_SHIFT], V),
+                PasteKeys::ShiftInsert => chord(&[VK_SHIFT], INSERT),
+            }
     }
 
-    pub fn paste() -> bool {
-        const V: u16 = 0x56;
-        let inputs = [
-            key(VK_CONTROL, false),
-            key(V, false),
-            key(V, true),
-            key(VK_CONTROL, true),
-        ];
-        // SAFETY: a valid array of keyboard inputs and its length.
-        let sent = unsafe {
-            SendInput(
-                inputs.len() as u32,
-                inputs.as_ptr(),
-                std::mem::size_of::<INPUT>() as i32,
-            )
-        };
-        sent as usize == inputs.len()
+    pub fn clipboard_seq() -> u32 {
+        // SAFETY: a query without arguments.
+        unsafe { GetClipboardSequenceNumber() }
+    }
+
+    /// Adds a four-byte value in the format `name` to the open clipboard.
+    unsafe fn put_flag(name: &str, value: u32) {
+        let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        // SAFETY: the caller holds the clipboard open; the memory is the clipboard's once
+        // SetClipboardData takes it, and freed here otherwise.
+        unsafe {
+            let format = RegisterClipboardFormatW(wide.as_ptr());
+            let mem = GlobalAlloc(GMEM_MOVEABLE, 4);
+            if format == 0 || mem.is_null() {
+                return;
+            }
+            let p = GlobalLock(mem) as *mut u32;
+            if !p.is_null() {
+                p.write_unaligned(value);
+                GlobalUnlock(mem);
+                if !SetClipboardData(format, mem).is_null() {
+                    return;
+                }
+            }
+            GlobalFree(mem);
+        }
     }
 
     /// Opens the clipboard, trying for a moment while another app holds it.
@@ -244,7 +440,9 @@ mod sys {
         }
     }
 
-    pub fn set_clipboard_text(text: &str) -> bool {
+    /// `private` keeps the text out of the clipboard's history (Win+V), the cloud clipboard
+    /// and the clipboard managers, with the formats browsers use for a private window.
+    pub fn set_clipboard_text(text: &str, private: bool) -> bool {
         let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
         // SAFETY: the memory is allocated, filled and handed to the clipboard, which owns it
         // once SetClipboardData succeeds; freed here otherwise.
@@ -266,6 +464,11 @@ mod sys {
                     GlobalFree(mem);
                 }
             }
+            if ok && private {
+                put_flag("ExcludeClipboardContentFromMonitorProcessing", 0);
+                put_flag("CanIncludeInClipboardHistory", 0);
+                put_flag("CanUploadToCloudClipboard", 0);
+            }
             CloseClipboard();
             ok
         }
@@ -283,6 +486,7 @@ mod sys {
         NSApplicationActivationOptions, NSPasteboard, NSPasteboardTypeString,
         NSRunningApplication, NSWorkspace,
     };
+    use super::{Key, PasteKeys};
     use objc2_foundation::NSString;
     use std::ffi::c_void;
 
@@ -293,7 +497,13 @@ mod sys {
         fn CGEventCreateKeyboardEvent(source: *mut c_void, key: u16, down: bool) -> *mut c_void;
         fn CGEventSetFlags(event: *mut c_void, flags: u64);
         fn CGEventPost(tap: u32, event: *mut c_void);
+        fn CGEventSourceFlagsState(state: i32) -> u64;
     }
+
+    const SHIFT: u64 = 1 << 17;
+    const CONTROL: u64 = 1 << 18;
+    const OPTION: u64 = 1 << 19;
+    const COMMAND: u64 = 1 << 20;
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
         fn CFRelease(cf: *const c_void);
@@ -325,25 +535,45 @@ mod sys {
             .is_some_and(|a| a.processIdentifier() as isize == t)
     }
 
-    pub fn paste_into(t: isize) -> bool {
-        is_front(t) && paste()
+    pub fn exe_name(t: isize) -> Option<String> {
+        describe(t)
     }
 
-    pub fn paste() -> bool {
+    pub fn copy_keys() -> bool {
+        chord(8, COMMAND)
+    }
+
+    /// Every app pastes with Cmd+V here; the choice of keys is for Windows terminals.
+    pub fn paste_into(t: isize, _keys: PasteKeys) -> bool {
+        is_front(t) && chord(9, COMMAND)
+    }
+
+    pub fn press(k: Key) -> bool {
+        match k {
+            Key::Enter => chord(36, 0),
+            Key::Tab => chord(48, 0),
+            Key::Escape => chord(53, 0),
+            Key::Backspace => chord(51, 0),
+            Key::Undo => chord(6, COMMAND),
+            Key::Redo => chord(6, COMMAND | SHIFT),
+            Key::SelectAll => chord(0, COMMAND),
+        }
+    }
+
+    /// Presses the key of virtual code `code` with the modifier `flags`.
+    fn chord(code: u16, flags: u64) -> bool {
         if !can_paste() {
             return false;
         }
-        const KEY_V: u16 = 9;
-        const COMMAND: u64 = 1 << 20;
         // SAFETY: Core Graphics events made, posted and released here.
         unsafe {
             let source = CGEventSourceCreate(1);
             for down in [true, false] {
-                let e = CGEventCreateKeyboardEvent(source, KEY_V, down);
+                let e = CGEventCreateKeyboardEvent(source, code, down);
                 if e.is_null() {
                     return false;
                 }
-                CGEventSetFlags(e, COMMAND);
+                CGEventSetFlags(e, flags);
                 CGEventPost(0, e);
                 CFRelease(e);
             }
@@ -352,6 +582,26 @@ mod sys {
             }
         }
         true
+    }
+
+    /// Waits, for a second at most, until no modifier is held.
+    pub fn wait_modifiers_up() {
+        for _ in 0..50 {
+            // SAFETY: a query of the keyboard's combined state.
+            if unsafe { CGEventSourceFlagsState(0) } & (SHIFT | CONTROL | OPTION | COMMAND) == 0 {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// Not asked here yet: the shortcut toggles.
+    pub fn keys_down(_shortcut: &str) -> bool {
+        false
+    }
+
+    pub fn clipboard_seq() -> u32 {
+        NSPasteboard::generalPasteboard().changeCount() as u32
     }
 
     pub fn clipboard_text() -> Option<String> {
@@ -363,12 +613,17 @@ mod sys {
         }
     }
 
-    pub fn set_clipboard_text(text: &str) -> bool {
-        // SAFETY: writing a string to the general pasteboard.
+    /// `private` marks the text as the clipboard managers agreed to skip (nspasteboard.org).
+    pub fn set_clipboard_text(text: &str, private: bool) -> bool {
+        // SAFETY: writing strings to the general pasteboard.
         unsafe {
             let pb = NSPasteboard::generalPasteboard();
             pb.clearContents();
-            pb.setString_forType(&NSString::from_str(text), NSPasteboardTypeString)
+            let ok = pb.setString_forType(&NSString::from_str(text), NSPasteboardTypeString);
+            if ok && private {
+                pb.setString_forType(&NSString::from_str(""), &NSString::from_str("org.nspasteboard.ConcealedType"));
+            }
+            ok
         }
     }
 

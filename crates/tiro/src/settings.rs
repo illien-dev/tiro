@@ -26,14 +26,31 @@ impl Polish {
     }
 }
 
+/// Which of the two looks the app wears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Look {
+    /// The system's.
+    System,
+    Light,
+    Dark,
+}
+
+/// The keys that paste: most apps take the first, some terminals only the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PasteKeys {
+    CtrlV,
+    CtrlShiftV,
+    ShiftInsert,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// The global shortcut, as NSH writes keystrokes (`ctrl+alt+space`).
     pub shortcut: String,
     pub polish: Polish,
-    /// Show the words while they are said, above the bars.
-    pub live_text: bool,
     /// The microphone by name; `None` is the system's default.
     pub device: Option<String>,
     /// Minutes the models stay loaded after a dictation.
@@ -42,7 +59,100 @@ pub struct Settings {
     pub first_run_done: bool,
     /// Show the text for a confirmation before inserting it; off: insert it at once.
     pub confirm: bool,
+    /// Holding the shortcut dictates until it is released; a short press still toggles.
+    pub hold: bool,
+    /// Seconds of silence after speech that end the dictation by themselves; 0 never.
+    pub auto_stop_s: u32,
+    /// A second shortcut (the first one with Shift, or Alt) that dictates without the polish.
+    pub raw_shortcut: bool,
+    /// A shortcut that pastes the last dictation again where the owner is now.
+    pub paste_last: bool,
+    /// Spoken keys: "pulsa enter" at the end, "punto y aparte", and whole-utterance orders
+    /// ([`crate::voice`]).
+    pub voice_keys: bool,
+    /// Press Enter after every insertion.
+    pub auto_submit: bool,
+    pub paste_keys: PasteKeys,
+    /// The owner's words, one per line: `Término` or `Término=como se oye|otra forma`.
+    pub dictionary: String,
+    /// Texts by a spoken trigger, one per line: `disparador => texto` (`\n` is a line break).
+    pub snippets: String,
+    /// Words the owner put right in the review, as (heard, written), offered for the
+    /// dictionary.
+    pub suggestions: Vec<(String, String)>,
+    /// A short sound when a dictation starts and when it stops.
+    pub sounds: bool,
+    /// Mute the speakers while dictating.
+    pub mute: bool,
+    /// Days a dictation stays in the history; 0 keeps them all.
+    pub keep_days: u32,
+    /// A program of the owner's that every text goes through before it is shown: the text
+    /// on its input, the text to use on its output.
+    pub hook: String,
+    /// What changes for one app, one per line: `Code: sin pulir, enter`.
+    pub apps: String,
+    /// A shortcut that changes by voice the text selected in the app in front.
+    pub edit_shortcut: bool,
+    /// Light or dark. The floating widget wears the other one, to stand out on both.
+    pub look: Look,
+    /// The quality level: larger models that run on a dedicated GPU, once downloaded.
+    pub best_quality: bool,
 }
+
+impl Settings {
+    /// The shortcut that dictates without the polish: the main one with Shift (with Alt when
+    /// it has Shift already).
+    pub fn raw_keys(&self) -> String {
+        let extra = if self.shortcut.split('+').any(|k| k == "shift") { "alt" } else { "shift" };
+        match self.shortcut.rsplit_once('+') {
+            Some((mods, key)) if !mods.split('+').any(|k| k == extra) => format!("{mods}+{extra}+{key}"),
+            _ => String::new(),
+        }
+    }
+}
+
+impl Settings {
+    /// These settings as they are for the app whose program is `exe`: its line of `apps`
+    /// names what differs (`sin pulir`, `limpio`, `con formato`, `enter`, `sin enter`,
+    /// `revisar`, `sin revisar`, `ctrl+v`, `ctrl+shift+v`, `shift+insert`).
+    pub fn for_app(&self, exe: Option<&str>) -> Settings {
+        let mut s = self.clone();
+        let name = |n: &str| n.trim().to_lowercase().trim_end_matches(".exe").to_string();
+        let Some(exe) = exe.map(name) else { return s };
+        for (_, options) in self.apps.lines().filter_map(|l| l.split_once(':')).filter(|(app, _)| name(app) == exe) {
+            for option in options.split(',') {
+                match option.trim().to_lowercase().as_str() {
+                    "sin pulir" => s.polish = Polish::Off,
+                    "limpio" => s.polish = Polish::Clean,
+                    "con formato" | "formato" => s.polish = Polish::Format,
+                    "enter" => s.auto_submit = true,
+                    "sin enter" => s.auto_submit = false,
+                    "revisar" => s.confirm = true,
+                    "sin revisar" => s.confirm = false,
+                    "ctrl+v" => s.paste_keys = PasteKeys::CtrlV,
+                    "ctrl+shift+v" => s.paste_keys = PasteKeys::CtrlShiftV,
+                    "shift+insert" => s.paste_keys = PasteKeys::ShiftInsert,
+                    _ => {}
+                }
+            }
+        }
+        s
+    }
+}
+
+/// The shortcut that changes the selected text by voice.
+pub const EDIT_KEYS: &str = if cfg!(target_os = "macos") {
+    "ctrl+alt+cmd+e"
+} else {
+    "ctrl+alt+shift+e"
+};
+
+/// The shortcut that pastes the last dictation again.
+pub const PASTE_LAST_KEYS: &str = if cfg!(target_os = "macos") {
+    "ctrl+alt+cmd+v"
+} else {
+    "ctrl+alt+shift+v"
+};
 
 /// The default shortcut: one no common app uses. Its Alt is masked when it fires
 /// ([`crate::insert::mask_menu_key`]).
@@ -57,11 +167,28 @@ impl Default for Settings {
         Self {
             shortcut: DEFAULT_SHORTCUT.into(),
             polish: Polish::Clean,
-            live_text: true,
             device: None,
             keep_warm_min: 10,
             first_run_done: false,
             confirm: true,
+            hold: true,
+            auto_stop_s: 0,
+            raw_shortcut: true,
+            paste_last: true,
+            voice_keys: true,
+            auto_submit: false,
+            paste_keys: PasteKeys::CtrlV,
+            dictionary: String::new(),
+            snippets: String::new(),
+            suggestions: Vec::new(),
+            sounds: false,
+            mute: false,
+            keep_days: 0,
+            hook: String::new(),
+            apps: String::new(),
+            edit_shortcut: true,
+            look: Look::System,
+            best_quality: false,
         }
     }
 }

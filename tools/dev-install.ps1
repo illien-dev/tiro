@@ -14,7 +14,7 @@ Push-Location $repo
 try {
     & cargo build --release -p tiro -p tiro-engine
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
-    if (-not (Test-Path (Join-Path $repo 'runtime\transcribe\transcribe.dll'))) { & (Join-Path $PSScriptRoot 'fetch-runtimes.ps1') }
+    & (Join-Path $PSScriptRoot 'fetch-runtimes.ps1')
 }
 finally { Pop-Location }
 
@@ -22,7 +22,13 @@ New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item (Join-Path $repo 'target\release\tiro.exe') (Join-Path $dest 'Tiro.exe') -Force
 Copy-Item (Join-Path $repo 'target\release\tiro-engine.exe') $dest -Force
 Copy-Item (Join-Path $repo 'crates\tiro\assets\tiro.ico') $dest -Force
-if (-not (Test-Path (Join-Path $dest 'runtime'))) { Copy-Item (Join-Path $repo 'runtime') (Join-Path $dest 'runtime') -Recurse }
+# The runtimes, again when the pins changed: the engine refuses another transcribe.cpp.
+$held = Join-Path $dest 'runtime\pins'
+$pinned = Get-Content (Join-Path $repo 'runtime\pins') -Raw
+if (-not (Test-Path $held) -or (Get-Content $held -Raw) -ne $pinned) {
+    if (Test-Path (Join-Path $dest 'runtime')) { Remove-Item -Recurse -Force (Join-Path $dest 'runtime') }
+    Copy-Item (Join-Path $repo 'runtime') (Join-Path $dest 'runtime') -Recurse
+}
 
 $lnk = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Tiro (dev).lnk'
 if (-not (Test-Path $lnk)) {

@@ -18,20 +18,54 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The version of transcribe.cpp these declarations are for (`MAJOR.MINOR.PATCH`).
-const VERSION: &str = "0.4.0";
+const VERSION: &str = "0.5.2";
 /// How far the streaming encoder looks ahead, in its 80 ms frames (the spike's choice).
 const ATT_CONTEXT_RIGHT: i32 = 3;
 /// The silence a final pass on a GPU is warmed up with: 2 s at 16 kHz.
 const WARM_UP_SAMPLES: usize = 32_000;
-/// The most CPU threads an engine uses.
-const MAX_THREADS: u32 = 8;
+/// The most CPU threads the final pass and the polish use.
+const MAX_THREADS: u32 = 16;
+/// The most the live stream uses: its blocks are small, and more threads only make its
+/// slowest ones slower.
+const MAX_STREAM_THREADS: u32 = 8;
 
-/// The threads for an engine: 8, or the logical core count when lower.
-pub fn threads() -> u32 {
-    std::thread::available_parallelism()
+/// The CPUs this process may run on: the logical ones, less those its affinity leaves out
+/// (which the standard library's count ignores on Windows).
+pub fn usable_cpus() -> u32 {
+    let all = std::thread::available_parallelism()
         .map(|n| n.get() as u32)
-        .unwrap_or(1)
-        .clamp(1, MAX_THREADS)
+        .unwrap_or(1);
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn GetCurrentProcess() -> *mut c_void;
+            fn GetProcessAffinityMask(process: *mut c_void, mine: *mut usize, system: *mut usize) -> i32;
+        }
+        let (mut mine, mut system) = (0usize, 0usize);
+        // SAFETY: the pseudo-handle of this process and two out-pointers to locals.
+        let known = unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut mine, &mut system) } != 0;
+        if known && mine != 0 {
+            return mine.count_ones().min(all);
+        }
+    }
+    all
+}
+
+/// The threads for `cpus` CPUs: all of them, 16 at most.
+pub fn threads_of(cpus: u32) -> u32 {
+    cpus.clamp(1, MAX_THREADS)
+}
+
+/// The threads for the final pass and the polish: the CPUs the process may use, 16 at most.
+/// Both gain from the second thread of each core, and both collapse with more threads than
+/// CPUs (`docs/reports/2026-12-cpu-speed.md`).
+pub fn threads() -> u32 {
+    threads_of(usable_cpus())
+}
+
+/// The threads for the live stream, of the `threads` the other engines take.
+pub fn stream_threads(threads: u32) -> u32 {
+    threads.min(MAX_STREAM_THREADS)
 }
 
 /// The language to name to a model that declares `supported`, for a `requested` locale or
@@ -223,7 +257,7 @@ impl Runtime {
             ));
         }
         let streamer = NemotronStreamer {
-            session: Session::open(&model, threads)?,
+            session: Session::open(&model, stream_threads(threads))?,
             language: None,
             slot: None,
         };
@@ -276,6 +310,37 @@ impl Runtime {
                     ))
                 })
                 .collect()
+        }
+    }
+
+    /// `model` on the first discrete GPU, warmed up; `None` without one, or when the model
+    /// does not load or run there. For the quality level's final model, which a CPU runs
+    /// too slowly to be worth it.
+    pub fn on_gpu(&self, model: &Path, threads: u32) -> Option<OfflineTranscriber> {
+        let registered = self.registered();
+        let devices: Vec<Device> = registered.iter().map(|(_, d)| d.clone()).collect();
+        let (handle, device) = &registered[discrete_gpu(&devices)?];
+        let warmed = Model::load_on(self.api, model, Some(*handle))
+            .and_then(|m| Session::open(&m, threads))
+            .and_then(|session| {
+                let mut transcriber = OfflineTranscriber {
+                    session,
+                    on_cpu_again: Some((model.to_path_buf(), threads)),
+                };
+                transcriber.run(&[0.0; WARM_UP_SAMPLES], None)?;
+                Ok(transcriber)
+            });
+        match warmed {
+            Ok(transcriber) => Some(transcriber),
+            Err(e) => {
+                eprintln!(
+                    "tiro-engine: {} does not load on {} ({})",
+                    model.file_name().unwrap_or_default().to_string_lossy(),
+                    device.description,
+                    e.message
+                );
+                None
+            }
         }
     }
 

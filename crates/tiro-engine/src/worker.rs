@@ -86,7 +86,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 pub const USAGE: &str = "usage: tiro-engine --home <dir> [--runtime <dir>] [--device <name>] \
-[--keep-warm <minutes>] [--threads <n>] [--glossary <terms>]\n       tiro-engine --list-devices";
+[--keep-warm <minutes>] [--threads <n>] [--glossary <terms>] [--quality fast|best]\n       tiro-engine --list-devices\n       \
+tiro-engine [--runtime <dir>] --gpu\n       tiro-engine --home <dir> --transcribe <wav>";
 
 /// The keep-warm time when none is given, in minutes.
 const DEFAULT_KEEP_WARM: u64 = 10;
@@ -111,8 +112,16 @@ pub struct Options {
     /// The owner's own terms (`voice.glossary`), comma-separated on the command line.
     pub glossary: Vec<String>,
     pub list_devices: bool,
+    /// Print the dedicated GPU's name, when there is one, and exit: the quality level is
+    /// offered only on a computer that has one.
+    pub gpu: bool,
     /// Download this part's models and exit, printing `Install` events.
     pub install: Option<VoicePart>,
+    /// Write the text of this kept audio (a dictation whose final pass failed) and exit.
+    pub transcribe: Option<PathBuf>,
+    /// `--quality best`: use the quality level's models when they are installed and there
+    /// is a discrete GPU to run them; else the usual ones.
+    pub best: bool,
 }
 
 /// Parses the arguments after the program's name.
@@ -124,7 +133,10 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
     let mut threads = None;
     let mut terms = Vec::new();
     let mut list_devices = false;
+    let mut gpu = false;
     let mut install = None;
+    let mut transcribe = None;
+    let mut best = false;
     let mut args = args;
     while let Some(arg) = args.next() {
         let mut value = |name: &str| args.next().ok_or_else(|| format!("{name} needs a value"));
@@ -154,12 +166,24 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
                     .map(str::to_string)
                     .collect();
             }
+            "--quality" => {
+                best = match value("--quality")?.as_str() {
+                    "best" => true,
+                    "fast" => false,
+                    other => return Err(format!("--quality takes fast or best, not {other:?}")),
+                }
+            }
             "--list-devices" => list_devices = true,
+            "--gpu" => gpu = true,
+            "--transcribe" => transcribe = Some(PathBuf::from(value("--transcribe")?)),
             "--install" => {
                 install = Some(match value("--install")?.as_str() {
                     "speech" => VoicePart::Speech,
                     "polish" => VoicePart::Polish,
-                    other => return Err(format!("--install takes speech or polish, not {other:?}")),
+                    "quality" => VoicePart::Quality,
+                    other => {
+                        return Err(format!("--install takes speech, polish or quality, not {other:?}"))
+                    }
                 })
             }
             other => return Err(format!("unknown argument {other:?}")),
@@ -167,7 +191,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
     }
     let home = match home {
         Some(home) => home,
-        None if list_devices => PathBuf::new(),
+        None if list_devices || gpu => PathBuf::new(),
         None => return Err("--home is required".into()),
     };
     let runtime = match runtime {
@@ -182,7 +206,10 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
         threads: threads.unwrap_or_else(crate::transcribe::threads),
         glossary: terms,
         list_devices,
+        gpu,
         install,
+        transcribe,
+        best,
     })
 }
 
@@ -201,6 +228,8 @@ struct Backend {
     load: Box<dyn FnOnce() -> Result<Engines, EngineError> + Send>,
     polish: Arc<dyn PolishSource>,
     devices: Vec<String>,
+    /// What `--gpu` prints: the dedicated GPU's name.
+    gpu: Option<String>,
     /// The unit of `--keep-warm`.
     keep_warm_unit: Duration,
 }
@@ -231,6 +260,31 @@ pub fn run(options: Options) -> i32 {
         }
         return 0;
     }
+    if options.gpu {
+        if let Some(name) = &backend.gpu {
+            println!("{name}");
+        }
+        return 0;
+    }
+    if let Some(path) = &options.transcribe {
+        let text = crate::audio::read_wav(path)
+            .map_err(|e| e.to_string())
+            .and_then(|pcm| {
+                let mut engines = (backend.load)().map_err(|e| e.message)?;
+                crate::pipeline::transcribe(engines.parakeet.as_mut(), &pcm).map_err(|e| e.message)
+            });
+        return match text {
+            Ok(text) => {
+                println!("{}", text.trim());
+                0
+            }
+            Err(message) => {
+                eprintln!("tiro-engine: {message}");
+                1
+            }
+        };
+    }
+    above_the_other_programs();
     let (tx, rx) = mpsc::channel();
     let interrupt = Arc::new(AtomicBool::new(false));
     let commands = Arc::new(AtomicUsize::new(0));
@@ -251,6 +305,27 @@ pub fn run(options: Options) -> i32 {
     controller.run();
     controller.shut_down();
     0
+}
+
+/// Puts this process above the programs of normal priority. The speech models' threads wait
+/// for each other at every step, so when another program keeps every CPU busy (a build) and
+/// one of them loses its turn, all of them stand still: at normal priority the text of 16 s
+/// of audio had not come five minutes after the stop. Above the others it came 0.4 to 26 s
+/// after it (six runs): the live model is still several times slower than on idle CPUs.
+/// The worker is busy only while a dictation is heard and written.
+fn above_the_other_programs() {
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn GetCurrentProcess() -> *mut std::ffi::c_void;
+            fn SetPriorityClass(process: *mut std::ffi::c_void, class: u32) -> i32;
+        }
+        const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x8000;
+        // SAFETY: the pseudo-handle of this process and a documented class.
+        if unsafe { SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) } == 0 {
+            eprintln!("tiro-engine: the priority stays as it was");
+        }
+    }
 }
 
 /// Downloads `part` into `home`, one `Install` event per step on stdout. Killing the process
@@ -293,10 +368,11 @@ fn backend(options: &Options) -> Result<Backend, String> {
 #[cfg(any(windows, target_os = "macos"))]
 fn real_backend(options: &Options) -> Backend {
     use crate::capture::Microphone;
-    let (home, runtime, threads) = (
+    let (home, runtime, threads, best) = (
         options.home.clone(),
         options.runtime.clone(),
         options.threads,
+        options.best,
     );
     Backend {
         capture: Box::new(Microphone::new()),
@@ -305,14 +381,24 @@ fn real_backend(options: &Options) -> Backend {
         } else {
             Vec::new()
         },
-        load: Box::new(move || load_models(&home, &runtime, threads)),
+        gpu: options.gpu.then(|| dedicated_gpu(&options.runtime)).flatten(),
+        load: Box::new(move || load_models(&home, &runtime, threads, best)),
         polish: Arc::new(LlamaSource {
             home: options.home.clone(),
             runtime: options.runtime.clone(),
             threads: options.threads,
+            best: options.best,
         }),
         keep_warm_unit: Duration::from_secs(60),
     }
+}
+
+/// The name of the first dedicated GPU the speech runtime sees, the one the quality
+/// level's models would run on.
+#[cfg(any(windows, target_os = "macos"))]
+fn dedicated_gpu(runtime: &Path) -> Option<String> {
+    let devices = crate::transcribe::Runtime::load(&runtime.join("transcribe"), true).ok()?.devices();
+    crate::transcribe::discrete_gpu(&devices).map(|i| devices[i].description.clone())
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -373,8 +459,26 @@ runs on the CPU (remove {} to try the GPU again)",
     }
 }
 
-/// Loads both speech models through transcribe.dll.
-fn load_models(home: &Path, runtime: &Path, threads: u32) -> Result<Engines, EngineError> {
+/// The final pass of the quality level: Cohere Transcribe when the language is named
+/// (Spanish or English, where it writes about a point fewer words wrong than Parakeet),
+/// Parakeet otherwise, since Cohere without a name is no better and knows fewer languages.
+struct QualityPass {
+    named: crate::transcribe::OfflineTranscriber,
+    other: crate::transcribe::OfflineTranscriber,
+}
+
+impl crate::engine::Transcriber for QualityPass {
+    fn run(&mut self, pcm: &[f32], language: Option<&str>) -> Result<String, EngineError> {
+        match language {
+            Some(language) => self.named.run(pcm, Some(language)),
+            None => self.other.run(pcm, None),
+        }
+    }
+}
+
+/// Loads the speech models through transcribe.dll; with `best`, the quality level's final
+/// model too, when it is installed and there is a discrete GPU.
+fn load_models(home: &Path, runtime: &Path, threads: u32, best: bool) -> Result<Engines, EngineError> {
     if !manifest::installed(home, VoicePart::Speech) {
         return Err(EngineError {
             failure: VoiceFailure::ModelsMissing,
@@ -395,10 +499,20 @@ fn load_models(home: &Path, runtime: &Path, threads: u32) -> Result<Engines, Eng
         &manifest::model_path(home, VoicePart::Speech, "parakeet"),
         threads,
     )?;
+    let cohere = (best && manifest::installed(home, VoicePart::Quality))
+        .then(|| runtime.on_gpu(&manifest::model_path(home, VoicePart::Quality, "cohere"), threads))
+        .flatten();
     trial.finished();
+    let parakeet: Box<dyn crate::engine::Transcriber> = match cohere {
+        Some(named) => {
+            eprintln!("tiro-engine: the quality level's final pass is loaded");
+            Box::new(QualityPass { named, other: parakeet })
+        }
+        None => Box::new(parakeet),
+    };
     Ok(Engines {
         streamer: Box::new(streamer),
-        parakeet: Box::new(parakeet),
+        parakeet,
         nemotron: Box::new(nemotron),
         polisher: None,
     })
@@ -412,6 +526,8 @@ struct LlamaSource {
     home: PathBuf,
     runtime: PathBuf,
     threads: u32,
+    /// `--quality best`: the quality level's model on the discrete GPU, when it can be.
+    best: bool,
 }
 
 impl PolishSource for LlamaSource {
@@ -422,29 +538,38 @@ impl PolishSource for LlamaSource {
     fn start(&self) -> Result<Box<dyn Polisher>, EngineError> {
         let exe = self.runtime.join("llama").join(crate::llama::EXE);
         let models = manifest::models_dir(&self.home);
+        let short = crate::polish::system_fixed(crate::improve::Tier::Short, false, true);
+        if self.best && manifest::installed(&self.home, VoicePart::Quality) {
+            match crate::llama::LlamaServer::start_on_gpu(
+                &exe,
+                &models.join(manifest::QUALITY_MODEL),
+                Some(&models.join(manifest::QUALITY_DRAFT)),
+                self.threads,
+            ) {
+                Ok(mut server) => {
+                    let _ = server.prepare(&short, WARM_LIMIT);
+                    eprintln!("tiro-engine: the quality level's polish is up");
+                    return Ok(Box::new(server));
+                }
+                Err(e) => eprintln!(
+                    "tiro-engine: the quality level's polish does not start ({}); the usual one does",
+                    e.message
+                ),
+            }
+        }
         let mut server = crate::llama::LlamaServer::start(
             &exe,
             &models.join(manifest::POLISH_MODEL),
             Some(&models.join(manifest::POLISH_DRAFT)),
             self.threads,
+            Some(&self.home.join("voice").join("instructions")),
         )?;
         // The instructions are long and every text shares their start: the server reads
-        // them once here, on this thread, instead of during the first text (16 s on a CPU).
-        let warm = crate::improve::Ask {
-            system: crate::polish::system_prompt(
-                crate::improve::Tier::Short,
-                &[],
-                false,
-                true,
-                crate::improve::Lang::Es,
-            ),
-            turns: vec![(
-                crate::improve::Role::User,
-                crate::polish::user_message("hola"),
-            )],
-            max_tokens: 1,
-        };
-        let _ = server.polish(&warm, WARM_LIMIT, &mut |_| true);
+        // them here, on this thread, instead of during the first text (7 to 10 s on a
+        // CPU), or reads back the file a server before it kept.
+        if let Err(e) = server.prepare(&short, WARM_LIMIT) {
+            eprintln!("tiro-engine: the polisher starts cold ({})", e.message);
+        }
         Ok(Box::new(server))
     }
 }
@@ -548,6 +673,8 @@ struct Waiting {
     typed: bool,
     /// The terms it is polished with.
     pool: Vec<String>,
+    /// The change to make to it, in place of a polish.
+    instruction: Option<String>,
     /// When it came.
     since: Instant,
 }
@@ -584,7 +711,7 @@ struct Controller {
     polish_now: bool,
     /// The current dictation's polish may write lists and paragraphs.
     format: bool,
-    /// A stop came while the polisher was still starting: the final pass waits for it
+    /// A stop came while the polisher was still starting: the final text waits for it
     /// (at most the server's start limit), so the first dictation is polished too.
     stop_waiting: bool,
     bands: crate::bands::Bands,
@@ -684,7 +811,8 @@ impl Controller {
                 project,
                 polish,
                 format,
-            }) => self.start(utterance, project, polish, format),
+                terms,
+            }) => self.start(utterance, project, polish, format, terms),
             Msg::Command(Command::Stop) => self.stop(),
             Msg::Command(Command::Cancel) => self.cancel(),
             Msg::Command(Command::Polish {
@@ -692,7 +820,8 @@ impl Controller {
                 text,
                 project,
                 typed,
-            }) => self.polish_text(request, text, project, typed),
+                instruction,
+            }) => self.polish_text(request, text, project, typed, instruction),
             Msg::Audio { generation, pcm } => {
                 if generation == self.generation && self.capture_open {
                     if let Some(bands) = self.bands.push(&pcm) {
@@ -738,14 +867,22 @@ impl Controller {
         }
     }
 
-    fn start(&mut self, utterance: u64, project: Option<PathBuf>, polish: bool, format: bool) {
+    fn start(
+        &mut self,
+        utterance: u64,
+        project: Option<PathBuf>,
+        polish: bool,
+        format: bool,
+        more: Vec<String>,
+    ) {
         self.deadline = None;
         // A dictation still running is dropped without a word, as the pipeline does.
         self.close_capture(false);
         self.pending = None;
         self.active = false;
         self.reopens = 0;
-        let terms = self.pool(project);
+        let mut terms = self.pool(project);
+        terms.extend(more);
         self.polish_now = polish;
         self.stop_waiting = false;
         if let Models::Ready(pipeline) = &mut self.models {
@@ -802,14 +939,14 @@ impl Controller {
             pending.stop = true;
             return;
         }
-        let listening = matches!(&self.models, Models::Ready(p) if p.listening());
-        if self.polish_now && self.starter.is_some() && listening {
-            self.stop_waiting = true;
-            self.out.state(VoiceState::Transcribing);
-            return;
-        }
+        // While the polisher starts, the final pass runs and its text waits for it.
+        self.stop_waiting = self.polish_now && self.starter.is_some();
         if let Models::Ready(pipeline) = &mut self.models {
-            pipeline.stop();
+            if self.stop_waiting {
+                pipeline.stop_awaiting_polisher();
+            } else {
+                pipeline.stop();
+            }
         }
         self.after_pipeline();
     }
@@ -875,7 +1012,12 @@ impl Controller {
                     out.emit(&event);
                 });
                 let mut pipeline = Pipeline::new(engines, sink);
+                // Only the quality level's final pass uses the name; Parakeet ignores it.
+                pipeline.name_language(
+                    self.options.best && manifest::installed(&self.options.home, VoicePart::Quality),
+                );
                 pipeline.set_interrupt(self.interrupt.clone());
+                pipeline.keep_audio(self.options.home.join("pending.wav"));
                 self.models = Models::Ready(pipeline);
                 self.out.emit(&Event::Ready);
                 let Some(pending) = self.pending.take() else {
@@ -1072,7 +1214,7 @@ impl Controller {
         self.place_polisher(result);
         if std::mem::take(&mut self.stop_waiting) {
             if let Models::Ready(pipeline) = &mut self.models {
-                pipeline.stop();
+                pipeline.polisher_ready();
             }
             self.after_pipeline();
         }
@@ -1110,7 +1252,14 @@ impl Controller {
     /// `Polish`: a text said elsewhere, polished as a dictation's final text is. Answered at
     /// once without a polish model; else as soon as the polisher is up, which this starts
     /// when it is not.
-    fn polish_text(&mut self, request: u64, text: String, project: Option<PathBuf>, typed: bool) {
+    fn polish_text(
+        &mut self,
+        request: u64,
+        text: String,
+        project: Option<PathBuf>,
+        typed: bool,
+        instruction: Option<String>,
+    ) {
         if !self.polish.available() {
             self.out.emit(&Event::Polished {
                 request,
@@ -1126,6 +1275,7 @@ impl Controller {
             text,
             typed,
             pool,
+            instruction,
             since: Instant::now(),
         });
         self.start_polisher();
@@ -1149,15 +1299,20 @@ impl Controller {
         // command that comes while this is written (counted before it is sent) ends it.
         let (interrupt, commands) = (self.interrupt.clone(), self.commands.clone());
         let cut = || interrupt.load(Ordering::SeqCst) || commands.load(Ordering::SeqCst) > 0;
-        let text = polish_guarded(
-            polisher.as_mut(),
-            text,
-            pool,
-            waiting.typed,
-            true,
-            &self.interrupt,
-            &cut,
-        );
+        let text = match &waiting.instruction {
+            Some(instruction) => {
+                crate::pipeline::edit_guarded(polisher.as_mut(), text, instruction, &self.interrupt, &cut)
+            }
+            None => polish_guarded(
+                polisher.as_mut(),
+                text,
+                pool,
+                waiting.typed,
+                true,
+                &self.interrupt,
+                &cut,
+            ),
+        };
         match &mut self.models {
             Models::Ready(pipeline) if from_pipeline => {
                 pipeline.set_polisher(Some(polisher));
@@ -1220,6 +1375,7 @@ mod script {
         crash_after_blocks: Option<usize>,
         exit_at_start: Option<PathBuf>,
         devices: Vec<String>,
+        gpu: Option<String>,
     }
 
     #[derive(Debug, Deserialize)]
@@ -1267,6 +1423,7 @@ mod script {
         let polish_delay = Duration::from_millis(script.polish_delay_ms);
         let polish_start = Duration::from_millis(script.polish_start_ms);
         let devices = script.devices.clone();
+        let gpu = script.gpu.clone();
         let capture: Box<dyn Capture> = match script.exit_at_start.clone() {
             Some(marker) => Box::new(ExitAtStart {
                 inner: capture,
@@ -1279,6 +1436,7 @@ mod script {
             load: Box::new(move || load(script)),
             polish: Arc::new(FixedSource(polished, polish_delay, polish_start)),
             devices,
+            gpu,
             keep_warm_unit: Duration::from_secs(1),
         })
     }

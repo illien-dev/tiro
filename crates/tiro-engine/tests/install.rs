@@ -413,3 +413,43 @@ fn every_real_file_has_a_unique_name_and_a_hash() {
     names.dedup();
     assert_eq!(names.len(), count);
 }
+
+#[test]
+fn the_final_pass_model_is_parakeet_ultra_and_the_one_before_is_removed() {
+    // Parakeet Ultra: Parakeet v3 trained further, with fewer words wrong in Spanish (4.6 %
+    // against 5.5 % on 12 recordings; 4.9 % against 8.3 % in pieces). At Q5_K_M it is as
+    // exact as at Q8_0, a fifth faster on a CPU and 190 MB smaller.
+    use tiro_engine::manifest::{model_path, OBSOLETE};
+    let home = std::path::Path::new("home");
+    assert_eq!(
+        model_path(home, VoicePart::Speech, "parakeet"),
+        home.join("models").join("parakeet-ultra-Q5_K_M.gguf")
+    );
+    for old in [
+        "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+        "parakeet-tdt-0.6b-v3.LICENSE",
+        "parakeet-tdt-0.6b-v3.NOTICE",
+    ] {
+        assert!(OBSOLETE.contains(&old), "{old}");
+    }
+}
+
+#[test]
+fn the_quality_part_holds_the_models_a_gpu_runs() {
+    // Chosen by the owner of a discrete GPU: Cohere Transcribe for the final pass (about a
+    // point fewer words wrong) and Gemma 4 12B for the polish (180 of 186 cases against 175).
+    use tiro_engine::manifest::{files, model_path, QUALITY_DRAFT, QUALITY_MODEL};
+    let names: Vec<&str> = files(VoicePart::Quality).iter().map(|f| f.name).collect();
+    for name in ["cohere-transcribe-03-2026-Q4_K_M.gguf", QUALITY_MODEL, QUALITY_DRAFT] {
+        assert!(names.contains(&name), "{name} in {names:?}");
+    }
+    let home = std::path::Path::new("home");
+    assert_eq!(
+        model_path(home, VoicePart::Quality, "cohere"),
+        home.join("models").join("cohere-transcribe-03-2026-Q4_K_M.gguf")
+    );
+    // No file of it is a file of another part.
+    for other in [VoicePart::Speech, VoicePart::Polish] {
+        assert!(files(other).iter().all(|f| !names.contains(&f.name)));
+    }
+}
