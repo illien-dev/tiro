@@ -1,12 +1,12 @@
 //! The floating widget, in the look the app is not wearing (dark on a light app, light on a
-//! dark one: the `widget-*` tokens of `theme.json`), so it stands out on any desktop: a small pill with the recording dot, the voice as a matrix of dots
+//! dark one: the `widget-*` tokens of `theme.json`), so it stands out on any desktop: a small pill with Tiro's mark, the voice as a matrix of dots
 //! that follows the microphone now (no history scrolling by), the time, and the stop button.
 //! While the text is made it says so in the pill; a failure shows under it.
 
 use crate::lang::{tr, trf};
 use crate::app::{self, App};
 use crate::dictation::Phase;
-use crate::ui::widgets::{MONO, dot_matrix, float, motion, rec_dot, rise, tok};
+use crate::ui::widgets::{MONO, dot_matrix, float, mark, motion, rise, tok};
 use crate::ui::widgets::key_label;
 use nsh_base::{button, tooltip};
 use nsh_core::prelude::*;
@@ -18,6 +18,8 @@ pub const WIDTH: f32 = 380.0;
 /// popup of its own.
 pub const HEIGHT: f32 = 84.0;
 const PILL_H: f32 = 32.0;
+/// The side of Tiro's mark at the start of the pill.
+const MARK: f32 = 20.0;
 
 pub fn overlay(app: App) -> impl IntoElement {
     let store = app.store;
@@ -56,14 +58,15 @@ pub fn overlay(app: App) -> impl IntoElement {
         .items_center()
         .gap(px(10.0))
         .h(px(PILL_H))
-        .pl(px(12.0))
+        .pl(px((PILL_H - MARK) / 2.0))
         .pr(move || if recording() { px(4.0) } else { px(14.0) })
         .rounded(px(PILL_H / 2.0))
         .bg(move || tok("widget"))
         .border_1()
         .border_color(move || tok("widget-border"))
         .shadow_lg()
-        .child(when(recording, || rec_dot(true)))
+        // Always there, so the pill says whose it is.
+        .child(mark(MARK))
         .child(dot_matrix(bars, 5, 2.5, 2.0, true))
         .child(when(
             move || doing().is_some(),
