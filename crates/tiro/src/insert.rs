@@ -62,39 +62,52 @@ pub const PIECE_UNITS: usize = 700;
 pub const PIECE_BREAKS: usize = 2;
 
 /// `text` in the pieces a terminal gets it in, so the program inside shows it whole: joined
-/// they are `text`. A piece too long is cut after its last white space, unless that leaves
-/// less than half of it; one with too many lines, before the line break that is one too many.
+/// they are `text`. A piece too long ends after its last space, unless that leaves less than
+/// half of it. No piece starts or ends at a line break where the text allows it: Codex drops
+/// the line break a paste starts with (measured), so one with too many lines is cut inside
+/// the line that is one too many.
 pub fn pieces(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut rest = text;
     while !rest.is_empty() {
-        let (mut end, mut long) = (rest.len(), false);
-        let (mut units, mut breaks, mut space) = (0, 0, 0);
-        for (i, c) in rest.char_indices() {
-            if c == '\n' {
-                if breaks == PIECE_BREAKS {
-                    end = i;
-                    break;
-                }
-                breaks += 1;
-            }
-            units += c.len_utf16();
-            if units > PIECE_UNITS {
-                (end, long) = (i, true);
-                break;
-            }
-            if c.is_whitespace() {
-                space = i + c.len_utf8();
-            }
-        }
-        if long && space > end / 2 {
-            end = space;
-        }
-        let (piece, tail) = rest.split_at(end);
+        let (piece, tail) = rest.split_at(cut(rest));
         out.push(piece);
         rest = tail;
     }
     out
+}
+
+/// Where the first piece of `rest` ends.
+fn cut(rest: &str) -> usize {
+    let (mut units, mut breaks, mut space, mut line) = (0, 0, 0, 0);
+    // Where the piece must end at the latest, and the place a cut after a space must be past.
+    let mut limit = None;
+    for (i, c) in rest.char_indices() {
+        if c == '\n' {
+            if breaks == PIECE_BREAKS {
+                limit = Some((i, line));
+                break;
+            }
+            breaks += 1;
+            line = i + 1;
+        }
+        units += c.len_utf16();
+        if units > PIECE_UNITS {
+            limit = Some((i, i / 2));
+            break;
+        }
+        if c.is_whitespace() && c != '\n' {
+            space = i + c.len_utf8();
+        }
+    }
+    let Some((end, past)) = limit else { return rest.len() };
+    let apart = |at: &usize| *at > 0 && !rest[..*at].ends_with('\n') && !rest[*at..].starts_with('\n');
+    if space > past && apart(&space) {
+        return space;
+    }
+    // No space to cut after: the nearest place with no line break at either side, and the
+    // limit itself when there is none (lines of one character, or empty).
+    std::iter::once(end).chain(rest[..end].char_indices().rev().map(|(i, _)| i)).find(apart).unwrap_or(end)
 }
 
 fn units(text: &str) -> u64 {
@@ -284,8 +297,8 @@ mod sys {
     };
     use super::{Key, PasteKeys};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, SetForegroundWindow,
-        ShowWindow, SW_RESTORE,
+        GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, PostMessageW,
+        SetForegroundWindow, ShowWindow, SW_RESTORE, WM_COMMAND,
     };
 
     const CF_UNICODETEXT: u32 = 13;
@@ -475,16 +488,29 @@ mod sys {
         unsafe { GetForegroundWindow() == t as HWND }
     }
 
-    /// Pastes, checking once more right before that `t` is still in front.
+    /// The class of the classic console's window, whatever shell runs in it.
+    const CONSOLE: &str = "ConsoleWindowClass";
+    /// "Paste" in the classic console's own menu.
+    const CONSOLE_PASTE: usize = 0xFFF1;
+
+    /// Pastes, checking once more right before that `t` is still in front. The classic
+    /// console is asked through its own menu: with a program such as Claude Code inside it
+    /// takes no paste keys at all (measured: the design, 2026-12-02).
     pub fn paste_into(t: isize, keys: PasteKeys) -> bool {
         const V: u16 = 0x56;
         const INSERT: u16 = 0x2D;
-        is_front(t)
-            && match keys {
-                PasteKeys::CtrlV => chord(&[VK_CONTROL], V),
-                PasteKeys::CtrlShiftV => chord(&[VK_CONTROL, VK_SHIFT], V),
-                PasteKeys::ShiftInsert => chord(&[VK_SHIFT], INSERT),
-            }
+        if !is_front(t) {
+            return false;
+        }
+        if class_name(t).as_deref() == Some(CONSOLE) {
+            // SAFETY: a message posted to a window handle; it fails harmlessly on a dead one.
+            return unsafe { PostMessageW(t as HWND, WM_COMMAND, CONSOLE_PASTE, 0) } != 0;
+        }
+        match keys {
+            PasteKeys::CtrlV => chord(&[VK_CONTROL], V),
+            PasteKeys::CtrlShiftV => chord(&[VK_CONTROL, VK_SHIFT], V),
+            PasteKeys::ShiftInsert => chord(&[VK_SHIFT], INSERT),
+        }
     }
 
     pub fn clipboard_seq() -> u32 {

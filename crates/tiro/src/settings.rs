@@ -112,7 +112,9 @@ pub struct Settings {
 /// `.exe`) or, for the classic console of Windows, whose program is the shell in it, by its
 /// window's class. `None` for every other app. Measured on Windows 11 for Alacritty, Windows
 /// Terminal, the classic console and mintty; WezTerm by its documentation; the others are
-/// names of macOS, where every app pastes with Cmd+V.
+/// names of macOS, where every app pastes with Cmd+V. The classic console's keys are those of
+/// its prompt: [`crate::insert`] pastes into it through its own menu, since a program in it
+/// takes none.
 pub fn terminal_keys(exe: Option<&str>, class: Option<&str>) -> Option<PasteKeys> {
     if class == Some("ConsoleWindowClass") {
         return Some(PasteKeys::CtrlV);

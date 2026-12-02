@@ -33,7 +33,7 @@
 **Files:** Modify `crates/tiro/src/settings.rs`; Test `crates/tiro/tests/voice.rs`.
 
 **Interfaces — Produces:**
-- `pub fn terminal_keys(exe: Option<&str>, class: Option<&str>) -> Option<PasteKeys>`: `exe` compared in lower case without `.exe`. `windowsterminal`, `alacritty`, `wezterm-gui`, `wezterm`, `kitty`, `ghostty`, `warp`, `terminal`, `iterm2` → `CtrlShiftV`; `mintty` → `ShiftInsert`; class `ConsoleWindowClass` → `CtrlV`; else `None`.
+- `pub fn terminal_keys(exe: Option<&str>, class: Option<&str>) -> Option<PasteKeys>`: `exe` compared in lower case without `.exe`. `windowsterminal`, `alacritty`, `wezterm-gui`, `wezterm`, `kitty`, `ghostty`, `warp`, `terminal`, `iterm2` → `CtrlShiftV`; `mintty` → `ShiftInsert`; class `ConsoleWindowClass` → `CtrlV` (its prompt's; `insert` pastes into it through its menu, `WM_COMMAND` 0xFFF1); else `None`.
 - `Settings::terminal: bool`, `#[serde(skip)]`, and `Settings::elevated: bool` (saved, default `false`).
 - `Settings::for_app(&self, exe: Option<&str>, class: Option<&str>) -> Settings`: first the table (`terminal = true`, its keys), then the app's line, which also takes `terminal` and `sin terminal` / `no terminal`.
 
