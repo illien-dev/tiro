@@ -140,8 +140,8 @@ review or a model download is under way:
   back and opens it. Then quit.
 - A restart that comes back as the same version did not work (the installer failed, macOS
   refused the swap). Tiro sees it at start (the version it was restarting into is written in
-  `<home>/updates` before quitting), says so once, and from then on offers that version by
-  opening its release page instead of trying again. *My call.*
+  `<home>/updates` before quitting), says so once, and while that same version runs it only
+  tells of a newer one and opens its release page; a Tiro installed by hand updates itself again. *My call.*
 
 Texts go through `lang.rs` in both languages. `README.md` and `README.es.md` say the internet
 is used once, for the models, and that nothing is sent anywhere: the same pull request corrects

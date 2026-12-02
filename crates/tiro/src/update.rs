@@ -87,10 +87,9 @@ pub fn next(now: &Update, event: &Event, asked: bool) -> Option<Update> {
         UpdateState::Current => Some(Update::Current),
         UpdateState::Available => Some(Update::Available { version, page: page.clone() }),
         UpdateState::Downloading => Some(Update::Downloading { version, done: *done, total: *total }),
-        UpdateState::Ready => match path {
-            Some(path) => Some(Update::Ready { version, path: path.clone(), page: page.clone() }),
-            None => None,
-        },
+        UpdateState::Ready => {
+            path.as_ref().map(|path| Update::Ready { version, path: path.clone(), page: page.clone() })
+        }
         UpdateState::Failed if asked => Some(Update::Failed(message.clone().unwrap_or_default())),
         // Nobody asked: nothing is said, and a download that stopped is not left on screen.
         UpdateState::Failed => {
@@ -128,7 +127,7 @@ pub fn status(store: &Store) -> String {
         Update::Ready { version, .. } => {
             trf("Tiro {} está descargada. Termina lo que tienes en marcha para reiniciar.", &[version])
         }
-        Update::Failed(why) => trf("No se pudo buscar la versión nueva: {}", &[why]),
+        Update::Failed(why) => trf("No se pudo actualizar: {}", &[why]),
     })
 }
 
@@ -289,11 +288,12 @@ pub fn on_event(app: &App, event: &Event) {
     }
     let Some(update) = next(&s.update.get_untracked(), event, asked) else { return };
     // Told once on the floating bar, where the owner is: the dashboard is usually closed.
-    if let Update::Ready { version, .. } = &update {
-        if *w.told.borrow() != *version && !s.dashboard.get_untracked() {
-            w.told.replace(version.clone());
-            app::flash(app, &trf("Tiro {} está lista: reinicia desde la bandeja.", &[version]));
-        }
+    if let Update::Ready { version, .. } = &update
+        && *w.told.borrow() != *version
+        && !s.dashboard.get_untracked()
+    {
+        w.told.replace(version.clone());
+        app::flash(app, &trf("Tiro {} está lista: reinicia desde la bandeja.", &[version]));
     }
     s.update.set(update);
 }

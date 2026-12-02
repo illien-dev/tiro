@@ -48,15 +48,32 @@ Type: filesandordirs; Name: "{app}\runtime"
 Source: "..\target\package\Tiro\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
-; The same value NSH's launch-at-login writes, so the app's own switch shows it on.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "dev.tiro.app"; ValueData: """{app}\Tiro.exe"""; Tasks: startup; Flags: uninsdeletevalue
+; The same value NSH's launch-at-login writes, so the app's own switch shows it on. An update
+; leaves it as the owner has it: they may have turned it off in the app since.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "dev.tiro.app"; ValueData: """{app}\Tiro.exe"""; Tasks: startup; Check: not Updating; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{autoprograms}\Tiro"; Filename: "{app}\Tiro.exe"; IconFilename: "{app}\tiro.ico"; AppUserModelID: "dev.tiro.app"
-Name: "{autodesktop}\Tiro"; Filename: "{app}\Tiro.exe"; IconFilename: "{app}\tiro.ico"; AppUserModelID: "dev.tiro.app"; Tasks: desktopicon
+Name: "{autodesktop}\Tiro"; Filename: "{app}\Tiro.exe"; IconFilename: "{app}\tiro.ico"; AppUserModelID: "dev.tiro.app"; Tasks: desktopicon; Check: not Updating
 
 [Run]
 Filename: "{app}\Tiro.exe"; Description: "{cm:LaunchProgram,Tiro}"; Flags: nowait postinstall skipifsilent
+; An update is silent, so the entry above is skipped: this one opens Tiro again.
+Filename: "{app}\Tiro.exe"; Flags: nowait; Check: Updating
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /IM tiro-engine.exe /F & taskkill /IM llama-server.exe /F"; Flags: runhidden; RunOnceId: "StopEngine"
+
+[Code]
+{ Tiro runs its own installer with /UPDATE to update itself (crates/tiro/src/update.rs):
+  silent, Tiro opened again at the end, and nothing the owner chose since the first install
+  written over. }
+function Updating: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/UPDATE') = 0 then
+      Result := True;
+end;

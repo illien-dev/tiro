@@ -707,7 +707,7 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Tiro {} está descargada. Termina lo que tienes en marcha para reiniciar." => {
             "Tiro {} is downloaded. Finish what is under way to restart."
         }
-        "No se pudo buscar la versión nueva: {}" => "The look for a new version failed: {}",
+        "No se pudo actualizar: {}" => "The update failed: {}",
         "Tiro {} está lista." => "Tiro {} is ready.",
         "Tiro {} ya salió." => "Tiro {} is out.",
         "Reiniciar y actualizar" => "Restart and update",

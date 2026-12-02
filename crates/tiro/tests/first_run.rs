@@ -226,3 +226,60 @@ fn the_window_never_offers_the_quality_level_without_a_dedicated_gpu() -> Result
     assert!(!app.shows("Nivel de calidad") && !has(&app, "Máxima calidad") && !has(&app, "8,5 GB"));
     Ok(())
 }
+
+#[test]
+fn the_settings_say_the_version_and_a_look_that_fails_when_asked_is_told() -> Result<(), String> {
+    let (_one, home) = home();
+    install(&home, VoicePart::Speech);
+    let mut app = Headless::start(EngineConfig {
+        viewport: Size::new(Points(960.0), Points(640.0)),
+        ..EngineConfig::new(Root::of::<Window>())
+    })
+    .unwrap();
+    app.wait_for("Ajustes")?;
+    app.press("Ajustes")?;
+    app.wait_for("Actualizaciones")?;
+    assert!(app.shows(&format!("Tienes Tiro {}.", env!("CARGO_PKG_VERSION"))));
+    assert!(!app.shows("NUEVA VERSIÓN"), "nothing is on offer yet");
+    // No engine is beside this test: the look cannot start, and the owner asked for it.
+    app.press("Buscar ahora")?;
+    app.wait_for("No se pudo actualizar: tiro-engine did not start")?;
+    Ok(())
+}
+
+/// The dashboard with a newer version downloaded, whose installer is not on disk.
+#[component]
+fn Waiting() -> impl IntoElement {
+    let app = tiro::app::start();
+    app.store.update.set(tiro::update::Update::Ready {
+        version: "9.9.9".into(),
+        path: "no-installer-here".into(),
+        page: String::new(),
+    });
+    tiro::ui::dashboard::dashboard(app)
+}
+
+#[test]
+fn a_version_that_waits_is_offered_beside_every_section_and_a_restart_that_cannot_start_keeps_tiro_open(
+) -> Result<(), String> {
+    let (_one, home) = home();
+    install(&home, VoicePart::Speech);
+    let mut app = Headless::start(EngineConfig {
+        viewport: Size::new(Points(960.0), Points(640.0)),
+        ..EngineConfig::new(Root::of::<Waiting>())
+    })
+    .unwrap();
+    app.wait_for("NUEVA VERSIÓN")?;
+    assert!(app.shows("Tiro 9.9.9 está lista."));
+    app.press("Historial")?;
+    app.wait_for("NUEVA VERSIÓN")?;
+    // The installer is gone: Tiro stays, says why, and leaves no word of a restart behind.
+    app.press("Reiniciar y actualizar")?;
+    app.press("Ajustes")?;
+    app.wait_for("Buscar ahora")?;
+    assert!(has(&app, "No se pudo actualizar: "));
+    assert!(!app.shows("NUEVA VERSIÓN"));
+    assert!(!home.join("update-restart").exists());
+    Ok(())
+}
+
