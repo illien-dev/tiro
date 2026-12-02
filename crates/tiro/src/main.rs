@@ -15,6 +15,8 @@ const THEME: &str = include_str!("../theme.json");
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn main() -> impl std::process::Termination {
+    // With the start as administrator on, this start may end here and the elevated one go on.
+    tiro::elevate::at_start();
     platform::run_app(
         platform::AppSource::Rust(
             platform::Root::of::<tiro::App>()

@@ -889,8 +889,8 @@ fn words(app: App) -> impl IntoElement {
 fn settings(app: App) -> impl IntoElement {
     let store = app.store;
     let (a1, a2, a4, a5, a6, a7) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
-    let (b1, b2, b3, b4, b5, b6, b7) =
-        (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
+    let (b1, b2, b3, b4, b5, b6, b7, b8) =
+        (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c1, c2, c3, c4, c5, c6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c7, c8, c9) = (app.clone(), app.clone(), app.clone());
     let shortcuts: Vec<(&'static str, &'static str)> = if cfg!(target_os = "macos") {
@@ -1040,7 +1040,7 @@ fn settings(app: App) -> impl IntoElement {
                         let b7 = b7.clone();
                         row(
                             tr("Teclas para pegar"),
-                            tr("Ctrl+V sirve en casi todo; algunas terminales piden otra."),
+                            tr("Ctrl+V sirve en casi todo. En las terminales que Tiro conoce elige él las teclas."),
                             segmented(
                                 vec![
                                     (PasteKeys::CtrlV, "Ctrl+V"),
@@ -1051,6 +1051,16 @@ fn settings(app: App) -> impl IntoElement {
                                 move |k| app::change_settings(&b7, |s| s.paste_keys = k),
                             ),
                         )
+                    }))
+                    .child(when(|| crate::elevate::can_elevate() || crate::elevate::elevated(None), move || {
+                        let b8 = b8.clone();
+                        row(
+                            tr("Iniciar Tiro como administrador"),
+                            tr("No hace falta. Windows no deja que un programa normal escriba en una ventana abierta como administrador: ahí Tiro deja el texto copiado y lo pegas tú. Actívalo solo si dictas a menudo en ventanas así; Windows pedirá permiso una vez. Tiro, sus modelos y tu programa propio tendrán entonces todos los permisos, y otro programa de tu cuenta podría usar a Tiro para conseguirlos."),
+                            toggle(move || store.settings.with(|s| s.elevated), move || {
+                                app::set_elevated(&b8, !b8.store.settings.with_untracked(|s| s.elevated), true)
+                            }),
+                        )
                     })),
             ),
         ))
@@ -1060,11 +1070,11 @@ fn settings(app: App) -> impl IntoElement {
                 tr("Por aplicación"),
                 view()
                     .gap(px(12.0))
-                    .child(note(tr("Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, revisar, sin revisar, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal).")))
+                    .child(note(tr("Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, revisar, sin revisar, terminal, sin terminal, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal). «terminal» es para un programa con una terminal dentro: el texto largo entra en trozos, para que Claude Code o Codex lo muestren entero.")))
                     .child(area(
                         move || store.settings.with(|s| s.apps.clone()),
                         move |t: &str| app::change_settings(&c4, |s| s.apps = t.to_owned()),
-                        tr("Code: sin pulir, enter\nWindowsTerminal: ctrl+shift+v\nslack: limpio, enter"),
+                        tr("Code: sin pulir, enter\nCursor: terminal\nslack: limpio, enter"),
                     ))
                     .child(row(
                         tr("Programa propio"),

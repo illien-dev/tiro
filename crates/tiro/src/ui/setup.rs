@@ -622,7 +622,7 @@ fn tag(shape: &'static str, name: &'static str, lit: bool) -> impl IntoElement {
 
 fn words(app: App) -> impl IntoElement {
     let store = app.store;
-    let (a, b) = (app.clone(), app.clone());
+    let (a, b, c) = (app.clone(), app.clone(), app.clone());
     let polish = computed(move || store.settings.with(|s| s.polish));
     let mode = move |p: Polish, name: &'static str, about: &'static str| {
         let a = a.clone();
@@ -736,7 +736,16 @@ fn words(app: App) -> impl IntoElement {
                 tr("Ctrl+Enter lo inserta, Esc lo descarta. Sin esto, se pega al terminar."),
                 move || store.settings.with(|s| s.confirm),
                 move || app::change_settings(&b, |s| s.confirm = !s.confirm),
-            )),
+            ))
+            // Asked only of an account that can: an administrator's, not running as one.
+            .when(crate::elevate::can_elevate(), |v| {
+                v.child(check(
+                    tr("Iniciar Tiro como administrador"),
+                    tr("No hace falta. Windows no deja que un programa normal escriba en una ventana abierta como administrador: ahí Tiro deja el texto copiado y lo pegas tú. Actívalo solo si dictas a menudo en ventanas así; Windows pedirá permiso una vez. Tiro, sus modelos y tu programa propio tendrán entonces todos los permisos, y otro programa de tu cuenta podría usar a Tiro para conseguirlos."),
+                    move || store.settings.with(|s| s.elevated),
+                    move || app::set_elevated(&c, !c.store.settings.with_untracked(|s| s.elevated), false),
+                ))
+            }),
         foot(store.setup, view(), onward(store.setup)),
     )
 }

@@ -14,6 +14,9 @@ pub enum Inserted {
     Pasted,
     /// On the clipboard only: no target, the target is gone, or the system refused.
     Copied,
+    /// On the clipboard only: the target was opened as administrator and Tiro was not, so
+    /// Windows gives it none of Tiro's keys.
+    Blocked,
     /// Not even the clipboard took it.
     Failed,
 }
@@ -52,6 +55,70 @@ const RESTORE_AFTER: std::time::Duration = std::time::Duration::from_millis(400)
 /// How long the app gets to take the paste before the key that follows it.
 const AFTER_PASTE: std::time::Duration = std::time::Duration::from_millis(120);
 
+/// The most a piece of a long text holds, in UTF-16 units and in line breaks. Claude Code
+/// folds a paste of more than 800 characters, or of more than two line breaks, into
+/// `[Pasted text #1]`; Codex one of more than 1000 characters (measured: the design, 2026-12-02).
+pub const PIECE_UNITS: usize = 700;
+pub const PIECE_BREAKS: usize = 2;
+
+/// `text` in the pieces a terminal gets it in, so the program inside shows it whole: joined
+/// they are `text`. A piece too long is cut after its last white space, unless that leaves
+/// less than half of it; one with too many lines, before the line break that is one too many.
+pub fn pieces(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let (mut end, mut long) = (rest.len(), false);
+        let (mut units, mut breaks, mut space) = (0, 0, 0);
+        for (i, c) in rest.char_indices() {
+            if c == '\n' {
+                if breaks == PIECE_BREAKS {
+                    end = i;
+                    break;
+                }
+                breaks += 1;
+            }
+            units += c.len_utf16();
+            if units > PIECE_UNITS {
+                (end, long) = (i, true);
+                break;
+            }
+            if c.is_whitespace() {
+                space = i + c.len_utf8();
+            }
+        }
+        if long && space > end / 2 {
+            end = space;
+        }
+        let (piece, tail) = rest.split_at(end);
+        out.push(piece);
+        rest = tail;
+    }
+    out
+}
+
+fn units(text: &str) -> u64 {
+    text.encode_utf16().count() as u64
+}
+
+/// How long the terminal gets to take `piece` before the next one. Codex on Windows gets a
+/// paste as keys and joins what comes too soon after it into one paste: 300 ms after 700
+/// characters joined, 400 ms did not.
+pub fn piece_wait(piece: &str) -> std::time::Duration {
+    std::time::Duration::from_micros(150_000 + 700 * units(piece))
+}
+
+/// How long the app gets to take the paste, whose last piece was `last`, before the key that
+/// follows it. Codex took an Enter 300 ms after 650 characters as a line break, and ran it
+/// at 500 ms.
+pub fn enter_wait(last: &str, terminal: bool) -> std::time::Duration {
+    if terminal {
+        std::time::Duration::from_micros(200_000 + 700 * units(last))
+    } else {
+        AFTER_PASTE
+    }
+}
+
 /// The window (Windows) or app (macOS) that has the focus now, unless it is Tiro's own.
 pub fn remember() -> Option<Target> {
     sys::foreground().map(Target)
@@ -66,6 +133,12 @@ pub fn describe(target: Target) -> Option<String> {
 /// `chrome`): what a line of the settings' `apps` names.
 pub fn exe_name(target: Target) -> Option<String> {
     sys::exe_name(target.0)
+}
+
+/// The class of `target`'s window, which names the classic console of Windows whatever
+/// shell runs in it; `None` on macOS.
+pub fn class_name(target: Target) -> Option<String> {
+    sys::class_name(target.0)
 }
 
 /// The text selected in `target`, taken by copying it; the clipboard is put back as it
@@ -96,16 +169,19 @@ pub fn selection(target: Option<Target>) -> Option<String> {
 /// Pastes `text` into `target` with `keys`, presses `then` after it, and restores the
 /// clipboard; blocks for about half a second, so call it off the UI thread. The text is kept
 /// out of the clipboard's history, and what was on the clipboard comes back only if nobody
-/// copied something else meanwhile.
-pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<Key>) -> Inserted {
+/// copied something else meanwhile. A `terminal` gets a long text in [`pieces`], each after
+/// its [`piece_wait`]: about half a second more for each piece after the first.
+pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<Key>, terminal: bool) -> Inserted {
     let before = sys::clipboard_text();
     if !sys::set_clipboard_text(text, true) {
         return Inserted::Failed;
     }
-    let mine = sys::clipboard_seq();
     let Some(Target(t)) = target else {
         return Inserted::Copied;
     };
+    if sys::blocked(t) {
+        return Inserted::Blocked;
+    }
     // The review window closes as this starts, and the system then activates some other
     // window: let it, then bring the target back, and paste only while it is in front, so
     // the text never lands in a third app.
@@ -123,19 +199,38 @@ pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<
     // The shortcut that asked for this may still be held: its Alt or Shift would turn the
     // paste into another chord.
     sys::wait_modifiers_up();
-    if !ready || !sys::paste_into(t, keys) {
+    if !ready {
         return Inserted::Copied;
     }
+    let parts = if terminal { pieces(text) } else { vec![text] };
+    let whole = parts.len() < 2;
+    for (i, part) in parts.iter().enumerate() {
+        if i > 0 {
+            std::thread::sleep(piece_wait(parts[i - 1]));
+        }
+        if !((whole || sys::set_clipboard_text(part, true)) && sys::paste_into(t, keys)) {
+            // The target left the front between two pieces: the whole text, not a piece of
+            // it, is what the owner finds on the clipboard.
+            if !whole {
+                sys::set_clipboard_text(text, true);
+            }
+            return Inserted::Copied;
+        }
+    }
+    let mine = sys::clipboard_seq();
     if let Some(key) = then {
-        std::thread::sleep(AFTER_PASTE);
+        std::thread::sleep(enter_wait(parts.last().copied().unwrap_or_default(), terminal));
         if sys::is_front(t) {
             sys::press(key);
         }
     }
     std::thread::sleep(RESTORE_AFTER);
-    if let Some(before) = before {
-        if sys::clipboard_seq() == mine {
-            sys::set_clipboard_text(&before, false);
+    if sys::clipboard_seq() == mine {
+        match before {
+            Some(before) => drop(sys::set_clipboard_text(&before, false)),
+            // Nothing to bring back: the text whole rather than its last piece.
+            None if !whole => drop(sys::set_clipboard_text(text, true)),
+            None => {}
         }
     }
     Inserted::Pasted
@@ -206,12 +301,26 @@ mod sys {
             GetWindowThreadProcessId(h, &mut pid);
             // The desktop and the taskbar swallow a paste without a word: no target, so the
             // text is copied and the owner told.
-            let mut class = [0u16; 64];
-            let n = GetClassNameW(h, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
-            let class = String::from_utf16_lossy(&class[..n]);
+            let class = class_name(h as isize).unwrap_or_default();
             let shell = matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd");
             (pid != GetCurrentProcessId() && !shell).then_some(h as isize)
         }
+    }
+
+    pub fn class_name(t: isize) -> Option<String> {
+        let mut class = [0u16; 64];
+        // SAFETY: a buffer of the length given.
+        let n = unsafe { GetClassNameW(t as HWND, class.as_mut_ptr(), class.len() as i32) };
+        (n > 0).then(|| String::from_utf16_lossy(&class[..n as usize]))
+    }
+
+    /// Whether Windows keeps Tiro's keys from `t`: its process runs as administrator and
+    /// Tiro's does not. `SendInput` reports nothing of it.
+    pub fn blocked(t: isize) -> bool {
+        let mut pid = 0;
+        // SAFETY: a query on a window handle.
+        unsafe { GetWindowThreadProcessId(t as HWND, &mut pid) };
+        pid != 0 && crate::elevate::elevated(Some(pid)) && !crate::elevate::elevated(None)
     }
 
     pub fn describe(t: isize) -> Option<String> {
@@ -540,6 +649,14 @@ mod sys {
 
     pub fn exe_name(t: isize) -> Option<String> {
         describe(t)
+    }
+
+    pub fn class_name(_t: isize) -> Option<String> {
+        None
+    }
+
+    pub fn blocked(_t: isize) -> bool {
+        false
     }
 
     pub fn copy_keys() -> bool {

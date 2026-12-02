@@ -100,6 +100,30 @@ pub struct Settings {
     pub best_quality: bool,
     /// The language of the interface; what is dictated is in whichever the models hear.
     pub lang: Lang,
+    /// Start as administrator (Windows), to write into windows opened as administrator
+    /// ([`crate::elevate`]).
+    pub elevated: bool,
+    /// The app the text goes to is a terminal: set by [`Settings::for_app`], never saved.
+    #[serde(skip)]
+    pub terminal: bool,
+}
+
+/// The paste keys of the terminals Tiro knows, by the program's name (`exe`, with or without
+/// `.exe`) or, for the classic console of Windows, whose program is the shell in it, by its
+/// window's class. `None` for every other app. Measured on Windows 11 for Alacritty, Windows
+/// Terminal, the classic console and mintty; WezTerm by its documentation; the others are
+/// names of macOS, where every app pastes with Cmd+V.
+pub fn terminal_keys(exe: Option<&str>, class: Option<&str>) -> Option<PasteKeys> {
+    if class == Some("ConsoleWindowClass") {
+        return Some(PasteKeys::CtrlV);
+    }
+    let exe = exe?.trim().to_lowercase();
+    match exe.trim_end_matches(".exe") {
+        "windowsterminal" | "alacritty" | "wezterm-gui" | "wezterm" | "kitty" | "ghostty" | "warp"
+        | "terminal" | "iterm2" => Some(PasteKeys::CtrlShiftV),
+        "mintty" => Some(PasteKeys::ShiftInsert),
+        _ => None,
+    }
 }
 
 impl Settings {
@@ -115,12 +139,18 @@ impl Settings {
 }
 
 impl Settings {
-    /// These settings as they are for the app whose program is `exe`: its line of `apps`
-    /// names what differs (`sin pulir`, `limpio`, `con formato`, `enter`, `sin enter`,
-    /// `revisar`, `sin revisar`, `ctrl+v`, `ctrl+shift+v`, `shift+insert`; in English `raw`,
-    /// `clean`, `formatted`, `no enter`, `review`, `no review`).
-    pub fn for_app(&self, exe: Option<&str>) -> Settings {
+    /// These settings as they are for the app whose program is `exe` and whose window's
+    /// class is `class`. A terminal Tiro knows ([`terminal_keys`]) brings its paste keys;
+    /// then the app's line of `apps` names what differs (`sin pulir`, `limpio`,
+    /// `con formato`, `enter`, `sin enter`, `revisar`, `sin revisar`, `terminal`,
+    /// `sin terminal`, `ctrl+v`, `ctrl+shift+v`, `shift+insert`; in English `raw`, `clean`,
+    /// `formatted`, `no enter`, `review`, `no review`, `no terminal`).
+    pub fn for_app(&self, exe: Option<&str>, class: Option<&str>) -> Settings {
         let mut s = self.clone();
+        if let Some(keys) = terminal_keys(exe, class) {
+            s.terminal = true;
+            s.paste_keys = keys;
+        }
         let name = |n: &str| n.trim().to_lowercase().trim_end_matches(".exe").to_string();
         let Some(exe) = exe.map(name) else { return s };
         for (_, options) in self.apps.lines().filter_map(|l| l.split_once(':')).filter(|(app, _)| name(app) == exe) {
@@ -133,6 +163,8 @@ impl Settings {
                     "sin enter" | "no enter" => s.auto_submit = false,
                     "revisar" | "review" => s.confirm = true,
                     "sin revisar" | "no review" => s.confirm = false,
+                    "terminal" => s.terminal = true,
+                    "sin terminal" | "no terminal" => s.terminal = false,
                     "ctrl+v" => s.paste_keys = PasteKeys::CtrlV,
                     "ctrl+shift+v" => s.paste_keys = PasteKeys::CtrlShiftV,
                     "shift+insert" => s.paste_keys = PasteKeys::ShiftInsert,
@@ -201,6 +233,8 @@ impl Default for Settings {
             look: Look::System,
             best_quality: false,
             lang: Lang::system(),
+            elevated: false,
+            terminal: false,
         }
     }
 }

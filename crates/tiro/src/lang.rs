@@ -527,12 +527,25 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
             "Presses Enter after every insertion: for chats and assistants."
         }
         "Teclas para pegar" => "Keys that paste",
-        "Ctrl+V sirve en casi todo; algunas terminales piden otra." => "Ctrl+V works almost everywhere; some terminals ask for another.",
-        "Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, revisar, sin revisar, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal)." => {
-            "One line per program, with what changes in it: “Code: raw, enter”. It takes: raw, clean, formatted, enter, no enter, review, no review, ctrl+v, ctrl+shift+v, shift+insert. The name is the program's (Code, chrome, WindowsTerminal)."
+        "Ctrl+V sirve en casi todo. En las terminales que Tiro conoce elige él las teclas." => {
+            "Ctrl+V works almost everywhere. In the terminals Tiro knows it chooses the keys itself."
         }
-        "Code: sin pulir, enter\nWindowsTerminal: ctrl+shift+v\nslack: limpio, enter" => {
-            "Code: raw, enter\nWindowsTerminal: ctrl+shift+v\nslack: clean, enter"
+        "Iniciar Tiro como administrador" => "Start Tiro as administrator",
+        "No hace falta. Windows no deja que un programa normal escriba en una ventana abierta como administrador: ahí Tiro deja el texto copiado y lo pegas tú. Actívalo solo si dictas a menudo en ventanas así; Windows pedirá permiso una vez. Tiro, sus modelos y tu programa propio tendrán entonces todos los permisos, y otro programa de tu cuenta podría usar a Tiro para conseguirlos." => {
+            "Not needed. Windows does not let a normal program write into a window opened as administrator: there Tiro leaves the text copied and you paste it. Turn it on only if you often dictate into such windows; Windows will ask for permission once. Tiro, its models and your own program will then have every permission, and another program of your account could use Tiro to get them."
+        }
+        "Windows no dio el permiso: Tiro sigue como estaba." => "Windows did not give the permission: Tiro stays as it was.",
+        "Listo: vale desde la próxima vez que abras Tiro." => "Done: it applies the next time you open Tiro.",
+        "Copiado: esa ventana se abrió como administrador y Tiro no puede escribir en ella. Pégalo tú." => {
+            "Copied: that window was opened as administrator and Tiro cannot write into it. Paste it yourself."
+        }
+        "En una terminal no se puede cambiar la selección por voz." => "The selection cannot be changed by voice in a terminal.",
+        "Esa orden no se usa en una terminal." => "That order is not used in a terminal.",
+        "Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, revisar, sin revisar, terminal, sin terminal, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal). «terminal» es para un programa con una terminal dentro: el texto largo entra en trozos, para que Claude Code o Codex lo muestren entero." => {
+            "One line per program, with what changes in it: “Code: raw, enter”. It takes: raw, clean, formatted, enter, no enter, review, no review, terminal, no terminal, ctrl+v, ctrl+shift+v, shift+insert. The name is the program's (Code, chrome, WindowsTerminal). “terminal” is for a program with a terminal inside: a long text goes in pieces, so Claude Code or Codex show it whole."
+        }
+        "Code: sin pulir, enter\nCursor: terminal\nslack: limpio, enter" => {
+            "Code: raw, enter\nCursor: terminal\nslack: clean, enter"
         }
         "Programa propio" => "Your own program",
         "La ruta de un programa tuyo: recibe cada texto por su entrada y Tiro usa lo que escriba en su salida." => {

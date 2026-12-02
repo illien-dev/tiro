@@ -3,6 +3,7 @@
 
 use crate::lang::{tr, trf};
 use crate::dictation::{Outcome, Phase, Session};
+use crate::elevate;
 use crate::engine::{Engine, Launch, Msg};
 use crate::history::{Dictation, History};
 use crate::insert::{self, Inserted, Key, Target};
@@ -495,8 +496,7 @@ fn dictate(app: &App, sandbox: bool, raw: bool) {
             app.target.set(target);
             s.target_name.set(target.and_then(insert::describe));
         }
-        let exe = app.target.get().filter(|_| !sandbox).and_then(insert::exe_name);
-        let mut st = s.settings.with_untracked(|st| st.for_app(exe.as_deref()));
+        let mut st = s.settings.with_untracked(|st| for_target(st, app.target.get().filter(|_| !sandbox)));
         if raw {
             st.polish = Polish::Off;
         }
@@ -793,6 +793,28 @@ fn show(app: &App, id: Option<u64>, text: String, other: Option<String>, then: O
     s.review_then.set(then);
 }
 
+/// `st` as it is for the app `target` is: its program and its window's class say whether it
+/// is a terminal Tiro knows, and its line of the settings what differs in it.
+fn for_target(st: &Settings, target: Option<Target>) -> Settings {
+    st.for_app(target.and_then(insert::exe_name).as_deref(), target.and_then(insert::class_name).as_deref())
+}
+
+/// Says where the text ended up when it was not pasted.
+fn tell(app: &App, done: Inserted) {
+    match done {
+        Inserted::Pasted => {}
+        Inserted::Copied if !insert::can_paste() => {
+            flash(app, tr("Copiado. Para pegarlo solo, da a Tiro el permiso de Accesibilidad."))
+        }
+        Inserted::Copied => flash(app, tr("Copiado: pégalo donde quieras.")),
+        Inserted::Blocked => flash(
+            app,
+            tr("Copiado: esa ventana se abrió como administrador y Tiro no puede escribir en ella. Pégalo tú."),
+        ),
+        Inserted::Failed => flash(app, tr("No se pudo copiar el texto.")),
+    }
+}
+
 /// The shortcut that changes by voice the text selected in the app in front: the selection
 /// opens in the review and the dictation that follows is the change; Insert writes the
 /// result over the selection.
@@ -801,6 +823,10 @@ pub fn edit_selection(app: &App) {
         return;
     }
     let target = insert::remember();
+    // The selection is taken with Ctrl+C, which in a terminal interrupts what runs there.
+    if app.store.settings.with_untracked(|st| for_target(st, target)).terminal {
+        return flash(app, tr("En una terminal no se puede cambiar la selección por voz."));
+    }
     let a = app.clone();
     app.root.run(move || spawn(async move {
         let selected = blocking(move || insert::selection(target)).await.ok().flatten();
@@ -813,7 +839,7 @@ pub fn edit_selection(app: &App) {
         let s = &a.store;
         a.target.set(target);
         s.target_name.set(target.and_then(insert::describe));
-        *a.active.borrow_mut() = s.settings.with_untracked(|st| st.for_app(target.and_then(insert::exe_name).as_deref()));
+        *a.active.borrow_mut() = s.settings.with_untracked(|st| for_target(st, target));
         show(&a, None, text, None, None);
         a.session.borrow_mut().open_review();
         sync_phase(&a);
@@ -904,6 +930,13 @@ fn finish(app: &App, outcome: Outcome) {
             let st = app.active.borrow().clone();
             match voice::said(&heard, polished.as_deref(), &st) {
                 Said::Order(key) if sandbox => s.sandbox_text.set(format!("[{}]", key.name())),
+                // Ctrl+Z, Ctrl+Y and Ctrl+A are other orders to what runs in a terminal.
+                Said::Order(key) if st.terminal && matches!(key, Key::Undo | Key::Redo | Key::SelectAll) => {
+                    save(app, heard, None, false);
+                    app.session.borrow_mut().reviewed();
+                    app.target.take();
+                    flash(app, tr("Esa orden no se usa en una terminal."));
+                }
                 Said::Order(key) => {
                     save(app, heard, None, false);
                     app.session.borrow_mut().reviewed();
@@ -1118,13 +1151,11 @@ pub fn paste_last(app: &App) {
         return flash(app, tr("Aún no hay dictados."));
     };
     let target = insert::remember();
-    let keys = app.store.settings.with_untracked(|s| s.paste_keys);
+    let st = app.store.settings.with_untracked(|s| for_target(s, target));
     let a = app.clone();
     app.root.run(move || spawn(async move {
-        let done = blocking(move || insert::insert(target, &text, keys, None)).await;
-        if done.unwrap_or(Inserted::Failed) != Inserted::Pasted {
-            flash(&a, tr("Copiado: pégalo donde quieras."));
-        }
+        let done = blocking(move || insert::insert(target, &text, st.paste_keys, None, st.terminal)).await;
+        tell(&a, done.unwrap_or(Inserted::Failed));
     }));
 }
 
@@ -1169,9 +1200,12 @@ pub fn review(app: &App, action: Review) {
             let a = app.clone();
             let t = text.clone();
             let then = s.review_then.get_untracked();
-            let keys = app.active.borrow().paste_keys;
+            let (keys, terminal) = {
+                let st = app.active.borrow();
+                (st.paste_keys, st.terminal)
+            };
             app.root.run(move || spawn(async move {
-                let done = blocking(move || insert::insert(target, &t, keys, then)).await;
+                let done = blocking(move || insert::insert(target, &t, keys, then, terminal)).await;
                 let done = done.unwrap_or(Inserted::Failed);
                 if let Some(id) = id {
                     let _ = a.history.borrow_mut().update(id, |d| {
@@ -1179,20 +1213,31 @@ pub fn review(app: &App, action: Review) {
                         d.inserted = done == Inserted::Pasted;
                     });
                 }
-                match done {
-                    Inserted::Pasted => {}
-                    Inserted::Copied if !insert::can_paste() => flash(
-                        &a,
-                        tr("Copiado. Para pegarlo solo, da a Tiro el permiso de Accesibilidad."),
-                    ),
-                    Inserted::Copied => flash(&a, tr("Copiado: pégalo donde quieras.")),
-                    Inserted::Failed => flash(&a, tr("No se pudo copiar el texto.")),
-                }
+                tell(&a, done);
                 refresh_history(&a);
             }));
         }
     }
     refresh_history(app);
+}
+
+/// Turns the start as administrator on or off ([`crate::elevate`]): Windows asks the owner
+/// once to turn it on. With `now`, Tiro starts again as administrator at once; the first run
+/// leaves that for the next start, so its steps are not gone through twice.
+pub fn set_elevated(app: &App, on: bool, now: bool) {
+    let a = app.clone();
+    app.root.run(move || spawn(async move {
+        let done = blocking(move || if on { elevate::enable() } else { elevate::disable() }).await;
+        if !done.unwrap_or(false) {
+            return flash(&a, tr("Windows no dio el permiso: Tiro sigue como estaba."));
+        }
+        change_settings(&a, |s| s.elevated = on);
+        if on && now && !elevate::elevated(None) && elevate::restart() {
+            nsh_core::element::desktop::quit();
+        } else if on != elevate::elevated(None) {
+            flash(&a, tr("Listo: vale desde la próxima vez que abras Tiro."));
+        }
+    }));
 }
 
 /// Saves the settings, and applies what changed.

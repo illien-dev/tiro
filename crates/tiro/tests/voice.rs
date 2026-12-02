@@ -139,12 +139,12 @@ fn a_simple_change_needs_no_model() {
 fn an_app_has_its_own_settings() {
     let mut s = Settings::default();
     s.apps = "Code: sin pulir, enter\nWindowsTerminal.exe: ctrl+shift+v, sin revisar".into();
-    let code = s.for_app(Some("code"));
+    let code = s.for_app(Some("code"), None);
     assert_eq!((code.polish, code.auto_submit, code.confirm), (Polish::Off, true, true));
-    let term = s.for_app(Some("windowsterminal"));
+    let term = s.for_app(Some("windowsterminal"), None);
     assert_eq!((term.paste_keys, term.confirm, term.polish), (PasteKeys::CtrlShiftV, false, Polish::Clean));
-    assert_eq!(s.for_app(Some("notepad")), s);
-    assert_eq!(s.for_app(None), s);
+    assert_eq!(s.for_app(Some("notepad"), None), s);
+    assert_eq!(s.for_app(None, None), s);
 }
 
 #[test]
@@ -153,12 +153,71 @@ fn the_rules_of_an_app_are_written_in_english_too() {
     s.apps = "Code: raw, enter, no review\nslack: formatted, no enter\nmail: clean, review".into();
     s.auto_submit = true;
     s.confirm = false;
-    let code = s.for_app(Some("code"));
+    let code = s.for_app(Some("code"), None);
     assert_eq!((code.polish, code.auto_submit, code.confirm), (Polish::Off, true, false));
-    let slack = s.for_app(Some("slack"));
+    let slack = s.for_app(Some("slack"), None);
     assert_eq!((slack.polish, slack.auto_submit), (Polish::Format, false));
-    let mail = s.for_app(Some("mail"));
+    let mail = s.for_app(Some("mail"), None);
     assert_eq!((mail.polish, mail.confirm), (Polish::Clean, true));
+}
+
+#[test]
+fn a_known_terminal_brings_its_paste_keys() {
+    use tiro::settings::terminal_keys;
+    assert_eq!(terminal_keys(Some("alacritty"), None), Some(PasteKeys::CtrlShiftV));
+    assert_eq!(terminal_keys(Some("WindowsTerminal.exe"), None), Some(PasteKeys::CtrlShiftV));
+    assert_eq!(terminal_keys(Some("wezterm-gui"), None), Some(PasteKeys::CtrlShiftV));
+    assert_eq!(terminal_keys(Some("mintty"), None), Some(PasteKeys::ShiftInsert));
+    // The classic console's program is the shell in it: its window's class says what it is.
+    assert_eq!(terminal_keys(Some("cmd"), Some("ConsoleWindowClass")), Some(PasteKeys::CtrlV));
+    assert_eq!(terminal_keys(Some("iTerm2"), None), Some(PasteKeys::CtrlShiftV));
+    assert_eq!(terminal_keys(Some("notepad"), Some("Notepad")), None);
+    assert_eq!(terminal_keys(None, None), None);
+
+    let s = Settings::default();
+    let term = s.for_app(Some("alacritty"), Some("Window Class"));
+    assert_eq!((term.terminal, term.paste_keys), (true, PasteKeys::CtrlShiftV));
+    let console = s.for_app(Some("powershell"), Some("ConsoleWindowClass"));
+    assert_eq!((console.terminal, console.paste_keys), (true, PasteKeys::CtrlV));
+    assert!(!s.for_app(Some("notepad"), Some("Notepad")).terminal);
+}
+
+#[test]
+fn the_line_of_an_app_wins_over_the_table() {
+    let mut s = Settings::default();
+    s.apps = "alacritty: shift+insert\nmintty: sin terminal, ctrl+v\nWindowsTerminal: no terminal".into();
+    let a = s.for_app(Some("alacritty"), None);
+    assert_eq!((a.terminal, a.paste_keys), (true, PasteKeys::ShiftInsert));
+    let m = s.for_app(Some("mintty"), None);
+    assert_eq!((m.terminal, m.paste_keys), (false, PasteKeys::CtrlV));
+    assert!(!s.for_app(Some("windowsterminal"), None).terminal);
+}
+
+#[test]
+fn an_app_can_be_called_a_terminal() {
+    let mut s = Settings::default();
+    s.paste_keys = PasteKeys::CtrlShiftV;
+    s.apps = "Code: terminal\nargoz-app: terminal, shift+insert".into();
+    let code = s.for_app(Some("code"), None);
+    // Its keys stay the owner's: the table knows none for it.
+    assert_eq!((code.terminal, code.paste_keys), (true, PasteKeys::CtrlShiftV));
+    let argoz = s.for_app(Some("argoz-app"), None);
+    assert_eq!((argoz.terminal, argoz.paste_keys), (true, PasteKeys::ShiftInsert));
+}
+
+#[test]
+fn what_the_target_is_never_reaches_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let term = Settings::default().for_app(Some("alacritty"), None);
+    assert!(term.terminal);
+    term.save(&path).unwrap();
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("terminal"));
+    let back = Settings::load(&path);
+    assert!(!back.terminal && !back.elevated);
+    // Settings written before there was a start as administrator.
+    std::fs::write(&path, "{}").unwrap();
+    assert!(!Settings::load(&path).elevated);
 }
 
 #[test]

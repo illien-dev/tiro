@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod dictation;
+pub mod elevate;
 pub mod engine;
 pub mod history;
 pub mod insert;
