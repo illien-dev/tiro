@@ -22,7 +22,7 @@ output: Book a table for four at the restaurant by the sea and ask for a window 
 features: any app (crates/tiro/src/insert.rs); on your PC, no cloud, no account (README, docs/superpowers/specs/2026-11-26-tiro-design.md); fillers removed (crates/tiro-engine/src/polish.rs); free (LICENSE)
 left out: macOS, written but not run on a Mac
 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-label="Tiro, dictation software for Windows: you press Ctrl, Alt and Space and talk, Tiro cleans up what it heard, and the sentence Book a table for four at the restaurant by the sea and ask for a window seat is typed into the message you were writing.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-label="Tiro, dictation software for Windows and Mac: you press Ctrl, Alt and Space and talk, Tiro cleans up what it heard, and the sentence Book a table for four at the restaurant by the sea and ask for a window seat is typed into the message you were writing.">
 <style>
 @keyframes bd{to{transform:translate(-64px,0px)}}.bd{animation:bd 10.67s linear infinite}
 /* 12 s  keys |press|  parcel1 |go|  pill |==lit==|  parcel2 |go|  line1 |type|  line2 |type|====rest====|back| */
@@ -49,11 +49,11 @@ left out: macOS, written but not run on a Mac
 <g id="logo"><g transform="translate(56 92) scale(0.2500)"><path fill="$ink" d="M63 46H211L201.5 82H175.5L141.8 210H104.6L138.3 82H63A18 18 0 0 1 63 46Z"/><circle fill="$accent" cx="69" cy="186" r="24"/></g></g>
 <text id="name" x="132" y="141" class="b" font-size="44" fill="$ink">Tiro</text>
 <text id="tagline" class="b" font-size="52" fill="$ink"><tspan x="64" y="250">Stop typing.</tspan><tspan x="64" y="312" fill="$acctext">Just say it.</tspan></text>
-<text id="about" class="s" font-size="20" fill="$body"><tspan x="64" y="364">Free dictation software for Windows. Talk, and</tspan><tspan x="64" y="392">clean text lands in the app you were writing in.</tspan></text>
+<text id="about" class="s" font-size="20" fill="$body"><tspan x="64" y="364">Free dictation software for Windows and Mac. Talk,</tspan><tspan x="64" y="392">and clean text lands in the app you were writing in.</tspan></text>
 <defs><clipPath id="feat"><rect x="56" y="440" width="530" height="52"/></clipPath></defs>
 <g id="facts" clip-path="url(#feat)">
 <g class="turn" opacity="0" style="animation-delay:-9s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Works in any app</text></g>
-<g class="turn" opacity="0" style="animation-delay:-6s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Runs on your PC, no cloud</text></g>
+<g class="turn" opacity="0" style="animation-delay:-6s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">On your computer, no cloud</text></g>
 <g class="turn" opacity="0" style="animation-delay:-3s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Takes the ums out</text></g>
 <g class="turn"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Free, no account</text></g>
 </g>

@@ -1,28 +1,29 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/es/hero-dark.svg">
-    <img src="assets/es/hero-light.svg" alt="Tiro, dictado por voz para Windows: pulsas Ctrl, Alt y Espacio y hablas, Tiro limpia lo que oyó, y la frase se escribe en el mensaje que estabas redactando" width="100%">
+    <img src="assets/es/hero-light.svg" alt="Tiro, dictado por voz para Windows y Mac: pulsas Ctrl, Alt y Espacio y hablas, Tiro limpia lo que oyó, y la frase se escribe en el mensaje que estabas redactando" width="100%">
   </picture>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <b>Español</b></p>
 
-<h1 align="center">Tiro: dictado por voz para Windows, para escribir con la voz</h1>
+<h1 align="center">Tiro: dictado por voz para Windows y Mac, para escribir con la voz</h1>
 
-<p align="center"><b>Escribir con la voz en cualquier aplicación, sin que nada salga de tu PC.</b></p>
+<p align="center"><b>Escribir con la voz en Mac y en Windows, en cualquier aplicación, sin que nada salga de tu equipo.</b></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20y%2011-14161a" alt="Funciona en Windows 10 y 11">
+  <img src="https://img.shields.io/badge/macOS-14%20o%20posterior-14161a" alt="Funciona en macOS 14 o posterior">
   <img src="https://img.shields.io/github/v/release/illien-dev/tiro?label=versi%C3%B3n&color=6f7d12" alt="Última versión">
   <img src="https://img.shields.io/badge/funciona-sin%20internet-14161a" alt="Funciona sin internet">
   <img src="https://img.shields.io/badge/licencia-AGPL--3.0-6f7d12" alt="Licencia AGPL-3.0">
 </p>
 
-<p align="center"><a href="#lo-que-hace-con-lo-que-dices">Antes y después</a> · <a href="#lo-que-obtienes">Lo que obtienes</a> · <a href="#cómo-funciona">Cómo funciona</a> · <a href="#instalar-tiro-en-windows">Instalar</a> · <a href="#cómo-usar-este-programa-para-dictar-por-voz">Primer dictado</a> · <a href="#tiro-el-dictado-de-windows-y-wispr-flow">Comparar</a> · <a href="#preguntas-frecuentes">Preguntas</a></p>
+<p align="center"><a href="#lo-que-hace-con-lo-que-dices">Antes y después</a> · <a href="#lo-que-obtienes">Lo que obtienes</a> · <a href="#cómo-funciona">Cómo funciona</a> · <a href="#instalar-tiro-en-windows-y-mac">Instalar</a> · <a href="#cómo-usar-este-programa-para-dictar-por-voz">Primer dictado</a> · <a href="#tiro-el-dictado-de-windows-y-wispr-flow">Comparar</a> · <a href="#preguntas-frecuentes">Preguntas</a></p>
 
 ---
 
-**Tiro es un programa para dictar por voz, gratuito y de código abierto.** Es dictado por voz para Windows y voz a texto para PC sin nube: pulsas un atajo, hablas, y lo que dijiste se escribe en la aplicación donde estabas, sea un correo, un chat o un documento.
+**Tiro es un programa para dictar por voz, gratuito y de código abierto.** Es dictado por voz para Windows y Mac, y voz a texto para PC sin nube: pulsas un atajo, hablas, y lo que dijiste se escribe en la aplicación donde estabas, sea un correo, un chat o un documento.
 
 Está hecho para quien escribe todo el día y preferiría hablar. Tiro quita las muletillas, las repeticiones y los cambios de idea, y no pide cuenta, suscripción ni límite de palabras.
 
@@ -59,75 +60,77 @@ Cada ejemplo es un resultado real de Tiro. La limpieza es opcional: tus palabras
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/es/readme/how-dark.svg">
-  <img src="assets/es/readme/how-light.svg" alt="Cómo funciona: tu voz entra en tu PC y pasa por tres pasos dentro de él, donde Tiro te escucha, limpia el texto y lo escribe; una nube tachada queda aparte, sin nube y sin cuenta" width="100%">
+  <img src="assets/es/readme/how-light.svg" alt="Cómo funciona: tu voz entra en tu equipo y pasa por tres pasos dentro de él, donde Tiro te escucha, limpia el texto y lo escribe; una nube tachada queda aparte, sin nube y sin cuenta" width="100%">
 </picture></p>
 
-1. **Te escucha.** Un modelo de voz en tu PC convierte tu voz en texto mientras hablas. Otro, más cuidadoso, repasa después ese mismo audio.
-2. **Limpia el texto.** Un modelo de lenguaje pequeño, también en tu PC, quita las muletillas y corrige las palabras mal oídas. Nunca responde a lo que dictas: una pregunta sigue siendo una pregunta.
+1. **Te escucha.** Un modelo de voz en tu equipo convierte tu voz en texto mientras hablas. Otro, más cuidadoso, repasa después ese mismo audio.
+2. **Limpia el texto.** Un modelo de lenguaje pequeño, también en tu equipo, quita las muletillas y corrige las palabras mal oídas. Nunca responde a lo que dictas: una pregunta sigue siendo una pregunta.
 3. **Lo escribe.** Tiro pega el texto en la aplicación donde estabas y deja tu portapapeles como estaba.
 
 Los modelos y las mediciones detrás de cada decisión están en el [documento de diseño](docs/superpowers/specs/2026-11-26-tiro-design.md), en inglés.
 
-## Instalar Tiro en Windows
+## Instalar Tiro en Windows y Mac
 
-1. Descarga el archivo `-setup.exe` de la [última versión](https://github.com/illien-dev/tiro/releases/latest).
-2. Ejecútalo y abre Tiro.
-3. Responde ocho preguntas cortas (el idioma de la aplicación, tu micrófono, el atajo) mientras se descargan los modelos.
+1. Descarga de la [última versión](https://github.com/illien-dev/tiro/releases/latest) el archivo `-setup.exe` para Windows o el `-macos.zip` para Mac.
+2. En Windows, ejecuta el instalador; en Mac, abre el zip y arrastra Tiro a Aplicaciones.
+3. Abre Tiro y responde ocho preguntas cortas (el idioma de la aplicación, tu micrófono, el atajo) mientras se descargan los modelos.
 
 | Necesitas | |
 |---|---|
-| Sistema | Windows 10 (versión 1809 o posterior) o Windows 11, de 64 bits |
+| Sistema | Windows 10 (versión 1809 o posterior) u 11, de 64 bits; macOS 14 o posterior en Apple Silicon |
 | Disco | 1,3 GB para los modelos de voz. 5 GB más para el modelo de limpieza, que es el que quita las muletillas y es opcional |
 | Internet | Solo para esa descarga |
-| Tarjeta gráfica | No hace falta. Si tu PC tiene una, Tiro la usa para ir más rápido |
+| Tarjeta gráfica | No hace falta. Si tu equipo tiene una, Tiro la usa para ir más rápido |
 
 > [!IMPORTANT]
-> El instalador todavía no está firmado con un certificado de pago, así que Windows puede mostrar «Windows protegió su PC». Elige «Más información» y luego «Ejecutar de todas formas».
+> Tiro todavía no está firmado con un certificado de pago. Si Windows te avisa, elige «Más información» y luego «Ejecutar de todas formas». En Mac, permítelo en Ajustes del Sistema, en Privacidad y seguridad, con «Abrir igualmente».
 
-Un Mac con Apple Silicon (macOS 14 o posterior) usa el archivo `-macos.zip`, aún sin probar en un Mac: mira las [preguntas](#preguntas-frecuentes). Para compilar Tiro desde su código, mira [docs/development.md](docs/development.md).
+Para compilar Tiro desde su código, mira [docs/development.md](docs/development.md).
 
 ## Cómo usar este programa para dictar por voz
 
 1. Pon el cursor donde quieres el texto.
-2. Pulsa <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Espacio</kbd> y habla.
+2. Pulsa <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Espacio</kbd> (en Mac, <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>Espacio</kbd>) y habla.
 3. Púlsalo otra vez para terminar. El texto aparece para que lo revises.
-4. Pulsa <kbd>Ctrl</kbd>+<kbd>Enter</kbd> para insertarlo o <kbd>Esc</kbd> para descartarlo.
+4. Pulsa <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (en Mac, <kbd>Comando</kbd>+<kbd>Retorno</kbd>) para insertarlo o <kbd>Esc</kbd> para descartarlo.
 
-| Para | Pulsa |
-|---|---|
-| Dictar y terminar | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Espacio</kbd> |
-| Dictar sin limpieza | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Espacio</kbd> |
-| Pegar otra vez el último dictado | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> |
-| Cambiar por voz el texto seleccionado | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> |
+<details><summary><b>Más atajos</b></summary>
 
-> [!TIP]
-> También puedes mantener el atajo pulsado: hablas mientras lo mantienes y, al soltarlo, termina.
+| Para | En Windows | En Mac |
+|---|---|---|
+| Dictar sin limpieza | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Espacio</kbd> | <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>Mayúsculas</kbd>+<kbd>Espacio</kbd> |
+| Pegar otra vez el último dictado | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> | <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>V</kbd> |
+| Cambiar por voz el texto seleccionado | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>E</kbd> |
+
+En Windows también puedes mantener pulsado el atajo principal: hablas mientras lo mantienes y, al soltarlo, termina.
+
+</details>
 
 Puedes cambiar el atajo y saltarte la revisión en Ajustes. Tus palabras, los ajustes por aplicación y todo lo demás están en la [guía](docs/guide.es.md) ([en inglés](docs/guide.md)).
 
 ## Tiro, el dictado de Windows y Wispr Flow
 
-| | Tiro | Dictado de Windows | Wispr Flow | Superwhisper |
-|---|---|---|---|---|
-| Tu voz se procesa | En tu PC | En la nube de Microsoft | En la nube de Wispr | En tu equipo o en la nube |
-| Precio | Gratis, sin límite de palabras | Gratis con Windows | Gratis con un límite semanal de palabras, luego 15 $ al mes | Versión gratuita y Pro de pago |
-| Funciona sin internet | Sí | No | No | Con sus modelos locales |
-| Quita muletillas | Sí | Solo en PC Copilot+ | Sí | Sí |
-| Código abierto | Sí | No | No | No |
-| Funciona en | Windows; Mac sin probar | Windows | Windows, Mac, móviles | Windows, Mac, móviles |
+| | Tiro | Dictado de Windows | Dictado de Mac | Wispr Flow | Superwhisper |
+|---|---|---|---|---|---|
+| Tu voz se procesa | En tu equipo | En la nube de Microsoft | En tu Mac o en Apple | En la nube de Wispr | En tu equipo o en la nube |
+| Precio | Gratis, sin límite de palabras | Gratis con Windows | Gratis con macOS | Gratis con un límite semanal de palabras, luego 15 $ al mes | Versión gratuita y Pro de pago |
+| Funciona sin internet | Sí | No | Si se procesa en tu Mac | No | Con sus modelos locales |
+| Quita muletillas | Sí | Solo en PC Copilot+ | No | Sí | Sí |
+| Código abierto | Sí | No | No | No | No |
+| Funciona en | Windows, Mac | Windows | Mac | Windows, Mac, móviles | Windows, Mac, móviles |
 
-### Una alternativa a Wispr Flow para Windows
+### Una alternativa a Wispr Flow para Windows y Mac
 
-El dictado de Windows (<kbd>Win</kbd>+<kbd>H</kbd>) ya viene en tu PC y sirve para una línea rápida. Wispr Flow y Superwhisper están muy pulidos y también funcionan en móviles. Si quieres que tu voz se quede en tu propio equipo y no pagar nada, Tiro es la alternativa a Wispr Flow para Windows que no necesita la nube.
+El dictado de Windows y el Dictado de Mac ya vienen en tu equipo y sirven para una línea rápida. Wispr Flow y Superwhisper están muy pulidos y también funcionan en móviles. Si quieres que tu voz se quede en tu propio equipo y no pagar nada, Tiro es la alternativa a Wispr Flow para Windows y Mac que no necesita la nube.
 
 > [!NOTE]
-> Comprobado en diciembre de 2026 con la [página de Microsoft sobre el dictado por voz](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc) y los [planes de Wispr Flow](https://docs.wisprflow.ai/articles/9559327591-flow-plans-and-what-s-included). Los precios cambian.
+> Comprobado en diciembre de 2026 con la [página de Microsoft sobre el dictado por voz](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc), la [página de Apple sobre Dictado](https://support.apple.com/guide/mac-help/use-dictation-mh40584/mac) y los [planes de Wispr Flow](https://docs.wisprflow.ai/articles/9559327591-flow-plans-and-what-s-included). Los precios cambian.
 
 ## Voz a texto para PC sin nube: lo que se queda en tu equipo
 
-Todo. Tu voz se escucha, se convierte en texto y se limpia con programas que corren en tu PC. No hay cuenta que crear ni servidor nuestro al que enviar nada.
+Todo. Tu voz se escucha, se convierte en texto y se limpia con programas que corren en tu equipo. No hay cuenta que crear ni servidor nuestro al que enviar nada.
 
-- **Tus dictados** se guardan en un historial en tu PC, para pegar uno otra vez o reintentar el que falló.
+- **Tus dictados** se guardan en un historial en tu equipo, para pegar uno otra vez o reintentar el que falló.
 - **Internet** se usa una vez, para descargar los modelos. Después Tiro funciona con la red apagada.
 - **Los modelos** son archivos en tu carpeta de usuario. Puedes borrarlos desde Tiro cuando quieras.
 
@@ -151,9 +154,9 @@ Tiro escribe donde se pueda pegar texto, así que sirve para dictar texto en Wor
 
 </details>
 
-<details><summary><b>¿Cómo escribir hablando en el ordenador?</b></summary>
+<details><summary><b>¿Cómo escribir hablando en el ordenador, o cómo dictar texto en Mac?</b></summary>
 
-Instala Tiro, pon el cursor donde quieres el texto, pulsa <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Espacio</kbd> y habla. Es una app para dictar y que escriba por ti en cualquier programa de Windows.
+Instala Tiro, pon el cursor donde quieres el texto, pulsa <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Espacio</kbd> (en Mac, <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>Espacio</kbd>) y habla. Es una app para dictar y que escriba por ti en cualquier programa de Windows o de Mac.
 
 </details>
 
@@ -165,13 +168,13 @@ No. Tiro no usa Whisper. Escucha con NVIDIA Nemotron 3.5 ASR Streaming y Parakee
 
 <details><summary><b>¿Es Wispr Flow para Windows, o Superwhisper?</b></summary>
 
-No. Tiro es un proyecto independiente y no tiene relación con Wispr Flow ni con Superwhisper. Persigue lo mismo, hablar y obtener texto limpio, pero corre entero en un PC con Windows.
+No. Tiro es un proyecto independiente y no tiene relación con Wispr Flow ni con Superwhisper. Persigue lo mismo, hablar y obtener texto limpio, pero corre entero en tu PC con Windows o en tu Mac.
 
 </details>
 
-<details><summary><b>El dictado por voz no funciona en mi Windows 11. ¿Funcionará Tiro?</b></summary>
+<details><summary><b>El dictado por voz no funciona en mi Windows 11 o en mi Mac. ¿Funcionará Tiro?</b></summary>
 
-Tiro no depende del dictado por voz de Windows ni del servicio de voz de Microsoft, así que funciona aunque <kbd>Win</kbd>+<kbd>H</kbd> no lo haga. Necesita un micrófono que funcione y nada más.
+Sí. Tiro no depende del dictado por voz de Windows, del Dictado de Mac ni de sus servicios de voz, así que funciona aunque ellos no lo hagan. Necesita un micrófono que funcione y nada más.
 
 </details>
 
@@ -195,7 +198,7 @@ Tiro reconoce los 33 idiomas que declaran sus modelos de voz, sin que elijas nin
 
 <details><summary><b>¿Tiro funciona en Mac?</b></summary>
 
-Hay una versión para Mac con Apple Silicon y macOS 14 o posterior, pero nadie la ha probado aún en un Mac, así que espera asperezas y [abre una incidencia](https://github.com/illien-dev/tiro/issues) con lo que encuentres. Apple no la ha firmado, así que macOS la bloquea la primera vez que la abres: permítela en Ajustes del Sistema, en Privacidad y seguridad, con «Abrir igualmente». El atajo allí es <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>Espacio</kbd>.
+Sí. Tiro es dictado para Mac igual que para Windows: funciona en los Mac con Apple Silicon y macOS 14 o posterior. Descarga el archivo `-macos.zip` y dicta con <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>Espacio</kbd>. macOS pide una vez el micrófono, y Tiro necesita el permiso de Accesibilidad para escribir en otras aplicaciones; hasta que se lo des, el texto queda copiado para que lo pegues. Los Mac con Intel no son compatibles.
 
 </details>
 

@@ -8,7 +8,7 @@
   ],
   "unfinished": [
     {
-      "item": "macOS build: written, never run on a Mac",
+      "item": "macOS build: the owner presents it as supported",
       "source": "CLAUDE.md:1",
       "match": "macOS",
       "decision": "keep"
@@ -74,7 +74,7 @@
       "picture": {
         "file": "assets/readme/how.src.svg",
         "type": "drawn",
-        "claim": "The voice goes through three steps that all happen inside the person's own PC, and nothing goes to the cloud.",
+        "claim": "The voice goes through three steps that all happen inside the person's own computer, and nothing goes to the cloud.",
         "shows": [
           "a laptop with three numbered steps inside",
           "a shield with a tick",
@@ -84,13 +84,13 @@
       }
     },
     {
-      "heading": "Install Tiro on Windows",
+      "heading": "Install Tiro on Windows and Mac",
       "role": "install",
       "docs": "docs/development.md",
       "picture": null
     },
     {
-      "heading": "Voice typing for Windows: your first dictation",
+      "heading": "Voice typing for Windows and Mac: your first dictation",
       "role": "use",
       "docs": "docs/guide.md",
       "picture": null

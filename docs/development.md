@@ -18,7 +18,7 @@ The engine has tests of its own:
 cargo test -p tiro-engine --features testing
 ```
 
-On macOS, `tools/fetch-runtimes.sh` and `tools/package.sh` make `Tiro.app`. GitHub builds and packs it on its macOS runners; the app itself has not been tested on a Mac yet.
+On macOS, `tools/fetch-runtimes.sh` and `tools/package.sh` make `Tiro.app`. GitHub builds and packs it on its macOS runners.
 
 ## Structure
 

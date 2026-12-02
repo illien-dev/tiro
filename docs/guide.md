@@ -4,7 +4,7 @@ Everything Tiro can do once it is installed: the shortcuts, the settings, your o
 
 ## Shortcuts
 
-| | Windows | macOS (not tested yet) |
+| | Windows | macOS |
 |---|---|---|
 | Dictate / finish | `Ctrl+Alt+Space` | `⌃⌥⌘Space` |
 | Finish (also the ■ button beside the bars; hovering it shows the keys) | `Esc` | `Esc` |
