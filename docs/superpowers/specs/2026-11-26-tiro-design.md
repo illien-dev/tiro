@@ -368,3 +368,64 @@ as fast on a CPU, where its MTP head makes it twice as fast as models half its s
 quantization (Q4_0 and the QAT files are slower on a CPU), the speculation settings, the
 live model and its quantization. The `bench` mode this document promised is the examples `improve_bench` and
 `asr_bench` of `tiro-engine`.
+
+## Terminals and TUIs (2026-12-02)
+
+The owner dictates into Claude Code and Codex inside Alacritty, and the text never arrived:
+Tiro pasted with Ctrl+V, which Alacritty does not take. A dictation has to land in a terminal
+and in the TUI inside it with nothing set by hand, and without Tiro asking for administrator
+rights. Linux stays a non-goal.
+
+Approaches: a table of the terminals Tiro knows (chosen: a few lines, no dependency, the
+owner's `apps` line still wins); typing the text key by key instead of pasting (Codex takes a
+burst of keys for a paste anyway, a line break runs the line, long texts are slow); asking
+UI Automation what the window is (more code and memory, and the terminals drawn on the GPU
+do not answer).
+
+Measured on this machine with `tools/probe` (Windows 11, Claude Code 2.1.334, Codex 0.171.0):
+
+| Terminal | Ctrl+V | Ctrl+Shift+V | Shift+Insert | Tiro sends |
+|---|---|---|---|---|
+| Alacritty | no | yes | yes | Ctrl+Shift+V |
+| Windows Terminal | yes | yes | yes | Ctrl+Shift+V |
+| Classic console (`ConsoleWindowClass`) | yes | no | yes | Ctrl+V |
+| mintty (Git Bash) | yes | no | yes | Shift+Insert |
+
+- **Known terminals** (`settings::terminal_keys`): by the program's name, or by the window's
+  class for the classic console, whose program is the shell (`cmd`, `powershell`). WezTerm is
+  there by its documentation (Ctrl+Shift+V), not measured. The macOS names (Terminal, iTerm2,
+  Ghostty, kitty, WezTerm, Warp, Alacritty) are there for what follows; all paste with Cmd+V.
+  An `apps` line can say `terminal` or `sin terminal` for a program the table does not know
+  (an editor with a terminal inside, the owner's own app).
+- **In a terminal** (`Settings::terminal`): the paste keys are the table's unless the app's
+  line names others; the shortcut that changes the selection says it does not work there
+  (its Ctrl+C would interrupt what runs, or clear the prompt of Claude Code); the spoken
+  orders "deshaz eso", "rehaz eso" and "selecciona todo" are not pressed (Ctrl+Z, Ctrl+Y and
+  Ctrl+A mean something else there).
+- **A long text is pasted in pieces** (`insert::pieces`). Claude Code folds a paste of more
+  than 800 characters, or of more than two line breaks, into `[Pasted text #1]`; Codex one of
+  more than 1000 characters into `[Pasted Content 1002 chars]`. A piece is 700 UTF-16 units
+  and two line breaks at most, cut after a space. Codex on Windows gets a paste as keys and
+  joins what comes less than about 350 ms after a piece of 700 characters (300 ms joined,
+  400 ms did not), so the wait after a piece is 150 ms plus 0.7 ms per unit of it. Claude Code
+  kept three pieces apart with no wait at all.
+- **Enter after a paste** waits 200 ms plus 0.7 ms per unit of the last piece in a terminal:
+  Codex took an Enter 300 ms after 650 characters as a line break, and ran it at 500 ms.
+  Outside a terminal it stays at 120 ms.
+- **A window opened as administrator** takes no keys from a program that is not (Windows
+  blocks them and reports nothing). Tiro asks whether the target's process is elevated and
+  its own is not (`TokenElevation`); the text then stays on the clipboard and the owner is
+  told why (`Inserted::Blocked`).
+- **Starting as administrator** (`Settings::elevated`, off; Windows, offered only to an
+  account that can elevate, `TokenElevationTypeLimited`): asked in the first run's text step
+  and in the settings, with why in plain words. Turning it on registers a task of the Task
+  Scheduler that runs Tiro with the highest privileges (one confirmation by Windows); every
+  later start that is not elevated hands its arguments over in `<home>/launch` and runs the
+  task, so `tiro --toggle` still reaches the app. Known cost, said in the interface: the
+  engine, the polish server and the owner's program run elevated too, and since Tiro is
+  installed in the owner's folder, another program of theirs could use it to act as
+  administrator. The clean way is `uiAccess` with a signed installer in `Program Files`
+  (code signing is a non-goal above).
+
+Not measured: macOS, WezTerm, a slower machine (the waits are those of this one with a margin
+of about two).
