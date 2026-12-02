@@ -14,6 +14,11 @@ pub mod motion {
     pub const BASE: f32 = 250.0;
     /// A block appearing.
     pub const ENTER: f32 = 600.0;
+    /// A word of the live text arriving, and how far below its place it starts.
+    pub const WORD: f32 = 320.0;
+    pub const WORD_RISE: f32 = 5.0;
+    /// The live text gliding up a line.
+    pub const SCROLL: f32 = 460.0;
     /// Out of the way fast, settling softly.
     pub const OUT: (f32, f32, f32, f32) = (0.2, 0.8, 0.2, 1.0);
     /// What a looping, ambient animation asks of the display at most: they never need 120 Hz.
@@ -29,7 +34,7 @@ pub fn tok(name: &'static str) -> AdaptiveColor {
     t.color(name).unwrap_or(t.foreground)
 }
 
-fn bezier() -> Easing {
+pub fn bezier() -> Easing {
     let (a, b, c, d) = motion::OUT;
     Easing::Bezier(a, b, c, d)
 }
@@ -46,13 +51,19 @@ pub fn pulse(period_ms: f32, delay_ms: f32) -> KeyframeAnimation {
 /// `child`, rising into place `delay_ms` after it appears (still when the system asks for
 /// reduced motion).
 pub fn rise(delay_ms: f32, child: impl IntoElement) -> View {
+    arrive(motion::ENTER, 10.0, delay_ms, child)
+}
+
+/// `child`, fading in over `ms` from `distance` points below its place, `delay_ms` after it
+/// appears (still when the system asks for reduced motion).
+pub fn arrive(ms: f32, distance: f32, delay_ms: f32, child: impl IntoElement) -> View {
     let still = reduce_motion();
     let opacity = animated_value(if still { 1.0 } else { 0.0 });
-    let y = animated_value(if still { 0.0 } else { 10.0 });
+    let y = animated_value(if still { 0.0 } else { distance });
     if !still {
         spawn(async move {
             next_frame().await;
-            let mut t = Timing::new(motion::ENTER, bezier());
+            let mut t = Timing::new(ms, bezier());
             t.delay_ms = delay_ms;
             Animation::parallel([Animation::timing(&opacity, 1.0, t), Animation::timing(&y, 0.0, t)])
                 .start();

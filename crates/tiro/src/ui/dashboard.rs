@@ -899,7 +899,7 @@ fn settings(app: App) -> impl IntoElement {
     let (b1, b2, b3, b4, b5, b6, b7, b8) =
         (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c1, c2, c3, c4, c5, c6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
-    let (c7, c8, c9) = (app.clone(), app.clone(), app.clone());
+    let (c7, c8, c9, c10) = (app.clone(), app.clone(), app.clone(), app.clone());
     let shortcuts: Vec<(&'static str, &'static str)> = if cfg!(target_os = "macos") {
         vec![
             ("ctrl+alt+cmd+space", "⌃⌥⌘Espacio"),
@@ -1009,6 +1009,13 @@ fn settings(app: App) -> impl IntoElement {
                         tr("Lo que suena no llega al micrófono; vuelven al terminar."),
                         toggle(move || store.settings.with(|s| s.mute), move || {
                             app::change_settings(&c2, |s| s.mute = !s.mute)
+                        }),
+                    ))
+                    .child(row(
+                        tr("Texto en vivo"),
+                        tr("Lo que se va oyendo, hasta tres líneas sobre el widget mientras dictas. No se escribe nada hasta que terminas."),
+                        toggle(move || store.settings.with(|s| s.live_text), move || {
+                            app::change_settings(&c10, |s| s.live_text = !s.live_text)
                         }),
                     ))
                     .child(when(|| cfg!(windows), move || {

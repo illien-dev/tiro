@@ -128,6 +128,12 @@ impl Session {
         join(&self.committed, &self.tentative)
     }
 
+    /// The live text in its two parts, for the widget to tell them apart: what is settled,
+    /// and what may still change.
+    pub fn live_parts(&self) -> (String, String) {
+        (self.committed.trim().to_string(), self.tentative.trim().to_string())
+    }
+
     /// Takes an engine message; the outcome when it ends the dictation.
     pub fn on(&mut self, msg: &Msg) -> Option<Outcome> {
         let active = matches!(self.phase, Phase::Recording | Phase::Finishing);

@@ -10,7 +10,7 @@ use crate::settings::{Look, Polish};
 use crate::setup::{self, Step};
 use crate::ui::widgets::{
     MONO, big_keys, check, dot_matrix, icon, icons, key_label, label, mark, PAGE_W, meter_bar, motion, note, pick, spinner,
-    rec_dot, rise, segmented, tok,
+    rec_dot, rise, segmented, tok, toggle,
 };
 use nsh_base::{button, input, theme};
 use nsh_core::element::desktop::{launch_at_login, set_launch_at_login};
@@ -622,7 +622,7 @@ fn tag(shape: &'static str, name: &'static str, lit: bool) -> impl IntoElement {
 
 fn words(app: App) -> impl IntoElement {
     let store = app.store;
-    let (a, b, c) = (app.clone(), app.clone(), app.clone());
+    let (a, b, c, d) = (app.clone(), app.clone(), app.clone(), app.clone());
     let polish = computed(move || store.settings.with(|s| s.polish));
     let mode = move |p: Polish, name: &'static str, about: &'static str| {
         let a = a.clone();
@@ -737,6 +737,7 @@ fn words(app: App) -> impl IntoElement {
                 move || store.settings.with(|s| s.confirm),
                 move || app::change_settings(&b, |s| s.confirm = !s.confirm),
             ))
+            .child(live_text(d))
             // Asked only of an account that can: an administrator's, not running as one.
             .when(crate::elevate::can_elevate(), |v| {
                 v.child(check(
@@ -1334,4 +1335,81 @@ fn ready(app: App) -> impl IntoElement {
             }),
         ),
     )
+}
+
+/// Whether the text heard shows over the widget while dictating, with a small picture of it
+/// that shows the text or not as the switch says.
+fn live_text(app: App) -> impl IntoElement {
+    let store = app.store;
+    let on = move || store.settings.with(|s| s.live_text);
+    let bar = |w: f32, ink: &'static str| view().w(px(w)).h(px(5.0)).rounded(px(2.5)).bg(move || tok(ink));
+    let picture = view()
+        .w(px(150.0))
+        .h(px(84.0))
+        .rounded(px(14.0))
+        .bg(move || theme().background)
+        .items_center()
+        .justify_end()
+        .gap(px(5.0))
+        .pb(px(10.0))
+        .accessibility_elements_hidden(true)
+        .child(
+            view()
+                .w(px(128.0))
+                .px(px(8.0))
+                .py(px(5.0))
+                .rounded(px(8.0))
+                .bg(move || tok("widget"))
+                .opacity(move || if on() { 1.0_f32 } else { 0.0 })
+                .translate_y(move || px(if on() { 0.0 } else { 4.0 }))
+                .transition_all()
+                .duration(motion::BASE)
+                .ease_out()
+                .child(
+                    text(tr("Hola Marta, te escribo para"))
+                        .text_size(px(10.0))
+                        .line_height(px(13.0))
+                        .text_color(move || tok("widget-fg"))
+                        .child(text(tr(" confirmar que")).text_color(move || tok("widget-muted"))),
+                ),
+        )
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(5.0))
+                .h(px(18.0))
+                .pl(px(7.0))
+                .pr(px(3.0))
+                .rounded(px(9.0))
+                .bg(move || tok("widget"))
+                .child(bar(5.0, "widget-rec"))
+                .child(bar(24.0, "widget-dot-off"))
+                .child(view().w(px(12.0)).h(px(12.0)).rounded(px(6.0)).bg(move || tok("widget-button"))),
+        );
+    view()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap(px(16.0))
+        .p(px(14.0))
+        .rounded(px(20.0))
+        .bg(move || theme().secondary)
+        .child(picture)
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(200.0))
+                .gap(px(3.0))
+                .child(
+                    text(tr("Ver el texto mientras hablas"))
+                        .text_size(px(14.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                )
+                .child(note(tr(
+                    "Por si prefieres leer lo que entiende Tiro en lugar de fiarte solo del widget. Se puede cambiar en Ajustes.",
+                ))),
+        )
+        .child(toggle(on, move || app::change_settings(&app, |s| s.live_text = !s.live_text)))
 }

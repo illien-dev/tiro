@@ -20,7 +20,7 @@ use crate::lang::tr;
 use crate::dictation::Phase;
 use nsh_core::desktop::{QuitMode, WindowAttributes, WindowKind, WindowPosition};
 use nsh_core::element::desktop::{
-    displays, on_app_quit, on_reopen, quit, set_quit_mode, set_tray, tray,
+    on_app_quit, on_reopen, quit, set_quit_mode, set_tray, tray,
     window, MenuItem,
 };
 use nsh_core::prelude::*;
@@ -39,15 +39,8 @@ const TRAY_ICON: &str = concat!(
 
 /// Where the bars float: centred near the bottom of the primary display.
 fn overlay_position() -> WindowPosition {
-    let screen = displays().into_iter().find(|d| d.primary);
-    match screen {
-        Some(d) => {
-            let b = d.visible_bounds;
-            WindowPosition::At(point(
-                b.origin.x + (b.size.width - px(ui::overlay::WIDTH)) / 2.0,
-                b.origin.y + b.size.height - px(ui::overlay::HEIGHT) - px(8.0),
-            ))
-        }
+    match ui::overlay::frame(ui::overlay::HEIGHT) {
+        Some(f) => WindowPosition::At(point(f.x.unwrap_or_default(), f.y.unwrap_or_default())),
         None => WindowPosition::Center,
     }
 }
