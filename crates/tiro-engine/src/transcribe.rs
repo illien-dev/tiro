@@ -133,11 +133,22 @@ pub struct Device {
 
 /// The device Parakeet runs on among `devices`: the first discrete GPU, or `None` for the
 /// CPU. An integrated GPU is passed over, as for the polish (`llama.rs`): beside the CPU it
-/// shares its memory with, it was no faster.
+/// shares its memory with, it was no faster. An Apple chip's GPU, which Metal names, is taken
+/// whichever of the two the backend calls it: a Mac has no other.
 pub fn discrete_gpu(devices: &[Device]) -> Option<usize> {
     devices
         .iter()
-        .position(|d| d.device_type == DeviceType::Gpu && d.kind != "cpu")
+        .position(|d| d.kind == "metal" || (d.device_type == DeviceType::Gpu && d.kind != "cpu"))
+}
+
+/// The backends the library may register (`TRANSCRIBE_BACKEND_MASK_*`): the CPU, and with
+/// `gpu` the one a GPU is reached through, Metal on a Mac and Vulkan elsewhere.
+pub fn backends(gpu: bool, mac: bool) -> u32 {
+    match (gpu, mac) {
+        (false, _) => TRANSCRIBE_BACKEND_MASK_CPU,
+        (true, true) => TRANSCRIBE_BACKEND_MASK_CPU | TRANSCRIBE_BACKEND_MASK_METAL,
+        (true, false) => TRANSCRIBE_BACKEND_MASK_CPU | TRANSCRIBE_BACKEND_MASK_VULKAN,
+    }
 }
 
 fn error(failure: VoiceFailure, message: impl Into<String>) -> EngineError {
@@ -421,11 +432,7 @@ unsafe fn start(api: &Api, dir: &Path, gpu: bool) -> Result<(), EngineError> {
     params.artifact_dir = dir.as_ptr();
     // Without `gpu`, CPU only: the Vulkan module is never opened, so no driver code runs.
     // With it, a Vulkan module that cannot load is skipped and the CPU stays (transcribe.h).
-    params.allowed_backends = if gpu {
-        TRANSCRIBE_BACKEND_MASK_CPU | TRANSCRIBE_BACKEND_MASK_VULKAN
-    } else {
-        TRANSCRIBE_BACKEND_MASK_CPU
-    };
+    params.allowed_backends = backends(gpu, cfg!(target_os = "macos"));
     let status = (api.transcribe_init_backends_ex)(&params);
     if status != TRANSCRIBE_OK {
         return Err(error(

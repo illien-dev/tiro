@@ -237,6 +237,8 @@ struct Backend {
     /// What `--gpu` prints: the dedicated GPU's name, and its memory in MiB when known.
     gpu: Option<String>,
     gpu_mib: Option<u64>,
+    /// Whether that memory is the computer's own, as an Apple chip's is: a third line says so.
+    gpu_shared: bool,
     /// The unit of `--keep-warm`.
     keep_warm_unit: Duration,
 }
@@ -272,6 +274,9 @@ pub fn run(options: Options) -> i32 {
             println!("{name}");
             if let Some(mib) = backend.gpu_mib {
                 println!("{mib}");
+                if backend.gpu_shared {
+                    println!("shared");
+                }
             }
         }
         return 0;
@@ -403,12 +408,9 @@ fn backend(options: &Options) -> Result<Backend, String> {
 #[cfg(any(windows, target_os = "macos"))]
 fn real_backend(options: &Options) -> Backend {
     use crate::capture::Microphone;
-    let (home, runtime, threads, best) = (
-        options.home.clone(),
-        options.runtime.clone(),
-        options.threads,
-        options.best,
-    );
+    let (gpu, gpu_mib, gpu_shared) = gpu(options);
+    let best = options.best && takes_quality(gpu_shared, gpu_mib);
+    let (home, runtime, threads) = (options.home.clone(), options.runtime.clone(), options.threads);
     Backend {
         capture: Box::new(Microphone::new()),
         devices: if options.list_devices {
@@ -416,28 +418,66 @@ fn real_backend(options: &Options) -> Backend {
         } else {
             Vec::new()
         },
-        gpu: options.gpu.then(|| dedicated_gpu(&options.runtime)).flatten(),
-        gpu_mib: options
-            .gpu
-            .then(|| crate::llama::probe_gpu_memory(&options.runtime.join("llama").join(crate::llama::EXE)))
-            .flatten(),
+        gpu,
+        gpu_mib,
+        gpu_shared,
         load: Box::new(move || load_models(&home, &runtime, threads, best)),
         polish: Arc::new(LlamaSource {
             home: options.home.clone(),
             runtime: options.runtime.clone(),
             threads: options.threads,
-            best: options.best,
+            best,
         }),
         keep_warm_unit: Duration::from_secs(60),
     }
 }
 
-/// The name of the first dedicated GPU the speech runtime sees, the one the quality
-/// level's models would run on.
-#[cfg(any(windows, target_os = "macos"))]
-fn dedicated_gpu(runtime: &Path) -> Option<String> {
-    let devices = crate::transcribe::Runtime::load(&runtime.join("transcribe"), true).ok()?.devices();
-    crate::transcribe::discrete_gpu(&devices).map(|i| devices[i].description.clone())
+/// The GPU the quality level's models would run on: its name, its memory in MiB, and whether
+/// that memory is the computer's own. Asked only for `--gpu`: the first dedicated GPU the
+/// speech runtime sees, with the memory the polish server tells of it.
+#[cfg(windows)]
+fn gpu(options: &Options) -> (Option<String>, Option<u64>, bool) {
+    if !options.gpu {
+        return (None, None, false);
+    }
+    let devices = crate::transcribe::Runtime::load(&options.runtime.join("transcribe"), true)
+        .map(|runtime| runtime.devices())
+        .unwrap_or_default();
+    let name = crate::transcribe::discrete_gpu(&devices).map(|i| devices[i].description.clone());
+    let exe = options.runtime.join("llama").join(crate::llama::EXE);
+    (name, crate::llama::probe_gpu_memory(&exe), false)
+}
+
+/// On a Mac it is the chip itself, with the memory of the computer ([`apple_chip`]). Asked at
+/// every start, since [`takes_quality`] goes by it: the system answers at once.
+#[cfg(target_os = "macos")]
+fn gpu(_options: &Options) -> (Option<String>, Option<u64>, bool) {
+    let said = std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", "machdep.cpu.brand_string", "hw.memsize"])
+        .output()
+        .ok();
+    match said.and_then(|out| apple_chip(&String::from_utf8_lossy(&out.stdout))) {
+        Some((name, mib)) => (Some(name), Some(mib), true),
+        None => (None, None, false),
+    }
+}
+
+/// An Apple chip's name and its Mac's memory in MiB, from what
+/// `sysctl -n machdep.cpu.brand_string hw.memsize` says: the name, then the memory in bytes.
+/// `None` for another processor, or for an answer that is not those two lines.
+pub fn apple_chip(said: &str) -> Option<(String, u64)> {
+    let mut lines = said.lines().map(str::trim);
+    let name = lines.next().filter(|name| name.starts_with("Apple "))?;
+    let bytes: u64 = lines.next()?.parse().ok()?;
+    Some((name.to_string(), bytes >> 20))
+}
+
+/// Whether the quality level's models are loaded when asked for. On a GPU with memory of its
+/// own they are tried: one too small fails to load and the fast models stay. Memory that is
+/// the computer's own (`shared`) never fails, it takes the room of everything else, so there
+/// the level needs [`manifest::QUALITY_SHARED_MIB`].
+pub fn takes_quality(shared: bool, mib: Option<u64>) -> bool {
+    !shared || mib >= Some(manifest::QUALITY_SHARED_MIB)
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -528,7 +568,10 @@ fn load_models(home: &Path, runtime: &Path, threads: u32, best: bool) -> Result<
         });
     }
     let trial = GpuTrial::new(home);
-    let gpu = trial.begin();
+    // A Mac's speech stays on the processor, where it was measured, unless the quality level
+    // asks for the chip's GPU.
+    let quality = best && manifest::installed(home, VoicePart::Quality);
+    let gpu = (quality || !cfg!(target_os = "macos")) && trial.begin();
     let runtime = crate::transcribe::Runtime::load(&runtime.join("transcribe"), gpu)?;
     let (streamer, nemotron) = runtime.nemotron(
         &manifest::model_path(home, VoicePart::Speech, "nemotron"),
@@ -538,7 +581,7 @@ fn load_models(home: &Path, runtime: &Path, threads: u32, best: bool) -> Result<
         &manifest::model_path(home, VoicePart::Speech, "parakeet"),
         threads,
     )?;
-    let cohere = (best && manifest::installed(home, VoicePart::Quality))
+    let cohere = quality
         .then(|| runtime.on_gpu(&manifest::model_path(home, VoicePart::Quality, "cohere"), threads))
         .flatten();
     trial.finished();
@@ -1416,6 +1459,7 @@ mod script {
         devices: Vec<String>,
         gpu: Option<String>,
         gpu_mib: Option<u64>,
+        gpu_shared: bool,
     }
 
     #[derive(Debug, Deserialize)]
@@ -1464,7 +1508,7 @@ mod script {
         let polish_start = Duration::from_millis(script.polish_start_ms);
         let devices = script.devices.clone();
         let gpu = script.gpu.clone();
-        let gpu_mib = script.gpu_mib;
+        let (gpu_mib, gpu_shared) = (script.gpu_mib, script.gpu_shared);
         let capture: Box<dyn Capture> = match script.exit_at_start.clone() {
             Some(marker) => Box::new(ExitAtStart {
                 inner: capture,
@@ -1479,6 +1523,7 @@ mod script {
             devices,
             gpu,
             gpu_mib,
+            gpu_shared,
             keep_warm_unit: Duration::from_secs(1),
         })
     }

@@ -115,6 +115,55 @@ fn a_dedicated_gpu_that_holds_it_is_offered_the_quality_level() -> Result<(), St
     Ok(())
 }
 
+/// A Mac has no card: its chip runs the models on the memory of the computer.
+#[test]
+fn a_mac_with_24_gb_is_offered_the_quality_level_on_its_chip() -> Result<(), String> {
+    let (_one, home) = home(serde_json::json!({ "gpu": "Apple M2 Pro", "gpu_mib": 24576, "gpu_shared": true }));
+    let mut app = start_at("PASO 6 DE 8");
+    app.wait_for("Apple M2 Pro detectado · 24 GB de memoria")?;
+    assert!(app.shows("Tu Mac puede con más"));
+    assert!(app.shows("Recomendado") && app.shows("Usa tu chip M") && !app.shows("Usa la GPU"));
+    // The times were measured on a card: a Mac is told its own, as the estimate they are.
+    assert!(has(&app, "(estimado)") && !has(&app, "Radeon") && !has(&app, "GPU"));
+    app.press("label:Máxima calidad")?;
+    app.wait_for("text:/^Descarga: 14,9 GB/")?;
+    assert!(settings(&home).best_quality);
+    Ok(())
+}
+
+#[test]
+fn a_mac_with_16_gb_is_told_the_quality_level_needs_24() -> Result<(), String> {
+    let (_one, home) = home(serde_json::json!({ "gpu": "Apple M1", "gpu_mib": 16384, "gpu_shared": true }));
+    tiro::settings::Settings { best_quality: true, ..spanish() }.save(&home.join("settings.json")).unwrap();
+    let mut app = start_at("PASO 6 DE 8");
+    app.wait_for("Apple M1 detectado · 16 GB de memoria")?;
+    assert!(app.shows("Los modelos para tu Mac"));
+    assert!(app.shows("Necesita 24 GB") && !app.shows("Usa tu chip M") && !app.shows("Necesita 12 GB"));
+    assert!(has(&app, "(estimado)") && !has(&app, "tarjeta") && !has(&app, "GPU"));
+    app.wait_for("text:/^Descarga: 6,4 GB/")?;
+    Ok(())
+}
+
+#[test]
+fn the_window_names_the_chip_of_a_mac_and_not_a_gpu() -> Result<(), String> {
+    use tiro_engine::types::VoicePart::{Polish, Speech};
+    let (_one, home) = home(serde_json::json!({ "gpu": "Apple M2 Pro", "gpu_mib": 24576, "gpu_shared": true }));
+    install(&home, Speech);
+    install(&home, Polish);
+    let mut app = Headless::start(EngineConfig {
+        viewport: Size::new(Points(960.0), Points(640.0)),
+        ..EngineConfig::new(Root::of::<Window>())
+    })
+    .unwrap();
+    app.wait_for("Modelos")?;
+    app.press("Modelos")?;
+    app.wait_for("Apple M2 Pro · 24 GB de memoria")?;
+    assert!(app.shows("Nivel de calidad") && app.shows("Descargar · 8,5 GB"));
+    assert!(has(&app, "en tu chip") && has(&app, "Máxima calidad, para un Mac con 24 GB"));
+    assert!(!has(&app, "GPU"));
+    Ok(())
+}
+
 #[test]
 fn a_dedicated_gpu_too_small_for_it_is_not() -> Result<(), String> {
     let (_one, home) = home(serde_json::json!({ "gpu": "Radeon de prueba", "gpu_mib": 8176 }));

@@ -338,7 +338,7 @@ pub fn check_models(app: &App) {
     app.store.quality_installed.set(installed(VoicePart::Quality));
 }
 
-/// Whether this computer has a dedicated GPU, asked of the engine.
+/// Whether this computer has a dedicated GPU or an Apple chip, asked of the engine.
 pub fn ask_gpu(app: &App) {
     let gpu = app.store.gpu;
     let launch = launch(&app.store.settings.get_untracked());
@@ -361,9 +361,16 @@ pub fn installed(s: &Store, part: VoicePart) -> bool {
     }
 }
 
-/// Whether the quality level is offered here: only with a dedicated GPU that holds it.
+/// Whether the quality level is offered here: only with a dedicated GPU that holds it, or
+/// on a Mac with memory enough.
 pub fn offers_quality(s: &Store) -> bool {
     s.gpu.with(|g| g.as_ref().is_some_and(|g| g.holds_quality()))
+}
+
+/// Whether this is a Mac with an Apple chip, which runs the models on the computer's own
+/// memory: it is spoken to of its chip and its memory, not of a graphics card.
+pub fn on_apple_chip(s: &Store) -> bool {
+    s.gpu.with(|g| g.as_ref().is_some_and(|g| g.shared))
 }
 
 /// The parts the owner's choices need ([`setup::parts`]).

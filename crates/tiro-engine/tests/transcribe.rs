@@ -1,6 +1,6 @@
 use tiro_engine::types::VoiceFailure;
 use tiro_engine::transcribe::{
-    discrete_gpu, language_tag, pick_language, stream_threads, threads, threads_of, usable_cpus,
+    backends, discrete_gpu, language_tag, pick_language, stream_threads, threads, threads_of, usable_cpus,
     Device, DeviceType, Runtime,
 };
 use tiro_engine::worker::GpuTrial;
@@ -179,4 +179,21 @@ fn starts_on_the_gpu_that_never_finish_turn_it_off_and_a_finished_one_clears_the
     );
     std::fs::remove_file(home.path().join("voice").join("gpu-trial")).unwrap();
     assert!(trial.begin());
+}
+
+/// A Mac has no card of its own: the chip's GPU, which Metal names, takes the models a
+/// dedicated card takes elsewhere, whichever of the two kinds of GPU the backend calls it.
+#[test]
+fn an_apple_chips_own_gpu_takes_the_final_pass() {
+    let devices = [device("cpu", DeviceType::Cpu), device("metal", DeviceType::IntegratedGpu)];
+    assert_eq!(discrete_gpu(&devices), Some(1));
+    assert_eq!(discrete_gpu(&[device("metal", DeviceType::Gpu)]), Some(0));
+}
+
+#[test]
+fn the_gpu_backend_asked_for_is_metal_on_a_mac_and_vulkan_elsewhere() {
+    assert_eq!(backends(false, false), 0x1);
+    assert_eq!(backends(false, true), 0x1);
+    assert_eq!(backends(true, false), 0x1 | 0x4);
+    assert_eq!(backends(true, true), 0x1 | 0x2);
 }

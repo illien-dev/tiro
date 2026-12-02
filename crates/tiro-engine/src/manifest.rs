@@ -80,6 +80,13 @@ const POLISH: &[ModelFile] = &[
     },
 ];
 
+/// The memory, in MiB, a Mac needs for the quality level. Its memory is one for the system,
+/// the apps and the models, and macOS lends the chip's GPU about three quarters of it: with
+/// 24 GB the 8.5 GB of the level's files and the fast models beside them leave the rest of
+/// the computer room, with 16 GB or 18 GB they do not. Taken from the files' sizes, not
+/// measured on one.
+pub const QUALITY_SHARED_MIB: u64 = 24_000;
+
 /// The polish model of the quality level, and its multi-token-prediction head.
 pub const QUALITY_MODEL: &str = "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf";
 pub const QUALITY_DRAFT: &str = "mtp-gemma-4-12B-it-qat.gguf";

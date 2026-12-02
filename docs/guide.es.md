@@ -50,7 +50,7 @@ Claro, oscuro o el del sistema, en Ajustes. El indicador flotante lleva el contr
 
 ## Primer arranque y modelos
 
-La primera vez, Tiro pregunta en ocho pasos por el idioma de la interfaz (español o inglés), el micrófono, el atajo y qué hacer con el texto, y descarga los modelos: unos 1,3 GB para la voz y 5 GB para la limpieza, que es opcional. Si el equipo tiene una tarjeta gráfica dedicada con 12 GB de memoria o más, ofrece además un nivel de máxima calidad (8,5 GB más); sin ella no lo ofrece.
+La primera vez, Tiro pregunta en ocho pasos por el idioma de la interfaz (español o inglés), el micrófono, el atajo y qué hacer con el texto, y descarga los modelos: unos 1,3 GB para la voz y 5 GB para la limpieza, que es opcional. Si el PC tiene una tarjeta gráfica dedicada con 12 GB de memoria o más, o el Mac tiene 24 GB de memoria o más, ofrece además un nivel de máxima calidad (8,5 GB más); si no, no lo ofrece. En un Mac ese nivel corre en el propio chip de Apple, que comparte la memoria del equipo con todo lo demás: por eso pide más.
 
 Al dictar, Tiro reconoce los 33 idiomas que declaran sus modelos, sin elegir ninguno (su calidad se midió en español e inglés). La configuración se puede repetir desde **Ajustes → Sistema**, y los modelos se gestionan después en **Modelos**.
 

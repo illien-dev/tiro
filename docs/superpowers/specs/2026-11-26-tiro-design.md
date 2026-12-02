@@ -41,9 +41,10 @@ public.
   - The microphone step listens with no model: `tiro-engine --meter [--device <name>]` sends
     the bands until its input closes.
   - The models step asks the engine for the dedicated GPU and its memory (`--gpu`: the name,
-    then the MiB, from `llama-server --list-devices`). The quality level is shown as a
-    choice only when there is one with 11 000 MiB or more (a 12 GB card; taken from the
-    sizes of the files, not measured on such a card); otherwise it is shown as not for this
+    then the MiB, from `llama-server --list-devices`; on a Mac, the chip and the computer's
+    memory). The quality level is shown as a choice only when there is one with 11 000 MiB
+    or more (a 12 GB card), or a Mac with 24 000 MiB or more (both taken from the sizes of
+    the files, not measured on such a computer); otherwise it is shown as not for this
     computer and never downloaded, whatever the settings say.
   - The download brings what the choices need, one part after another (`app::download_plan`):
     the voice always, the polish unless the text is left as heard, the quality level on top
@@ -353,6 +354,22 @@ Measured in `docs/reports/2026-12-cpu-speed.md`, on four laptop-like cores: a di
   asks the engine for the GPU (`--gpu`) and shows the level, its download and its choice
   (`Settings::best_quality`) only when there is one: on a CPU these models are several times
   slower than the fast ones.
+- **On a Mac the quality level runs on the chip, from 24 GB of memory.** An Apple chip has no
+  card: its GPU works on the memory of the computer, which Metal reaches (`-ngl 99` for the
+  polish with no device named, `TRANSCRIBE_BACKEND_MASK_METAL` for Cohere; the fast level's
+  speech stays on the processor). `--gpu` prints there the chip's name, the Mac's memory in
+  MiB and a third line, `shared` (`sysctl -n machdep.cpu.brand_string hw.memsize`). With
+  shared memory nothing fails when it is short, the rest of the computer just loses its room,
+  so the rule is a number and both sides apply it (`manifest::QUALITY_SHARED_MIB`, 24 000
+  MiB): the app does not offer the level under it and the worker does not load it
+  (`worker::takes_quality`), whatever the settings say. It is the memory that decides, not
+  the generation: an M1 with 16 GB is out, an M1 Pro with 32 GB is in. The rule comes from
+  the files' sizes and from macOS lending Metal about three quarters of the memory; it was
+  not measured on a Mac. Nor were the times the models step shows there, which it calls
+  estimates: the card's times (0.4 s and 1.0 s on a Radeon RX 7900 XTX) by what llama.cpp's
+  public tables give each machine on the same model (Llama 2 7B Q4_0, tokens written per
+  second: 136 to 144 on that card with Vulkan, 31 to 38 on an M1 to M3 Pro, 61 to 66 on an
+  M1 to M3 Max, 22 on an M2 with 24 GB), so about 1.5 s and 4 s on a Pro chip.
 - **The worker runs above normal priority** on Windows (`worker::above_the_other_programs`).
   With another program on every CPU (32 busy processes on 32 logical CPUs), the text of a
   16 s dictation had not come five minutes after the stop at normal priority, with 8, 4 or 2
