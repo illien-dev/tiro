@@ -14,9 +14,10 @@ pub mod settings;
 pub mod setup;
 pub mod sound;
 pub mod ui;
+pub mod update;
 pub mod voice;
 
-use crate::lang::tr;
+use crate::lang::{tr, trf};
 use crate::dictation::Phase;
 use nsh_core::desktop::{QuitMode, WindowAttributes, WindowKind, WindowPosition};
 use nsh_core::element::desktop::{
@@ -58,6 +59,14 @@ pub fn App() -> impl IntoElement {
     let app = app::start();
     let store = app.store;
     app::register_shortcut(&app);
+    update::start(&app);
+    // Opening Tiro looks for a newer version, unless a look was made a moment ago.
+    let opened = app.clone();
+    effect(move || {
+        if store.dashboard.get() {
+            update::on_open(&opened);
+        }
+    });
 
     // The dashboard opens at the first run, while the voice models are missing, and when the
     // owner opens Tiro again (a second launch, the Dock); a start at login stays in the tray.
@@ -83,24 +92,34 @@ pub fn App() -> impl IntoElement {
         }
     });
 
-    let (t1, t2, t3) = (app.clone(), app.clone(), app.clone());
+    let (t1, t2, t3, t4) = (app.clone(), app.clone(), app.clone(), app.clone());
     // Set again when the interface's language changes: its texts are made in it.
     let lang = computed(move || store.settings.with(|s| s.lang));
+    // The version that waits for a restart: the menu's first entry.
+    let waiting = computed(move || {
+        store.update.with(|u| match u {
+            update::Update::Ready { version, .. } => Some(version.clone()),
+            _ => None,
+        })
+    });
     effect(move || {
         lang.get();
-        let (t1, t3) = (t1.clone(), t3.clone());
+        let (t1, t3, t4) = (t1.clone(), t3.clone(), t4.clone());
+        let restart = waiting.get().map(|version| {
+            MenuItem::new(trf("Reiniciar para actualizar a {}", &[&version])).on_select(move || update::restart(&t4))
+        });
         set_tray(
             tray()
                 .icon(TRAY_ICON)
                 .tooltip(tr("Tiro: dictado local"))
                 .on_click(move |_| store.dashboard.set(true))
-                .menu([
+                .menu(restart.into_iter().chain([
                     MenuItem::new(tr("Abrir Tiro")).on_select(move || store.dashboard.set(true)),
                     MenuItem::new(tr("Dictar / terminar")).on_select(move || app::toggle(&t1, false)),
                     MenuItem::new(tr("Pegar el último dictado")).on_select(move || app::paste_last(&t3)),
                     MenuItem::separator(),
                     MenuItem::new(tr("Salir")).on_select(quit),
-                ]),
+                ])),
         );
     });
     on_app_quit(move || {

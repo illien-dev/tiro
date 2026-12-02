@@ -79,7 +79,7 @@ The models and the measurements behind each choice are in the [design document](
 |---|---|
 | System | Windows 10 (version 1809 or later) or 11, 64-bit; macOS 14 or later on Apple Silicon |
 | Disk | 1.3 GB for the voice models. 5 GB more for the cleanup model, which is what takes out fillers and is optional |
-| Internet | Only for that download |
+| Internet | For that download, and to look for new versions of Tiro |
 | Graphics card | Not needed. If your computer has one, Tiro uses it to go faster |
 
 > [!IMPORTANT]
@@ -131,7 +131,7 @@ Windows voice typing and Mac Dictation come with your computer and are fine for 
 Everything. Your voice is heard, turned into text and cleaned up by programs running on your computer. There is no account to create and no server of ours to send anything to.
 
 - **Your dictations** are kept in a history on your computer, so you can paste one again or retry one that failed.
-- **The internet** is used once, to download the models. After that Tiro works with the network off.
+- **The internet** is used to download the models, once, and to ask GitHub every hour whether there is a new version of Tiro, which you can turn off in the settings. Nothing you say is sent, and Tiro works with the network off.
 - **The models** are files in your user folder. You can delete them from Tiro at any time.
 
 ## Questions people ask
@@ -144,7 +144,7 @@ Yes. It is free dictation software with no trial, no word limit and no paid tier
 
 <details><summary><b>Is there offline speech to text for Windows and Mac?</b></summary>
 
-Yes, this is it. Once the models are downloaded, Tiro works with the network off, as voice to text for PC and as a voice typing Mac app: nothing is sent anywhere.
+Yes, this is it. Once the models are downloaded, Tiro works with the network off, as voice to text for PC and as a voice typing Mac app: nothing you say is sent anywhere.
 
 </details>
 

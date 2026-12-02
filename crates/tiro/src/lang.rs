@@ -682,6 +682,39 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Faltan los modelos: ábrelos en Tiro para descargarlos." => "The models are missing: open Tiro to download them.",
         "La grabación pasó de 10 minutos." => "The recording went over 10 minutes.",
         "Algo falló al dictar." => "Something failed while dictating.",
+        // Updates of Tiro itself.
+        "Reiniciar para actualizar a {}" => "Restart to update to {}",
+        "Tiro {} está lista: reinicia desde la bandeja." => "Tiro {} is ready: restart from the tray.",
+        "No se pudo instalar Tiro {}. Descárgalo desde Ajustes." => {
+            "Tiro {} could not be installed. Download it from Settings."
+        }
+        "NUEVA VERSIÓN" => "NEW VERSION",
+        "Actualizaciones" => "Updates",
+        "Buscar actualizaciones" => "Look for updates",
+        "Tiro pregunta a GitHub cada hora si hay una versión nueva y la descarga. Nunca se reinicia solo." => {
+            "Tiro asks GitHub every hour for a new version and downloads it. It never restarts by itself."
+        }
+        "Tienes Tiro {}." => "You have Tiro {}.",
+        "Buscando una versión nueva…" => "Looking for a new version…",
+        "Tienes Tiro {}, la última versión." => "You have Tiro {}, the latest version.",
+        "Tiro {} ya salió. Este Tiro no se instala solo: descárgala de su página." => {
+            "Tiro {} is out. This Tiro does not install itself: download it from its page."
+        }
+        "Descargando Tiro {}: {} %" => "Downloading Tiro {}: {}%",
+        "Tiro {} está descargada. Se instala cuando reinicies." => {
+            "Tiro {} is downloaded. It is installed when you restart."
+        }
+        "Tiro {} está descargada. Termina lo que tienes en marcha para reiniciar." => {
+            "Tiro {} is downloaded. Finish what is under way to restart."
+        }
+        "No se pudo buscar la versión nueva: {}" => "The look for a new version failed: {}",
+        "Tiro {} está lista." => "Tiro {} is ready.",
+        "Tiro {} ya salió." => "Tiro {} is out.",
+        "Reiniciar y actualizar" => "Restart and update",
+        "Ver la versión" => "See the version",
+        "Buscando…" => "Looking…",
+        "Descargando…" => "Downloading…",
+        "Buscar ahora" => "Look now",
         _ => es,
     }
 }
