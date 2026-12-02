@@ -1,0 +1,110 @@
+{
+  "picture:demo.src.svg": {
+    "sha": "8fda4364dd53d860",
+    "pass": true,
+    "answer": "How spoken words become cleaned-up typed text: a left panel 'What you said' with a raw, rambling sentence, and a right panel 'What Tiro types' with the tidy result. 'um so like' is struck through, then 'you know'; the right panel types 'I can't make it on Tuesday. Can we move it to Thursday?'.",
+    "why": "The blind judge saw the fillers ('um so like', 'you know') struck through in 'What you said' and the tidy sentence typed under 'What Tiro types'. Only side details were unclear: the unlabelled badge and which app receives the text."
+  },
+  "section:What it does to what you say": {
+    "sha": "4e70f7d6f46e6b98",
+    "pass": true,
+    "answer": "Before typing, Tiro does three things: it removes fillers and repeats, keeps only the last version when you change your mind, and corrects a misheard word. Each has a before-and-after example, said to be real results. Cleanup is optional.",
+    "why": "The reader understood that Tiro removes fillers and types the cleaned sentence, and said the picture shows the same sentence as the text. They noted the picture draws only the first of the three cleanups."
+  },
+  "picture:features.src.svg": {
+    "sha": "c10b0a1f599c46fd",
+    "pass": true,
+    "answer": "Four features shown as side-by-side cards: 'Review first', 'Your own words', 'Change it by voice' and 'Say the keys'. 'Review first' lights up and the Insert button, which carries a pointer arrow, is outlined as if clicked; the dashed box 'my email = ana@example.com' is outlined and the address is typed; 'Tuesday' becomes 'Thursday'; the Enter key looks pressed.",
+    "why": "The blind judge named all four: review with Insert or Discard, a saved 'my email' entry expanding to the address, 'change Tuesday to Thursday' applied by voice, and 'press enter' pressing Enter. Two points were assumed rather than read: that the dashed box is a saved entry, and that the curved marks mean 'spoken'. Both assumptions were correct."
+  },
+  "section:What you get": {
+    "sha": "c9594832697d0867",
+    "pass": true,
+    "answer": "Six features: it works in any app, you see live text as you talk, you review before it types (Insert or Discard, with a history), you can teach it names and saved texts, you can fix text by voice, and you can say keys such as 'press enter'.",
+    "why": "The reader listed review before typing, teaching names and saved texts, fixing text by voice and saying keys, and said the four drawn features agree with the text."
+  },
+  "picture:how.src.svg": {
+    "sha": "75978a739d1d940f",
+    "pass": true,
+    "answer": "Everything runs on the user's own computer: voice goes into a laptop labelled 'Your PC' with three steps, 'Hears you', 'Cleans it up' and 'Types it', beside a crossed-out cloud captioned 'No cloud / No account'.",
+    "why": "The blind judge read it as everything running on 'Your PC' in three steps (Hears you, Cleans it up, Types it) beside a crossed-out cloud captioned 'No cloud / No account'."
+  },
+  "section:How it works": {
+    "sha": "4a1e5ae6d7476961",
+    "pass": true,
+    "answer": "Three steps, all on your PC: a speech model turns voice into text and a second, more careful one goes over the audio; a small language model removes fillers and fixes misheard words without ever answering what you dictate; then Tiro pastes the text into your app and restores your clipboard.",
+    "why": "The reader said 'three steps, all on your PC' and described each step. Nothing leaving the machine is carried by 'all on your PC', though the reader did not use the word cloud."
+  },
+  "icon:hero.src.svg#1": {
+    "sha": "624ae6b76c3a68b9",
+    "pass": true,
+    "answer": "A white microphone on a dark square. Voice input: start dictating or recording. Sure.",
+    "why": "Icon 1 was read as a microphone meaning voice input or start dictating, and the judge was sure."
+  },
+  "icon:demo.src.svg#1": {
+    "sha": "7ef931237dd8495c",
+    "pass": true,
+    "answer": "A smaller, dim grey microphone. Voice or spoken input, shown as a quiet label ('what was said') or as an inactive or muted microphone. Sure.",
+    "why": "Icon 2 was read as a microphone labelling spoken input ('what was said'), and the judge was sure. The judge also offered 'inactive or muted microphone' as a second reading, so the dim grey is a weak point."
+  },
+  "icon:demo.src.svg#2": {
+    "sha": "4e385f0cec32e25c",
+    "pass": true,
+    "answer": "A yellow-green circle with a check mark inside. Done, success, confirmed or correct result. Sure.",
+    "why": "Icon 3 was read as a check mark in a circle meaning done or correct result, and the judge was sure."
+  },
+  "icon:features.src.svg#1": {
+    "sha": "1ef943f14f7c4797",
+    "pass": true,
+    "answer": "A yellow-green eye. View, preview, or review before acting. Sure.",
+    "why": "Icon 4 was read as an eye meaning view, preview or review before acting, and the judge was sure."
+  },
+  "icon:features.src.svg#2": {
+    "sha": "0658176c97b6befd",
+    "pass": true,
+    "answer": "A yellow-green bookmark. Saved item or bookmark; something kept for later use. Sure.",
+    "why": "Icon 5 was read as a bookmark meaning a saved item kept for later use, and the judge was sure."
+  },
+  "icon:features.src.svg#3": {
+    "sha": "5bf7a201179e8c4e",
+    "pass": true,
+    "answer": "A yellow-green pencil drawn at a slant. Edit or change. Sure.",
+    "why": "Icon 6 was read as a pencil meaning edit or change, and the judge was sure."
+  },
+  "icon:features.src.svg#4": {
+    "sha": "e56c648a7e93dc23",
+    "pass": true,
+    "answer": "A yellow-green rectangle with a bent arrow pointing left, like the Return/Enter key symbol. The Enter/Return key: press Enter, submit, or new line. Sure.",
+    "why": "Icon 7 was read as the Enter/Return key meaning press Enter, and the judge was sure. The 'by saying them' part is not in the icon itself; it comes from the card around it, which the judge read correctly in scene 2."
+  },
+  "icon:features.src.svg#5": {
+    "sha": "7e790d93e9bce58d",
+    "pass": true,
+    "answer": "A black mouse pointer arrow on a yellow-green square. Click, select, or pointer action; here it is part of a button being clicked. Sure.",
+    "why": "Icon 8 was read as a mouse pointer meaning a click, 'part of a button being clicked', and the judge was sure."
+  },
+  "icon:how.src.svg#1": {
+    "sha": "78ca36c0693b75f5",
+    "pass": true,
+    "answer": "A white microphone, slightly larger, on a dark background. Voice input or microphone; the user's voice as the source. Sure.",
+    "why": "Icon 9 was read as a microphone meaning the user's voice as the source, and the judge was sure."
+  },
+  "icon:how.src.svg#2": {
+    "sha": "77f003da3b9d56df",
+    "pass": true,
+    "answer": "A yellow-green shield with a check mark. Protected, secure, private or verified safe. Sure.",
+    "why": "Icon 10 was read as a shield with a check mark meaning protected, secure or private, and the judge was sure."
+  },
+  "icon:how.src.svg#3": {
+    "sha": "0cc0c8f63b0c55b9",
+    "pass": true,
+    "answer": "A grey cloud with a diagonal line through it. No cloud: offline, not uploaded, not synced. Sure.",
+    "why": "Icon 11 was read as a crossed-out cloud meaning no cloud, offline or not uploaded, and the judge was sure."
+  },
+  "readme": {
+    "sha": "447691254ec96c7d",
+    "pass": true,
+    "answer": "Tiro is a free, open source Windows app that lets people who write all day dictate into any app with a keyboard shortcut, removing fillers and slips and typing clean text, with all processing done on their own PC and no account or cloud.",
+    "why": "The reader's one-sentence summary has every element of the claim: people who write all day, a keyboard shortcut, dictating into any app, clean text typed, and all processing on their own PC with no account or cloud. Their start steps were also correct."
+  }
+}

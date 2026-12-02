@@ -1,0 +1,69 @@
+<!--palette
+bg      #14161a #f8fafd
+panel   #1d2026 #ffffff
+soft    #2a2e36 #e9eef4
+line    #22262d #e4e9f0
+edge    #3d434d #c5cdd8
+ink     #f8fafd #14161a
+body    #b9c0cb #474d57
+muted   #8a92a0 #6b7380
+accent  #cfe05a #6f7d12
+acctext #e6ef9a #5c680c
+btn     #cfe05a #5c680c
+onbtn   #14161a #ffffff
+pill    #f8fafd #14161a
+pillink #14161a #f8fafd
+pillbar #6f7d12 #cfe05a
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 448" role="img" aria-label="Antes y después. Lo que dijiste, eh bueno o sea no puedo ir el martes este podemos pasarlo al jueves, pierde sus muletillas, pasa por Tiro y se escribe como No puedo ir el martes; ¿podemos pasarlo al jueves?">
+<style>
+@keyframes bd{to{transform:translate(-64px,0px)}}.bd{animation:bd 10.67s linear infinite}
+/* 10 s  strikes |draw|draw|  parcel |--go--|  clean text |type|  chips |1|2|3|====rest====|back| */
+@keyframes strike{0%,8%{transform:scaleX(0)}13%,94%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+.strike{animation:strike 10s cubic-bezier(.4,0,.2,1) infinite;transform-box:fill-box;transform-origin:0 50%}
+@keyframes strike2{0%,15%{transform:scaleX(0)}20%,94%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+.strike2{animation:strike2 10s cubic-bezier(.4,0,.2,1) infinite;transform-box:fill-box;transform-origin:0 50%}
+@keyframes cross{0%,22%{transform:translateX(0);opacity:0}24%{opacity:1}33%{transform:translateX(108px);opacity:1}36%,100%{transform:translateX(108px);opacity:0}}
+.cross{animation:cross 10s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes beat{0%,26%{transform:scale(1)}30%{transform:scale(1.1)}35%,100%{transform:scale(1)}}
+.beat{animation:beat 10s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes caret{0%,100%{opacity:1}50%{opacity:0}}.caret{animation:caret 1.1s steps(1,end) infinite}
+@keyframes arc{0%,100%{opacity:.4}50%{opacity:1}}.arc{animation:arc 1.8s ease-in-out infinite}
+@keyframes flow{to{stroke-dashoffset:-24}}.flow{animation:flow 1.2s linear infinite}
+@keyframes pop0{0%,56%{opacity:0;transform:translateY(8px)}60%,93%{opacity:1;transform:translateY(0)}97%,100%{opacity:0;transform:translateY(8px)}}.pop0{animation:pop0 10s cubic-bezier(0,0,.2,1) infinite}
+@keyframes pop1{0%,61%{opacity:0;transform:translateY(8px)}65%,93%{opacity:1;transform:translateY(0)}97%,100%{opacity:0;transform:translateY(8px)}}.pop1{animation:pop1 10s cubic-bezier(0,0,.2,1) infinite}
+@keyframes pop2{0%,66%{opacity:0;transform:translateY(8px)}70%,93%{opacity:1;transform:translateY(0)}97%,100%{opacity:0;transform:translateY(8px)}}.pop2{animation:pop2 10s cubic-bezier(0,0,.2,1) infinite}
+@keyframes tc0{0%,36%{transform:translateX(-294px);animation-timing-function:steps(22,end)}44%,94%{transform:translateX(0);animation-timing-function:steps(22,end)}100%{transform:translateX(-294px)}}.tc0{animation:tc0 10s linear infinite}
+@keyframes tc1{0%,44%{transform:translateX(-384px);animation-timing-function:steps(27,end)}52%,94%{transform:translateX(0);animation-timing-function:steps(27,end)}100%{transform:translateX(-384px)}}.tc1{animation:tc1 10s linear infinite}
+</style>
+<rect width="1280" height="448" fill="$bg"/>
+<g id="backdrop" data-backdrop="waves slide"><defs><pattern id="bd-waves" width="64" height="24" patternUnits="userSpaceOnUse"><path d="M0 12Q16 6 32 12T64 12" fill="none" stroke="$line" stroke-width="1.2"/></pattern></defs><rect x="-64" y="-24" width="1408" height="496" fill="url(#bd-waves)" class="bd"/></g>
+<text id="eyebrow" x="64" y="56" class="m" font-size="15" fill="$acctext" letter-spacing="2">ANTES Y DESPUÉS</text>
+<text id="title" x="64" y="108" class="b" font-size="44" fill="$ink">Tú divagas. Tiro lo escribe limpio.</text>
+<text id="sub" x="64" y="146" class="s" font-size="20" fill="$body">Muletillas, repeticiones y cambios de idea se van antes de escribir nada.</text>
+<g id="stage">
+<rect x="64" y="176" width="536" height="248" rx="14" fill="$panel" stroke="$edge" stroke-width="1.5"/>
+<g data-asset="ph:microphone-fill" data-icon="a microphone: what was said aloud" data-size="28" transform="translate(90 198) scale(0.1094)" fill="$muted"><path fill="$muted" d="M80 128V64a48 48 0 0 1 96 0v64a48 48 0 0 1-96 0m128 0a8 8 0 0 0-16 0a64 64 0 0 1-128 0a8 8 0 0 0-16 0a80.11 80.11 0 0 0 72 79.6V240a8 8 0 0 0 16 0v-32.4a80.11 80.11 0 0 0 72-79.6"/></g>
+<path class="arc" d="M124 205a10 10 0 0 1 0 14" fill="none" stroke="$muted" stroke-width="2" stroke-linecap="round"/>
+<text x="140" y="218" class="b" font-size="16" fill="$muted">Lo que dijiste</text>
+<text x="92" y="276" class="m" font-size="24" fill="$body">eh bueno o sea no puedo ir</text>
+<text x="92" y="318" class="m" font-size="24" fill="$body">el martes este podemos</text>
+<text x="92" y="360" class="m" font-size="24" fill="$body">pasarlo al jueves</text>
+<rect class="strike" x="89" y="266" width="208" height="4" rx="2" fill="$accent"/>
+<rect class="strike2" x="233" y="308" width="64" height="4" rx="2" fill="$accent"/>
+<path class="flow" d="M610 300H636" fill="none" stroke="$muted" stroke-width="2" stroke-dasharray="8 16"/>
+<path class="flow" d="M706 300H722" fill="none" stroke="$muted" stroke-width="2" stroke-dasharray="8 16"/>
+<path d="M720 292l10 8-10 8" fill="none" stroke="$muted" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(604 286)"><rect class="cross" opacity="0" width="28" height="28" rx="7" fill="$accent"/></g>
+<g class="beat"><circle cx="670" cy="300" r="32" fill="$pill"/><g transform="translate(650 280) scale(0.1562)"><path fill="$pillink" d="M63 46H211L201.5 82H175.5L141.8 210H104.6L138.3 82H63A18 18 0 0 1 63 46Z"/><circle fill="$pillbar" cx="69" cy="186" r="24"/></g></g>
+<rect x="740" y="176" width="476" height="248" rx="14" fill="$panel" stroke="$accent" stroke-width="2"/>
+<g data-asset="ph:check-circle-fill" data-icon="a tick: the text is finished and correct" data-size="34" transform="translate(782 194) scale(0.1328)" fill="$accent"><path fill="$accent" d="M128 24a104 104 0 1 0 104 104A104.11 104.11 0 0 0 128 24m45.66 85.66l-56 56a8 8 0 0 1-11.32 0l-24-24a8 8 0 0 1 11.32-11.32L112 148.69l50.34-50.35a8 8 0 0 1 11.32 11.32"/></g>
+<text x="826" y="218" class="b" font-size="16" fill="$acctext">Lo que Tiro escribe</text>
+<defs><clipPath id="cl0"><rect x="782" y="256" width="296" height="34"/></clipPath></defs><text x="786" y="280" class="b" font-size="24" fill="$ink">No puedo ir el martes;</text><g clip-path="url(#cl0)"><rect class="tc0" x="1076" y="256" width="296" height="34" fill="$panel"/></g>
+<defs><clipPath id="cl1"><rect x="782" y="290" width="386" height="34"/></clipPath></defs><text x="786" y="314" class="b" font-size="24" fill="$ink">¿podemos pasarlo al jueves?</text><g clip-path="url(#cl1)"><rect class="tc1" x="1166" y="290" width="386" height="34" fill="$panel"/></g>
+<rect class="caret" x="1146" y="292" width="3" height="26" fill="$accent"/>
+<g class="pop0"><rect x="786" y="362" width="113" height="28" rx="14" fill="none" stroke="$accent" stroke-width="1.5"/><text x="842.5" y="381" class="s" font-size="14" fill="$acctext" text-anchor="middle">sin muletillas</text></g>
+<g class="pop1"><rect x="906.982" y="362" width="99" height="28" rx="14" fill="none" stroke="$accent" stroke-width="1.5"/><text x="956.5" y="381" class="s" font-size="14" fill="$acctext" text-anchor="middle">mayúscula</text></g>
+<g class="pop2"><rect x="1013.922" y="362" width="158" height="28" rx="14" fill="none" stroke="$accent" stroke-width="1.5"/><text x="1093.0" y="381" class="s" font-size="14" fill="$acctext" text-anchor="middle">signos de pregunta</text></g>
+</g>
+</svg>

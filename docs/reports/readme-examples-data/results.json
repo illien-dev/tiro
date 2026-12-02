@@ -1,0 +1,131 @@
+{
+ "results": [
+  {
+   "asks": 1,
+   "final": "I can't make it on Tuesday. Can we move it to Thursday?",
+   "gen_ms": 289.81,
+   "gen_n": 17,
+   "id": "e1",
+   "prompt_ms": 315.57,
+   "prompt_n": 54,
+   "raw": "",
+   "reason": "",
+   "tier": 1,
+   "wall_ms": 610
+  },
+  {
+   "asks": 1,
+   "final": "Hey, I just wanted to say thanks for dinner last night; it was really lovely.",
+   "gen_ms": 437.12,
+   "gen_n": 19,
+   "id": "e2",
+   "prompt_ms": 178.18,
+   "prompt_n": 25,
+   "raw": "",
+   "reason": "",
+   "tier": 1,
+   "wall_ms": 619
+  },
+  {
+   "asks": 1,
+   "final": "So basically, the invoice is wrong; I mean, the total is wrong. Can you send a new one?",
+   "gen_ms": 601.9,
+   "gen_n": 24,
+   "id": "e3",
+   "prompt_ms": 215.25,
+   "prompt_n": 29,
+   "raw": "",
+   "reason": "",
+   "tier": 1,
+   "wall_ms": 821
+  },
+  {
+   "asks": 1,
+   "final": "I think we should meet on Wednesday at ten.",
+   "gen_ms": 211.34,
+   "gen_n": 11,
+   "id": "e4",
+   "prompt_ms": 350.47,
+   "prompt_n": 61,
+   "raw": "",
+   "reason": "",
+   "tier": 1,
+   "wall_ms": 565
+  },
+  {
+   "asks": 1,
+   "final": "No puedo ir el martes; ¿podemos pasarlo al jueves?",
+   "gen_ms": 379.92,
+   "gen_n": 15,
+   "id": "s1",
+   "prompt_ms": 305.94,
+   "prompt_n": 50,
+   "raw": "",
+   "reason": "",
+   "tier": 1,
+   "wall_ms": 690
+  },
+  {
+   "asks": 1,
+   "final": "La factura está mal, el total está mal. ¿Me puedes mandar otra?",
+   "gen_ms": 364.94,
+   "gen_n": 17,
+   "id": "s2",
+   "prompt_ms": 180.42,
+   "prompt_n": 26,
+   "raw": "",
+   "reason": "",
+   "tier": 1,
+   "wall_ms": 549
+  },
+  {
+   "asks": 1,
+   "final": "Creo que nos vemos el miércoles a las diez.",
+   "gen_ms": 222.47,
+   "gen_n": 11,
+   "id": "s3",
+   "prompt_ms": 170.3,
+   "prompt_n": 23,
+   "raw": "",
+   "reason": "",
+   "tier": 1,
+   "wall_ms": 396
+  }
+ ],
+ "server_args": [
+  "-m",
+  "gemma-4-E4B-it-Q4_K_M.gguf",
+  "-t",
+  "8",
+  "-c",
+  "8192",
+  "-np",
+  "1",
+  "--device",
+  "none",
+  "--spec-type",
+  "draft-mtp",
+  "-md",
+  "mtp-gemma-4-E4B-it.gguf"
+ ],
+ "summary": {
+  "asks": 7,
+  "gen_ms": 2507.4999999999995,
+  "gen_n": 114,
+  "gen_tok_s": 45.46360917248256,
+  "load_ms": 6984,
+  "median_ms": [
+   610,
+   0,
+   0
+  ],
+  "private_mb": 3137,
+  "prompt_ms": 1716.13,
+  "prompt_n": 268,
+  "prompt_tok_s": 156.16532547068113,
+  "rss_mb": 5903,
+  "wall_ms": 4250,
+  "warm_ms": 4258
+ },
+ "variant": "rust"
+}

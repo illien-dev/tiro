@@ -1,0 +1,130 @@
+{
+  "audience": "general",
+  "audience_confirmed": true,
+  "sentence": "Someone who writes all day presses a shortcut, talks, and their words land clean in the app they were writing in, without typing and without their voice leaving their own computer.",
+  "language": "en",
+  "translations": [
+    "README.es.md"
+  ],
+  "unfinished": [
+    {
+      "item": "macOS build: written, never run on a Mac",
+      "source": "CLAUDE.md:1",
+      "match": "macOS",
+      "decision": "keep"
+    },
+    {
+      "item": "a note of the first spike about Rust bindings, not a feature",
+      "source": "docs/reports/2026-10-voice-spike.md:88",
+      "match": "Rust integration",
+      "decision": "not-a-feature"
+    }
+  ],
+  "captures_agreed": false,
+  "backdrop": "waves slide",
+  "hero": {
+    "file": "assets/hero.src.svg",
+    "shows": [
+      "a microphone",
+      "the keys Ctrl Alt Space",
+      "Tiro's floating indicator with sound bars",
+      "a message window",
+      "a sentence being typed into the message",
+      "a Send button"
+    ]
+  },
+  "sections": [
+    {
+      "heading": "What it does to what you say",
+      "role": "demo",
+      "docs": null,
+      "picture": {
+        "file": "assets/readme/demo.src.svg",
+        "type": "drawn",
+        "claim": "Tiro strikes the filler words out of what was said and types a clean sentence.",
+        "shows": [
+          "a card with the raw words and their fillers struck out",
+          "Tiro's mark in a circle",
+          "a card with the clean sentence",
+          "three chips naming what changed"
+        ]
+      }
+    },
+    {
+      "heading": "What you get",
+      "role": "features",
+      "docs": null,
+      "picture": {
+        "file": "assets/readme/features.src.svg",
+        "type": "drawn",
+        "claim": "Besides listening, Tiro lets you review the text, use your own saved words, change the text by voice and press keys by saying them.",
+        "shows": [
+          "four tiles lit in turn",
+          "Insert and Discard buttons",
+          "a saved text that becomes an email address",
+          "a word that changes from Tuesday to Thursday",
+          "an Enter key"
+        ]
+      }
+    },
+    {
+      "heading": "How it works",
+      "role": "how",
+      "docs": "docs/superpowers/specs/2026-11-26-tiro-design.md",
+      "picture": {
+        "file": "assets/readme/how.src.svg",
+        "type": "drawn",
+        "claim": "The voice goes through three steps that all happen inside the person's own PC, and nothing goes to the cloud.",
+        "shows": [
+          "a laptop with three numbered steps inside",
+          "a shield with a tick",
+          "a crossed-out cloud standing apart",
+          "a parcel going from step to step"
+        ]
+      }
+    },
+    {
+      "heading": "Install Tiro on Windows",
+      "role": "install",
+      "docs": "docs/development.md",
+      "picture": null
+    },
+    {
+      "heading": "Voice typing for Windows: your first dictation",
+      "role": "use",
+      "docs": "docs/guide.md",
+      "picture": null
+    },
+    {
+      "heading": "Tiro vs Windows voice typing vs Wispr Flow",
+      "role": "compare",
+      "docs": null,
+      "picture": null
+    },
+    {
+      "heading": "What stays on your computer",
+      "role": "privacy",
+      "docs": null,
+      "picture": null
+    },
+    {
+      "heading": "Questions people ask",
+      "role": "faq",
+      "docs": null,
+      "picture": null
+    },
+    {
+      "heading": "Licence",
+      "role": "license",
+      "docs": null,
+      "picture": null
+    }
+  ],
+  "assets": {
+    "icons": {
+      "family": "ph",
+      "variant": "fill",
+      "why": "The mark is a solid T with a round dot: bold solid glyphs with round corners match its weight"
+    }
+  }
+}

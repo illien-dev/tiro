@@ -1,0 +1,9 @@
+[
+{"id": "e1", "cat": "filler", "text": "um so like I can't make it on Tuesday you know can we move it to Thursday"},
+{"id": "e2", "cat": "filler", "text": "hey um just wanted to say thanks for dinner last night it was uh really lovely"},
+{"id": "e3", "cat": "filler", "text": "so basically the the invoice is wrong um I mean the total is wrong can you send a new one"},
+{"id": "e4", "cat": "repair", "text": "um I think we should meet on Monday no wait on Wednesday at ten"},
+{"id": "s1", "cat": "filler", "text": "eh bueno o sea no puedo ir el martes este podemos pasarlo al jueves"},
+{"id": "s2", "cat": "filler", "text": "pues a ver la factura está mal o sea el total está mal me puedes mandar otra"},
+{"id": "s3", "cat": "repair", "text": "eh creo que nos vemos el lunes no espera el miércoles a las diez"}
+]

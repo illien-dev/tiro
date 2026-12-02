@@ -1,0 +1,101 @@
+<!--palette
+bg      #14161a #f8fafd
+panel   #1d2026 #ffffff
+soft    #2a2e36 #e9eef4
+line    #22262d #e4e9f0
+edge    #3d434d #c5cdd8
+ink     #f8fafd #14161a
+body    #b9c0cb #474d57
+muted   #8a92a0 #6b7380
+accent  #cfe05a #6f7d12
+acctext #e6ef9a #5c680c
+btn     #cfe05a #5c680c
+onbtn   #14161a #ffffff
+pill    #f8fafd #14161a
+pillink #14161a #f8fafd
+pillbar #6f7d12 #cfe05a
+-->
+<!--brief
+frase: alguien que escribe todo el día pulsa un atajo, habla, y sus palabras aparecen limpias en la aplicación donde escribía, sin teclear y sin enviar su voz a ningún sitio
+entrada: el médico le recetó un jarabe para la toz y tres días de reposo (crates/tiro-engine/tests/data/improve.json, caso y07)
+salida: El médico le recetó un jarabe para la tos y tres días de reposo. (mismo caso, la respuesta registrada)
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-label="Tiro, dictado por voz para Windows: pulsas Ctrl, Alt y Espacio y hablas, Tiro limpia lo que oyó, y la frase El médico le recetó un jarabe para la tos y tres días de reposo se escribe en el mensaje que estabas redactando.">
+<style>
+@keyframes bd{to{transform:translate(-64px,0px)}}.bd{animation:bd 10.67s linear infinite}
+/* 12 s  keys |press|  parcel1 |go|  pill |==lit==|  parcel2 |go|  line1 |type|  line2 |type|====rest====|back| */
+@keyframes flow{to{stroke-dashoffset:-24}}.flow{animation:flow 1.2s linear infinite}
+@keyframes turn{0%{transform:translateY(32px);opacity:0}4%,25%{transform:translateY(0);opacity:1}29%,100%{transform:translateY(-32px);opacity:0}}
+.turn{animation:turn 12s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes key{0%,1%{transform:scale(1)}3%,7%{transform:scale(.86)}10%,100%{transform:scale(1)}}
+.key{animation:key 12s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes hop1{0%,6%{transform:translateX(0);opacity:0}8%{opacity:1}15%{transform:translateX(76px);opacity:1}18%,100%{transform:translateX(76px);opacity:0}}
+.hop1{animation:hop1 12s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes lit{0%,14%{opacity:0}18%,36%{opacity:1}42%,100%{opacity:0}}.lit{animation:lit 12s ease-in-out infinite}
+@keyframes hop2{0%,32%{transform:translateY(0);opacity:0}34%{opacity:1}40%{transform:translateY(48px);opacity:1}43%,100%{transform:translateY(48px);opacity:0}}
+.hop2{animation:hop2 12s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes ty1{0%,42%{transform:translateX(-458px);animation-timing-function:steps(41,end)}56%,93%{transform:translateX(0);animation-timing-function:steps(41,end)}100%{transform:translateX(-458px)}}.ty1{animation:ty1 12s linear infinite}
+@keyframes ty2{0%,56%{transform:translateX(-255px);animation-timing-function:steps(22,end)}70%,93%{transform:translateX(0);animation-timing-function:steps(22,end)}100%{transform:translateX(-255px)}}.ty2{animation:ty2 12s linear infinite}
+@keyframes caret{0%,100%{opacity:1}50%{opacity:0}}.caret{animation:caret 1.1s steps(1,end) infinite}
+@keyframes bar{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}.bar{animation:bar .9s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes arc{0%,100%{opacity:.4}50%{opacity:1}}.arc{animation:arc 1.8s ease-in-out infinite}
+@keyframes send{0%,76%{transform:scale(1)}79%{transform:scale(.9)}83%,100%{transform:scale(1)}}
+.send{animation:send 12s ease-out infinite;transform-box:fill-box;transform-origin:center}
+</style>
+<rect width="1280" height="640" fill="$bg"/>
+<g id="backdrop" data-backdrop="waves slide"><defs><pattern id="bd-waves" width="64" height="24" patternUnits="userSpaceOnUse"><path d="M0 12Q16 6 32 12T64 12" fill="none" stroke="$line" stroke-width="1.2"/></pattern></defs><rect x="-64" y="-24" width="1408" height="688" fill="url(#bd-waves)" class="bd"/></g>
+<g id="logo"><g transform="translate(56 92) scale(0.2500)"><path fill="$ink" d="M63 46H211L201.5 82H175.5L141.8 210H104.6L138.3 82H63A18 18 0 0 1 63 46Z"/><circle fill="$accent" cx="69" cy="186" r="24"/></g></g>
+<text id="name" x="132" y="141" class="b" font-size="44" fill="$ink">Tiro</text>
+<text id="tagline" class="b" font-size="52" fill="$ink"><tspan x="64" y="250">Deja de teclear.</tspan><tspan x="64" y="312" fill="$acctext">Solo dilo.</tspan></text>
+<text id="about" class="s" font-size="20" fill="$body"><tspan x="64" y="364">Dictado por voz gratis para Windows. Habla y el</tspan><tspan x="64" y="392">texto aparece limpio en la app donde escribías.</tspan></text>
+<defs><clipPath id="feat"><rect x="56" y="440" width="530" height="52"/></clipPath></defs>
+<g id="facts" clip-path="url(#feat)">
+<g class="turn" opacity="0" style="animation-delay:-9s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Funciona en cualquier aplicación</text></g>
+<g class="turn" opacity="0" style="animation-delay:-6s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Corre en tu PC, sin nube</text></g>
+<g class="turn" opacity="0" style="animation-delay:-3s"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Quita las muletillas</text></g>
+<g class="turn"><circle cx="74" cy="466" r="7" fill="$accent"/><text x="94" y="474" class="s" font-size="22" fill="$ink">Gratis y sin cuenta</text></g>
+</g>
+<g id="stage">
+<text x="680" y="84" class="b" font-size="17" fill="$ink" text-anchor="middle">Tú hablas</text>
+<circle cx="680" cy="150" r="40" fill="$panel" stroke="$edge" stroke-width="2"/>
+<g data-asset="ph:microphone-fill" data-icon="a microphone: the person talks" data-size="36" transform="translate(662 132) scale(0.1406)" fill="$ink"><path fill="$ink" d="M80 128V64a48 48 0 0 1 96 0v64a48 48 0 0 1-96 0m128 0a8 8 0 0 0-16 0a64 64 0 0 1-128 0a8 8 0 0 0-16 0a80.11 80.11 0 0 0 72 79.6V240a8 8 0 0 0 16 0v-32.4a80.11 80.11 0 0 0 72-79.6"/></g>
+<path class="arc" d="M732 138a18 18 0 0 1 0 24" fill="none" stroke="$accent" stroke-width="3" stroke-linecap="round"/>
+<path class="arc" style="animation-delay:-.5s" d="M744 128a32 32 0 0 1 0 44" fill="none" stroke="$accent" stroke-width="3" stroke-linecap="round"/>
+<g class="key"><rect x="576" y="206" width="60" height="32" rx="7" fill="$panel" stroke="$edge" stroke-width="1.5"/><text x="606.0" y="227" class="m" font-size="14" fill="$body" text-anchor="middle">Ctrl</text></g>
+<g class="key"><rect x="642" y="206" width="51" height="32" rx="7" fill="$panel" stroke="$edge" stroke-width="1.5"/><text x="667.4" y="227" class="m" font-size="14" fill="$body" text-anchor="middle">Alt</text></g>
+<g class="key"><rect x="699" y="206" width="85" height="32" rx="7" fill="$panel" stroke="$edge" stroke-width="1.5"/><text x="741.4" y="227" class="m" font-size="14" fill="$body" text-anchor="middle">Espacio</text></g>
+<path class="flow" d="M766 150H834" fill="none" stroke="$muted" stroke-width="2" stroke-dasharray="8 16"/>
+<path d="M832 142l10 8-10 8" fill="none" stroke="$muted" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="960" y="84" class="b" font-size="17" fill="$ink" text-anchor="middle">Tiro lo limpia</text>
+<rect x="850" y="118" width="220" height="64" rx="32" fill="$pill"/>
+<g transform="translate(864 131) scale(0.1484)"><path fill="$pillink" d="M63 46H211L201.5 82H175.5L141.8 210H104.6L138.3 82H63A18 18 0 0 1 63 46Z"/><circle fill="$pillbar" cx="69" cy="186" r="24"/></g>
+<rect class="bar" style="animation-delay:-0.17s" x="916" y="143.0" width="6" height="14" rx="3" fill="$pillbar"/>
+<rect class="bar" style="animation-delay:-0.34s" x="927" y="137.0" width="6" height="26" rx="3" fill="$pillbar"/>
+<rect class="bar" style="animation-delay:-0.51s" x="938" y="132.0" width="6" height="36" rx="3" fill="$pillbar"/>
+<rect class="bar" style="animation-delay:-0.68s" x="949" y="139.0" width="6" height="22" rx="3" fill="$pillbar"/>
+<rect class="bar" style="animation-delay:-0.85s" x="960" y="130.0" width="6" height="40" rx="3" fill="$pillbar"/>
+<rect class="bar" style="animation-delay:-1.02s" x="971" y="136.0" width="6" height="28" rx="3" fill="$pillbar"/>
+<rect class="bar" style="animation-delay:-1.19s" x="982" y="142.0" width="6" height="16" rx="3" fill="$pillbar"/>
+<rect class="bar" style="animation-delay:-1.36s" x="993" y="134.0" width="6" height="32" rx="3" fill="$pillbar"/>
+<rect class="bar" style="animation-delay:-1.53s" x="1004" y="140.0" width="6" height="20" rx="3" fill="$pillbar"/>
+<circle cx="1040" cy="150" r="18" fill="$pillink"/><rect x="1034" y="144" width="12" height="12" rx="2" fill="$pill"/>
+<rect class="lit" x="843" y="111" width="234" height="78" rx="39" fill="none" stroke="$accent" stroke-width="3"/>
+<path class="flow" d="M960 196V246" fill="none" stroke="$muted" stroke-width="2" stroke-dasharray="8 16"/>
+<path d="M952 244l8 10 8-10" fill="none" stroke="$muted" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="986" y="230" class="b" font-size="17" fill="$ink">Aparece en tu aplicación</text>
+<rect x="640" y="262" width="580" height="316" rx="12" fill="$panel" stroke="$edge" stroke-width="1.5"/>
+<path d="M640 296H1220" stroke="$edge" stroke-width="1.5"/>
+<circle cx="660" cy="279" r="5" fill="$edge"/><circle cx="676" cy="279" r="5" fill="$edge"/><circle cx="692" cy="279" r="5" fill="$edge"/>
+<text x="930" y="284" class="m" font-size="14" fill="$muted" text-anchor="middle">Mensaje nuevo</text>
+<text x="668" y="328" class="s" font-size="14" fill="$muted">Para</text>
+<rect x="718" y="314" width="150" height="18" rx="9" fill="$soft"/>
+<path d="M656 344H1204" stroke="$soft" stroke-width="1.5"/>
+<defs><clipPath id="row1"><rect x="664" y="366" width="460" height="31"/></clipPath></defs><text x="668" y="388" class="s" font-size="22" fill="$ink">El médico le recetó un jarabe para la tos</text><g clip-path="url(#row1)"><rect class="ty1" x="1122" y="366" width="460" height="31" fill="$panel"/></g>
+<defs><clipPath id="row2"><rect x="664" y="398" width="257" height="31"/></clipPath></defs><text x="668" y="420" class="s" font-size="22" fill="$ink">y tres días de reposo.</text><g clip-path="url(#row2)"><rect class="ty2" x="919" y="398" width="257" height="31" fill="$panel"/></g>
+<rect class="caret" x="904" y="400" width="3" height="26" fill="$accent"/>
+<circle cx="678" cy="541" r="10" fill="$soft"/><circle cx="708" cy="541" r="10" fill="$soft"/><circle cx="738" cy="541" r="10" fill="$soft"/>
+<g class="send"><rect x="1107" y="522" width="89" height="38" rx="19" fill="$btn"/><text x="1151.5" y="547" class="b" font-size="16" fill="$onbtn" text-anchor="middle">Enviar</text></g>
+<g transform="translate(760 136)"><rect class="hop1" opacity="0" width="28" height="28" rx="7" fill="$accent"/></g>
+<g transform="translate(946 190)"><rect class="hop2" opacity="0" width="28" height="28" rx="7" fill="$accent"/></g>
+</g>
+</svg>
