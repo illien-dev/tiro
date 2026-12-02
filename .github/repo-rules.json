@@ -1,0 +1,102 @@
+{
+  "name": "Tiro",
+  "repo": "illien-dev/tiro",
+  "defaultBranch": "main",
+  "purpose": "replaces the keyboard with the microphone: you write by voice in any app (dictate, correct, edit, format, send), and what you say stays on your own computer.",
+  "shipped": [
+    "crates/*/src/**",
+    "crates/*/assets/**",
+    "crates/*/build.rs",
+    "crates/*/Cargo.toml",
+    "crates/tiro/nsh.json",
+    "crates/tiro/theme.json",
+    "Cargo.toml"
+  ],
+  "issueFirst": false,
+  "measured": {
+    "enabled": true,
+    "types": [
+      "feat",
+      "fix",
+      "perf"
+    ],
+    "methods": [
+      "A fix: the test that fails on main and passes on your branch.",
+      "A change to the cleanup of a dictation: the `improve_bench` example on main and on your branch, scored with `docs/reports/improve-bench-data/score.py`.",
+      "A change to speech recognition: the `asr_bench` example on main and on your branch.",
+      "A change in speed, memory or build size: the number on main and on your branch, with the command that gave it."
+    ]
+  },
+  "commands": [
+    "cargo test -p tiro-engine --features testing",
+    "cargo build -p tiro-engine --features testing",
+    "cargo test -p tiro"
+  ],
+  "ci": {
+    "requiredChecks": []
+  },
+  "release": {
+    "kind": "desktop",
+    "currentVersion": "0.1.0",
+    "versionFiles": [
+      {
+        "path": "Cargo.toml",
+        "jsonpath": "$.workspace.package.version"
+      },
+      {
+        "path": "Cargo.lock",
+        "type": "toml",
+        "jsonpath": "$.package[?(@.name.value==\"tiro\")].version"
+      },
+      {
+        "path": "Cargo.lock",
+        "type": "toml",
+        "jsonpath": "$.package[?(@.name.value==\"tiro-engine\")].version"
+      }
+    ],
+    "build": [
+      {
+        "name": "Windows x64",
+        "os": "windows-latest",
+        "run": "choco install innosetup -y --no-progress && pwsh -NoProfile -File tools/package.ps1",
+        "artifacts": "target/package/Tiro-*-setup.exe target/package/Tiro-*.zip"
+      },
+      {
+        "name": "macOS arm64",
+        "os": "macos-15",
+        "run": "sh tools/package.sh",
+        "artifacts": "target/package/Tiro-*-macos.zip"
+      }
+    ],
+    "buildSecrets": [],
+    "npmPrepare": [],
+    "finish": [],
+    "bootstrapSha": "a2eb95a8675776a5922352eae0d365fd46908362"
+  },
+  "standard": 1,
+  "branch": {
+    "types": [
+      "feat",
+      "fix",
+      "perf",
+      "refactor",
+      "docs",
+      "test",
+      "build",
+      "ci",
+      "chore",
+      "style",
+      "revert"
+    ],
+    "maxWords": 5
+  },
+  "title": {
+    "max": 72
+  },
+  "releaseTypes": [
+    "feat",
+    "fix",
+    "perf",
+    "revert"
+  ]
+}

@@ -7,3 +7,4 @@
 - On Windows spawn every child process (`tiro-engine`, `llama-server`) with `CREATE_NO_WINDOW`, or a console flashes.
 - `docs/superpowers/specs/2026-11-26-tiro-design.md` and `docs/superpowers/plans/` — read before changing architecture.
 - Run the engine tests with `cargo test -p tiro-engine --features testing`.
+- `CONTRIBUTING.md` — branches, PR format and limits; load the `uncontributing` skill before a branch, commit, issue or PR.
