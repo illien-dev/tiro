@@ -212,6 +212,35 @@ fn entries(dictionary: &str) -> Vec<(&str, Vec<&str>)> {
         .collect()
 }
 
+/// The dictionary as the screen that edits it shows it: each term and the ways it is heard.
+pub fn dictionary_list(dictionary: &str) -> Vec<(String, Vec<String>)> {
+    entries(dictionary).into_iter().map(|(t, h)| (t.to_string(), h.into_iter().map(str::to_string).collect())).collect()
+}
+
+/// The dictionary written back from its list, a term to a line: `Term=heard|heard`.
+pub fn dictionary_text(list: &[(String, Vec<String>)]) -> String {
+    let line = |(t, h): &(String, Vec<String>)| if h.is_empty() { t.clone() } else { format!("{t}={}", h.join("|")) };
+    list.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// The saved texts as (trigger, text), the text with its line breaks. Read back exactly as
+/// [`snippet_text`] wrote them, so a field bound to them keeps every space typed.
+pub fn snippet_list(snippets: &str) -> Vec<(String, String)> {
+    snippets
+        .lines()
+        .filter_map(|line| {
+            let (t, x) = line.split_once("=>")?;
+            Some((t.strip_suffix(' ').unwrap_or(t).to_string(), x.strip_prefix(' ').unwrap_or(x).replace("\\n", "\n")))
+        })
+        .collect()
+}
+
+/// The saved texts written back from their list: `trigger => text`, `\n` for a line break.
+pub fn snippet_text(list: &[(String, String)]) -> String {
+    let line = |(t, x): &(String, String)| format!("{} => {}", t.replace("=>", "").replace('\n', " "), x.replace('\n', "\\n"));
+    list.iter().map(line).collect::<Vec<_>>().join("\n")
+}
+
 /// The terms the engine is given for one dictation: the dictionary's lines as it reads them
 /// (`Term=heard|heard`), and the words of the title of the window the text goes to (a file,
 /// a project, a person). The polish is shown those that sound like what was said.
