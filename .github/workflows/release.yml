@@ -99,7 +99,7 @@ jobs:
           - name: "macOS arm64"
             os: "macos-15"
             run: "sh tools/package.sh"
-            artifacts: "target/package/Tiro-*-macos.zip"
+            artifacts: "target/package/Tiro-*-macos.dmg target/package/Tiro-*-macos.zip"
     runs-on: ${{ matrix.os }}
     env:
       TAG: ${{ needs.release.outputs.tag }}
