@@ -383,7 +383,7 @@ UI Automation what the window is (more code and memory, and the terminals drawn 
 do not answer).
 
 Measured on this machine with `tools/probe` (Windows 11, Claude Code 2.1.334, Codex 0.171.0
-and 0.173.0), at a shell's prompt:
+and 0.173.0, opencode 2.1.1), at a shell's prompt:
 
 | Terminal | Ctrl+V | Ctrl+Shift+V | Shift+Insert | Tiro sends |
 |---|---|---|---|---|
@@ -407,17 +407,30 @@ and 0.173.0), at a shell's prompt:
   orders "deshaz eso", "rehaz eso" and "selecciona todo" are not pressed (Ctrl+Z, Ctrl+Y and
   Ctrl+A mean something else there). The shortcut that pastes the last dictation again now
   uses the target's settings too; it used the general ones.
-- **A long text is pasted in pieces** (`insert::pieces`). Claude Code folds a paste of more
-  than 800 characters (800 whole, 801 folded), or of more than two line breaks, into
-  `[Pasted text #1]`; Codex one of more than 1000 characters into
-  `[Pasted Content 1002 chars]`. A piece is 700 UTF-16 units and two line breaks at most, cut
-  after a space. Codex drops the line break a paste starts with, so no piece starts or ends
-  at one where the text allows it: a text with too many lines is cut inside the line that is
-  one too many. Codex on Windows gets a paste as keys and joins what comes less than about
-  350 ms after a piece of 700 characters (300 ms joined, 400 ms did not), so the wait after a
-  piece is 150 ms plus 0.7 ms per unit of it: 2 400 characters with seven line breaks go in
-  five pieces and 3.3 s. Claude Code kept three pieces apart with no wait at all. A paste
-  made in pieces is shown by both as the same text pasted at once is.
+- **A long text is pasted in pieces** (`insert::pieces`), sized for the program that folds
+  soonest, since Tiro does not know which one runs in the terminal:
+
+  | Program | Folds a paste of | Into |
+  |---|---|---|
+  | opencode | more than 150 characters (150 whole, 151 folded), or three lines | `[Pasted ~3 lines]` |
+  | Claude Code | more than 800 characters (800 whole, 801 folded), or more than two line breaks | `[Pasted text #1 +3 lines]` |
+  | Codex | more than 1000 characters | `[Pasted Content 1002 chars]` |
+
+  opencode counts neither from the line breaks a paste ends with; Claude Code counts those
+  too (`uno
+dos
+
+` folded). Codex drops the line break a paste starts with, and the three
+  keep those it ends with. So a piece is 150 UTF-16 units and one line break inside at most,
+  not counting the line breaks it ends with, and two line breaks in all: a piece too long is
+  cut after a space, one with too many lines ends where a line does and takes the line
+  breaks with it, and none starts at a line break (three in a row leave no other place).
+  Codex on Windows gets a paste as keys and joins what comes too soon after a piece, then
+  folds the lot: 300 ms after 700 characters joined and 400 ms did not; 10 ms after 150
+  joined and 50 ms did not. The wait after a piece is 80 ms plus 0.7 ms per unit of it.
+  870 characters go in 9 pieces and 2.8 s, 2 400 in 18 and 5.5 s (1.8 s for the first in the
+  classic console); with pieces of 700, which opencode folded, they took 2.4 s and 3.3 s.
+  A paste made in pieces is shown by the three as the same text typed is.
 - **Enter after a paste** waits 200 ms plus 0.7 ms per unit of the last piece in a terminal:
   Codex took an Enter 300 ms after 650 characters as a line break, and ran it at 500 ms.
   Outside a terminal it stays at 120 ms.
@@ -443,7 +456,8 @@ and 0.173.0), at a shell's prompt:
   (code signing is a non-goal above).
 
 Seen whole, with Tiro's own `insert` (`cargo run -p tiro --example paste`) and a picture of
-the window: Claude Code and Codex in Alacritty, Windows Terminal and the classic console.
+the window: Claude Code, Codex and opencode in Alacritty, Windows Terminal and the classic
+console (870 characters with a list and paragraphs, and 2 400 with seven line breaks).
 
 Not measured: the start as administrator past the Task Scheduler taking the task and running
 it at the least privileges (the highest ask the owner, which no test can answer); macOS;

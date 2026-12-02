@@ -16,7 +16,7 @@
 - Every child process on Windows is spawned with `CREATE_NO_WINDOW` (0x0800_0000).
 - Interface texts are written in Spanish through `tr`/`trf`, with their English in `lang.rs`.
 - Build only into `target/`; tests: `cargo test -p tiro`.
-- A piece: 700 UTF-16 units and 2 line breaks at most. Wait after a piece: 150 ms + 0.7 ms per unit. Enter in a terminal: 200 ms + 0.7 ms per unit of the last piece; elsewhere 120 ms.
+- A piece: 150 UTF-16 units and 1 line break inside at most, not counting the line breaks it ends with, and 2 line breaks in all (opencode folds sooner than Claude Code and Codex). Wait after a piece: 80 ms + 0.7 ms per unit. Enter in a terminal: 200 ms + 0.7 ms per unit of the last piece; elsewhere 120 ms.
 
 ## Review Focus
 
@@ -44,8 +44,8 @@
 **Files:** Modify `crates/tiro/src/insert.rs`; Create `crates/tiro/tests/insert.rs`.
 
 **Interfaces — Produces:**
-- `pub fn pieces(text: &str) -> Vec<&str>`: the pieces joined are `text`; each has at most `PIECE_UNITS = 700` UTF-16 units and `PIECE_BREAKS = 2` `'\n'`; a cut for length falls after the last white space of the piece when there is one past its first half, else at the limit on a character boundary; a cut for breaks falls before the third `'\n'`.
-- `pub fn piece_wait(piece: &str) -> Duration` (150 ms + 0.7 ms per unit) and `pub fn enter_wait(last: &str, terminal: bool) -> Duration` (200 ms + 0.7 ms per unit, or 120 ms).
+- `pub fn pieces(text: &str) -> Vec<&str>`: the pieces joined are `text`; each has at most `PIECE_UNITS = 150` UTF-16 units and `PIECE_BREAKS = 1` `'\n'` before the line breaks it ends with, and `PIECE_BREAKS_IN_ALL = 2`; a cut for length falls after the last white space of the piece when there is one past its first half, else at the limit on a character boundary; a piece with too many lines ends where a line does, its line breaks with it, and none starts at a `'\n'` (Codex drops it).
+- `pub fn piece_wait(piece: &str) -> Duration` (80 ms + 0.7 ms per unit) and `pub fn enter_wait(last: &str, terminal: bool) -> Duration` (200 ms + 0.7 ms per unit, or 120 ms).
 
 - [ ] Tests `a_short_text_is_one_piece`, `a_long_text_is_cut_after_a_space`, `a_word_longer_than_a_piece_is_cut_inside`, `a_piece_holds_two_line_breaks_at_most`, `the_pieces_joined_are_the_text` (accents, emoji, breaks only), `the_waits_grow_with_the_piece`. Fail, implement, pass, commit.
 

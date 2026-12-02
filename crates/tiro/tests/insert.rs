@@ -1,20 +1,29 @@
 //! The pieces a long text reaches a terminal in, and their waits.
 
 use std::time::Duration;
-use tiro::insert::{enter_wait, piece_wait, pieces, PIECE_BREAKS, PIECE_UNITS};
+use tiro::insert::{enter_wait, piece_wait, pieces, PIECE_BREAKS, PIECE_BREAKS_IN_ALL, PIECE_UNITS};
 
 fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
+/// What opencode counts of a piece: not the line breaks it ends with.
+fn body(piece: &str) -> &str {
+    piece.trim_end_matches(['\n', '\r'])
+}
+
 fn within(piece: &str) -> bool {
-    units(piece) <= PIECE_UNITS && piece.matches('\n').count() <= PIECE_BREAKS && !piece.is_empty()
+    units(body(piece)) <= PIECE_UNITS
+        && body(piece).matches('\n').count() <= PIECE_BREAKS
+        && piece.matches('\n').count() <= PIECE_BREAKS_IN_ALL
+        && !piece.is_empty()
 }
 
 #[test]
 fn a_short_text_is_one_piece() {
     assert_eq!(pieces("Revisa el anexo."), ["Revisa el anexo."]);
-    assert_eq!(pieces("uno\ndos\ntres"), ["uno\ndos\ntres"]);
+    assert_eq!(pieces("uno\ndos"), ["uno\ndos"]);
+    assert_eq!(pieces("uno\ndos\n"), ["uno\ndos\n"]);
     assert!(pieces("").is_empty());
     let full = "a".repeat(PIECE_UNITS);
     assert_eq!(pieces(&full), [full.as_str()]);
@@ -24,7 +33,8 @@ fn a_short_text_is_one_piece() {
 fn a_long_text_is_cut_after_a_space() {
     let text = "palabra ".repeat(200);
     let parts = pieces(&text);
-    assert_eq!(parts.len(), 3);
+    // 18 words of 8 characters fit in 150.
+    assert_eq!(parts.len(), 12);
     assert!(parts.iter().all(|p| within(p) && p.ends_with("palabra ") && p.starts_with("palabra")));
     assert_eq!(parts.concat(), text);
 }
@@ -40,33 +50,39 @@ fn a_word_longer_than_a_piece_is_cut_inside() {
 }
 
 #[test]
-fn a_piece_holds_two_line_breaks_at_most() {
-    // Codex drops the line break a paste starts with: the cut falls inside the line that is
-    // one too many, after a space of it.
+fn a_piece_ends_where_a_line_does() {
+    // opencode folds three lines: a piece holds two, and the line breaks it ends with.
     let list = "Tres cosas:\n1. El plazo.\n2. El precio.\n3. La fianza.\n4. La firma.";
-    assert_eq!(pieces(list), ["Tres cosas:\n1. El plazo.\n2. El ", "precio.\n3. La fianza.\n4. La firma."]);
-    // A line of one word is cut inside the word.
-    assert_eq!(pieces("uno\ndos\ntres\ncuatro"), ["uno\ndos\ntre", "s\ncuatro"]);
-    // Paragraphs: the empty line stays inside a piece.
-    assert_eq!(pieces("Primero.\n\nSegundo punto.\n\nTercero."), ["Primero.\n\nSegundo ", "punto.\n\nTercero."]);
-    // Nothing but line breaks: there is no other place to cut.
-    assert_eq!(pieces("\n\n\n\n\n"), ["\n\n", "\n\n", "\n"]);
+    assert_eq!(pieces(list), ["Tres cosas:\n1. El plazo.\n", "2. El precio.\n3. La fianza.\n", "4. La firma."]);
+    assert_eq!(pieces("uno\ndos\ntres\ncuatro"), ["uno\ndos\n", "tres\ncuatro"]);
+    // Paragraphs: the empty line ends a piece, and starts none.
+    assert_eq!(pieces("Primero.\n\nSegundo punto.\n\nTercero."), ["Primero.\n\n", "Segundo punto.\n\n", "Tercero."]);
+    // Claude Code folds three line breaks wherever they are: two lines and an empty one are
+    // two pieces.
+    assert_eq!(pieces("Lista:\n1. Uno.\n\nFin."), ["Lista:\n", "1. Uno.\n\n", "Fin."]);
+    // Three line breaks in a row leave no place to cut but inside them.
+    assert_eq!(pieces("a\n\n\nb"), ["a\n\n", "\nb"]);
+    assert_eq!(pieces("a\r\n\r\n\r\nb"), ["a\r\n\r\n", "\r\nb"]);
+    // The line breaks a text starts with are nobody's to count.
+    assert_eq!(pieces("\n\n\n\n\n"), ["\n\n\n\n\n"]);
+    assert_eq!(pieces("\n\n\nuno\ndos"), ["\n\n\nuno\ndos"]);
 }
 
 #[test]
-fn no_piece_starts_or_ends_at_a_line_break() {
+fn no_piece_starts_at_a_line_break() {
     let texts = [
         "línea con eñe y acentos: camión, pingüino.\n".repeat(60).trim_end().to_string(),
         format!("{}\n\n{}", "uno dos tres ".repeat(90).trim_end(), "cuatro cinco ".repeat(90).trim_end()),
         format!("{}\n{}", "a".repeat(699), "b".repeat(900)),
-        format!("{}\n{}", "a".repeat(700), "b".repeat(900)),
-        // The last space of the piece is right before a line break: no place to cut.
+        format!("{}\n{}", "a".repeat(750), "b".repeat(900)),
+        // The last space of the piece is right before a line break: the piece takes it.
         format!("{}\n{}", "palabra ".repeat(87), "b".repeat(100)),
+        format!("{}\n\n{}", "palabra ".repeat(18), "b".repeat(100)),
     ];
     for text in texts {
         let parts = pieces(&text);
         assert!(parts.len() > 1);
-        assert!(parts.iter().all(|p| within(p) && !p.starts_with('\n') && !p.ends_with('\n')), "{parts:?}");
+        assert!(parts.iter().all(|p| within(p) && !p.starts_with(['\n', '\r'])), "{parts:?}");
         assert_eq!(parts.concat(), text);
     }
 }
@@ -88,9 +104,18 @@ fn the_pieces_joined_are_the_text() {
 }
 
 #[test]
+fn a_line_break_of_two_characters_is_kept_whole() {
+    assert_eq!(pieces("uno\r\ndos\r\ntres\r\ncuatro"), ["uno\r\ndos\r\n", "tres\r\ncuatro"]);
+    let long = format!("{}\r\n{}", "a".repeat(699), "b".repeat(100));
+    let parts = pieces(&long);
+    assert!(parts.iter().all(|p| within(p) && !p.starts_with(['\n', '\r'])), "{parts:?}");
+    assert_eq!(parts.concat(), long);
+}
+
+#[test]
 fn the_waits_grow_with_the_piece() {
-    assert_eq!(piece_wait(""), Duration::from_millis(150));
-    assert_eq!(piece_wait(&"a".repeat(700)), Duration::from_millis(640));
+    assert_eq!(piece_wait(""), Duration::from_millis(80));
+    assert_eq!(piece_wait(&"a".repeat(150)), Duration::from_millis(185));
     assert_eq!(enter_wait(&"a".repeat(650), true), Duration::from_millis(655));
     assert_eq!(enter_wait("hola", true), Duration::from_micros(202_800));
     // Outside a terminal the paste is one message to the app.
@@ -139,17 +164,6 @@ fn the_arguments_are_handed_over_and_taken_once() {
     assert_eq!(take_over(&home), Some(vec!["--cancel".to_string()]));
     assert_eq!(take_over(&home), None);
     assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
-}
-
-#[test]
-fn a_line_break_of_two_characters_is_kept_whole() {
-    let text = "uno\r\ndos\r\ntres\r\ncuatro";
-    let parts = pieces(text);
-    assert_eq!(parts, ["uno\r\ndos\r\ntre", "s\r\ncuatro"]);
-    let long = format!("{}\r\n{}", "a".repeat(699), "b".repeat(100));
-    let parts = pieces(&long);
-    assert!(parts.iter().all(|p| within(p) && !p.starts_with(['\n', '\r']) && !p.ends_with(['\n', '\r'])), "{parts:?}");
-    assert_eq!(parts.concat(), long);
 }
 
 /// Registers the task with the Task Scheduler of this machine, runs it and removes it, at the

@@ -55,17 +55,21 @@ const RESTORE_AFTER: std::time::Duration = std::time::Duration::from_millis(400)
 /// How long the app gets to take the paste before the key that follows it.
 const AFTER_PASTE: std::time::Duration = std::time::Duration::from_millis(120);
 
-/// The most a piece of a long text holds, in UTF-16 units and in line breaks. Claude Code
-/// folds a paste of more than 800 characters, or of more than two line breaks, into
-/// `[Pasted text #1]`; Codex one of more than 1000 characters (measured: the design, 2026-12-02).
-pub const PIECE_UNITS: usize = 700;
-pub const PIECE_BREAKS: usize = 2;
+/// The most a piece of a long text holds: UTF-16 units and line breaks with text at both
+/// sides, neither counting the line breaks it ends with, and line breaks in all. opencode
+/// folds a paste of more than 150 characters, or of three lines, into `[Pasted ~3 lines]`,
+/// and counts neither from the line breaks a paste ends with; Claude Code folds one of more
+/// than two line breaks, wherever they are, or of more than 800 characters; Codex one of more
+/// than 1000 characters (measured: the design, 2026-12-02).
+pub const PIECE_UNITS: usize = 150;
+pub const PIECE_BREAKS: usize = 1;
+pub const PIECE_BREAKS_IN_ALL: usize = 2;
 
 /// `text` in the pieces a terminal gets it in, so the program inside shows it whole: joined
 /// they are `text`. A piece too long ends after its last space, unless that leaves less than
-/// half of it. No piece starts or ends at a line break where the text allows it: Codex drops
-/// the line break a paste starts with (measured), so one with too many lines is cut inside
-/// the line that is one too many.
+/// half of it; one with too many lines ends where a line does, its line breaks with it. No
+/// piece starts at a line break where the text allows it: Codex drops the line break a paste
+/// starts with, and the three programs keep those it ends with (measured).
 pub fn pieces(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut rest = text;
@@ -82,35 +86,46 @@ const EDGE: [char; 2] = ['\n', '\r'];
 
 /// Where the first piece of `rest` ends.
 fn cut(rest: &str) -> usize {
-    let (mut units, mut breaks, mut space, mut line) = (0, 0, 0, 0);
-    // Where the piece must end at the latest, and the place a cut after a space must be past.
-    let mut limit = None;
+    // The line breaks with text at both sides and those since the last text, where the line
+    // after the first kind starts, where the last space ends, and whether text was seen: the
+    // line breaks `rest` starts with are nobody's to count.
+    let (mut units, mut inside, mut run, mut line, mut space, mut text) = (0, 0, 0, 0, 0, false);
+    let mut end = None;
     for (i, c) in rest.char_indices() {
-        if c == '\n' {
-            if breaks == PIECE_BREAKS {
-                limit = Some((i, line));
-                break;
-            }
-            breaks += 1;
-            line = i + 1;
-        }
         units += c.len_utf16();
+        if c == '\n' && text {
+            if inside + run == PIECE_BREAKS_IN_ALL {
+                // One line break too many in all: the piece ends with its first line when it
+                // has two, and inside the line breaks (three in a row) when it has one.
+                return if inside > 0 { line } else { i - usize::from(rest[..i].ends_with('\r')) };
+            }
+            run += 1;
+        }
+        if EDGE.contains(&c) {
+            continue;
+        }
+        if run > 0 {
+            // Text after line breaks: they would be inside the piece.
+            if inside + run > PIECE_BREAKS {
+                return i;
+            }
+            (inside, run, line) = (inside + run, 0, i);
+        }
+        text = true;
         if units > PIECE_UNITS {
-            limit = Some((i, i / 2));
+            end = Some(i);
             break;
         }
-        if c.is_whitespace() && !EDGE.contains(&c) {
+        if c.is_whitespace() {
             space = i + c.len_utf8();
         }
     }
-    let Some((end, past)) = limit else { return rest.len() };
-    let apart = |at: &usize| *at > 0 && !rest[..*at].ends_with(EDGE) && !rest[*at..].starts_with(EDGE);
-    if space > past && apart(&space) {
-        return space;
+    let Some(end) = end else { return rest.len() };
+    if space <= end / 2 {
+        return end;
     }
-    // No space to cut after: the nearest place with no line break at either side, and the
-    // limit itself when there is none (lines of one character, or empty).
-    std::iter::once(end).chain(rest[..end].char_indices().rev().map(|(i, _)| i)).find(apart).unwrap_or(end)
+    // The line breaks after that space end the piece too: the next one starts at none.
+    rest.len() - rest[space..].trim_start_matches(EDGE).len()
 }
 
 fn units(text: &str) -> u64 {
@@ -118,10 +133,11 @@ fn units(text: &str) -> u64 {
 }
 
 /// How long the terminal gets to take `piece` before the next one. Codex on Windows gets a
-/// paste as keys and joins what comes too soon after it into one paste: 300 ms after 700
-/// characters joined, 400 ms did not.
+/// paste as keys and joins what comes too soon after it into one paste, which it then folds:
+/// 300 ms after 700 characters joined and 400 ms did not; 10 ms after 150 joined and 50 ms
+/// did not.
 pub fn piece_wait(piece: &str) -> std::time::Duration {
-    std::time::Duration::from_micros(150_000 + 700 * units(piece))
+    std::time::Duration::from_micros(80_000 + 700 * units(piece))
 }
 
 /// How long the app gets to take the paste, whose last piece was `last`, before the key that
@@ -186,7 +202,7 @@ pub fn selection(target: Option<Target>) -> Option<String> {
 /// clipboard; blocks for about half a second, so call it off the UI thread. The text is kept
 /// out of the clipboard's history, and what was on the clipboard comes back only if nobody
 /// copied something else meanwhile. A `terminal` gets a long text in [`pieces`], each after
-/// its [`piece_wait`]: about half a second more for each piece after the first.
+/// its [`piece_wait`]: about a fifth of a second more for each piece after the first.
 pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<Key>, terminal: bool) -> Inserted {
     let before = sys::clipboard_text();
     if !sys::set_clipboard_text(text, true) {
