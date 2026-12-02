@@ -1232,9 +1232,10 @@ pub fn set_elevated(app: &App, on: bool, now: bool) {
             return flash(&a, tr("Windows no dio el permiso: Tiro sigue como estaba."));
         }
         change_settings(&a, |s| s.elevated = on);
-        if on && now && !elevate::elevated(None) && elevate::restart() {
+        let elevated = elevate::elevated(None) == Some(true);
+        if on && now && !elevated && elevate::restart() {
             nsh_core::element::desktop::quit();
-        } else if on != elevate::elevated(None) {
+        } else if on != elevated {
             flash(&a, tr("Listo: vale desde la próxima vez que abras Tiro."));
         }
     }));

@@ -1052,7 +1052,7 @@ fn settings(app: App) -> impl IntoElement {
                             ),
                         )
                     }))
-                    .child(when(|| crate::elevate::can_elevate() || crate::elevate::elevated(None), move || {
+                    .child(when(|| crate::elevate::can_elevate() || crate::elevate::elevated(None) == Some(true), move || {
                         let b8 = b8.clone();
                         row(
                             tr("Iniciar Tiro como administrador"),

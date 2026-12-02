@@ -424,13 +424,19 @@ and 0.173.0), at a shell's prompt:
 - **A window opened as administrator** takes no keys from a program that is not (Windows
   blocks them and reports nothing). Tiro asks whether the target's process is elevated and
   its own is not (`TokenElevation`); the text then stays on the clipboard and the owner is
-  told why (`Inserted::Blocked`). Seen with Task Manager as the target.
+  told why (`Inserted::Blocked`). A process Windows does not let Tiro ask about (another
+  account's) counts as elevated. Seen with Task Manager as the target.
 - **Starting as administrator** (`Settings::elevated`, off; Windows, offered only to an
   account that can elevate, `TokenElevationTypeLimited`): asked in the first run's text step
   and in the settings, with why in plain words. Turning it on registers a task of the Task
-  Scheduler that runs Tiro with the highest privileges (one confirmation by Windows); every
-  later start that is not elevated hands its arguments over in `<home>/launch` and runs the
-  task, so `tiro --toggle` still reaches the app. Known cost, said in the interface: the
+  Scheduler that runs Tiro with the highest privileges (one confirmation by Windows, whose
+  answer Tiro waits for); every later start that is not elevated hands its arguments over in
+  a file of its own, `<home>/launch-<pid>`, and runs the task, so `tiro --toggle` still
+  reaches the app and two launches in a row lose neither's arguments. The task starts Tiro
+  with `--elevated`: only that start takes what was handed over, and it is never sent to the
+  task again, so an account that lost its rights gets a Tiro that starts as before instead
+  of one that starts itself for ever. `<home>/elevated` names the program the task runs: a
+  Tiro in another folder (a build of the repository) starts as any program. Known cost, said in the interface: the
   engine, the polish server and the owner's program run elevated too, and since Tiro is
   installed in the owner's folder, another program of theirs could use it to act as
   administrator. The clean way is `uiAccess` with a signed installer in `Program Files`
@@ -442,7 +448,9 @@ the window: Claude Code and Codex in Alacritty, Windows Terminal and the classic
 Not measured: the start as administrator past the Task Scheduler taking the task and running
 it at the least privileges (the highest ask the owner, which no test can answer); macOS;
 WezTerm; mintty with a program inside; a slower machine (the waits are those of this one
-with a margin of about two); the dashboard's new row on screen.
+with a margin of about two); the dashboard's new row on screen; a text with `
+` line
+breaks in a real terminal (the cut is tested, the paste is not).
 
 Pasting is keys to whatever the program inside shows: a Codex that asks at its start whether
 to update takes the text's Enter as "yes" (it happened while measuring).

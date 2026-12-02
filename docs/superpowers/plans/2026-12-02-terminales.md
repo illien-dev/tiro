@@ -57,7 +57,7 @@
 - `pub fn class_name(target: Target) -> Option<String>` (Windows; `None` on macOS).
 - `Inserted::Blocked`: on the clipboard only, the target runs as administrator and Tiro does not.
 - `pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<Key>, terminal: bool) -> Inserted`: the whole text goes on the clipboard first; a blocked target returns `Blocked`; in a terminal each piece is put on the clipboard and pasted, with `piece_wait` between; the front lost between pieces puts the whole text back and returns `Copied`.
-- `sys::elevated(pid: Option<u32>) -> bool` (`TokenElevation`; own process for `None`), used as `blocked = elevated(target) && !elevated(self)`.
+- `elevate::elevated(pid: Option<u32>) -> Option<bool>` (`TokenElevation`; own process for `None`; `None` when Windows does not say), used as `blocked = elevated(self) != Some(true) && elevated(target) != Some(false)`.
 - `app.rs`: `for_app(exe, class)` at the three call sites; `paste_last` uses the target's settings; `edit_selection` in a terminal flashes "En una terminal no se puede cambiar la selección por voz." and returns; `Said::Order` of `Undo`, `Redo` or `SelectAll` in a terminal flashes "Esa orden no se usa en una terminal." and presses nothing; `Blocked` flashes "Copiado: esa ventana se abrió como administrador y Tiro no puede escribir en ella. Pégalo tú."
 
 - [ ] Implement; `cargo test -p tiro`; `cargo build --release -p tiro`; commit.
@@ -67,13 +67,13 @@
 **Files:** Create `crates/tiro/src/elevate.rs`; Modify `crates/tiro/src/lib.rs`, `main.rs`, `app.rs`, `ui/setup.rs`, `ui/dashboard.rs`, `lang.rs`; Test `crates/tiro/tests/insert.rs`.
 
 **Interfaces — Produces:**
-- `elevate::is_elevated() -> bool`, `elevate::can_elevate() -> bool` (`TokenElevationType == 3`), both `false` off Windows.
+- `elevate::elevated(None) -> Option<bool>`, `elevate::can_elevate() -> bool` (`TokenElevationType == 3`), both `false` off Windows.
 - `elevate::task_xml(exe: &str, user: &str) -> String` (pure): `RunLevel` `HighestAvailable`, `LogonType` `InteractiveToken`, `MultipleInstancesPolicy` `Parallel`, `ExecutionTimeLimit` `PT0S`, both battery rules `false`, `Priority` 4, the command XML-escaped.
-- `elevate::enable() -> bool`: writes the XML (UTF-16 with BOM) to `<home>/task.xml`, runs `schtasks /create /tn <name> /xml <file> /f` through `ShellExecuteW` `runas`, waits up to 60 s for the task to exist. `elevate::disable() -> bool` deletes it. Task name `Tiro elevated (<user>)`.
-- `elevate::at_start()`: called first in `main`. Not elevated and `settings.elevated`: writes the arguments, one per line, to `<home>/launch`, runs the task, exits when that worked. Elevated: takes `<home>/launch`; `--after <pid>` waits for that process to end; other arguments start `current_exe` with them and exit.
-- `app::set_elevated(app, on: bool)`: enables or disables, saves the setting, and on enabling hands `--after <own pid>` over, runs the task and quits.
+- `elevate::enable() -> bool`: writes the XML (UTF-16 with BOM) to `<home>/task.xml`, runs `schtasks /create /tn <name> /xml <file> /f` through `ShellExecuteExW` `runas` (no message of the shell's own), waits up to 60 s for its exit code, and writes the program's path to `<home>/elevated`. The task runs Tiro with `--elevated`. `elevate::disable() -> bool` deletes it. Task name `Tiro elevated (<user>)`.
+- `elevate::at_start()`: called first in `main`. Not elevated, without `--elevated`, `settings.elevated` and `<home>/elevated` naming this program: writes the arguments, one per line, to `<home>/launch-<pid>`, runs the task, exits when that worked. Elevated with `--elevated`: takes the oldest `<home>/launch-*`; `--after <pid>` waits for that process to end; other arguments start `current_exe` with them and exit.
+- `app::set_elevated(app, on: bool, now: bool)`: enables or disables, saves the setting, and on enabling hands `--after <own pid>` over, runs the task and quits.
 
-- [ ] Tests `the_task_runs_tiro_with_the_highest_privileges` (the six values above, a path with `&`), `the_arguments_are_handed_over_and_taken_once`. Implement, UI in the text step (`check`) and in "Inserción" (`row` + `toggle`), both shown only when `elevate::can_elevate() || elevate::is_elevated()`. Commit.
+- [ ] Tests `the_task_runs_tiro_with_the_highest_privileges` (the six values above, a path with `&`), `the_arguments_are_handed_over_and_taken_once`. Implement, UI in the text step (`check`) and in "Inserción" (`row` + `toggle`), shown when `elevate::can_elevate()` (and, in the settings, when Tiro already runs elevated). Commit.
 
 ### Task 5: Proof in the real terminals, and the record
 

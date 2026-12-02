@@ -77,6 +77,9 @@ pub fn pieces(text: &str) -> Vec<&str> {
     out
 }
 
+/// A line break's characters, as the owner's program may write it too (`\r\n`).
+const EDGE: [char; 2] = ['\n', '\r'];
+
 /// Where the first piece of `rest` ends.
 fn cut(rest: &str) -> usize {
     let (mut units, mut breaks, mut space, mut line) = (0, 0, 0, 0);
@@ -96,12 +99,12 @@ fn cut(rest: &str) -> usize {
             limit = Some((i, i / 2));
             break;
         }
-        if c.is_whitespace() && c != '\n' {
+        if c.is_whitespace() && !EDGE.contains(&c) {
             space = i + c.len_utf8();
         }
     }
     let Some((end, past)) = limit else { return rest.len() };
-    let apart = |at: &usize| *at > 0 && !rest[..*at].ends_with('\n') && !rest[*at..].starts_with('\n');
+    let apart = |at: &usize| *at > 0 && !rest[..*at].ends_with(EDGE) && !rest[*at..].starts_with(EDGE);
     if space > past && apart(&space) {
         return space;
     }
@@ -189,6 +192,8 @@ pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<
     if !sys::set_clipboard_text(text, true) {
         return Inserted::Failed;
     }
+    // The clipboard as Tiro last left it: what someone copies after that is theirs to keep.
+    let mut mine = sys::clipboard_seq();
     let Some(Target(t)) = target else {
         return Inserted::Copied;
     };
@@ -221,7 +226,11 @@ pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<
         if i > 0 {
             std::thread::sleep(piece_wait(parts[i - 1]));
         }
-        if !((whole || sys::set_clipboard_text(part, true)) && sys::paste_into(t, keys)) {
+        let set = whole || sys::set_clipboard_text(part, true);
+        if !whole {
+            mine = sys::clipboard_seq();
+        }
+        if !(set && sys::paste_into(t, keys)) {
             // The target left the front between two pieces: the whole text, not a piece of
             // it, is what the owner finds on the clipboard.
             if !whole {
@@ -230,7 +239,6 @@ pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<
             return Inserted::Copied;
         }
     }
-    let mine = sys::clipboard_seq();
     if let Some(key) = then {
         std::thread::sleep(enter_wait(parts.last().copied().unwrap_or_default(), terminal));
         if sys::is_front(t) {
@@ -333,7 +341,8 @@ mod sys {
         let mut pid = 0;
         // SAFETY: a query on a window handle.
         unsafe { GetWindowThreadProcessId(t as HWND, &mut pid) };
-        pid != 0 && crate::elevate::elevated(Some(pid)) && !crate::elevate::elevated(None)
+        // A process Windows does not let Tiro ask about (another account's) is above it too.
+        pid != 0 && crate::elevate::elevated(None) != Some(true) && crate::elevate::elevated(Some(pid)) != Some(false)
     }
 
     pub fn describe(t: isize) -> Option<String> {

@@ -62,7 +62,9 @@ pub fn App() -> impl IntoElement {
     // The dashboard opens at the first run, while the voice models are missing, and when the
     // owner opens Tiro again (a second launch, the Dock); a start at login stays in the tray.
     let first = !store.settings.with_untracked(|s| s.first_run_done)
-        || !store.speech_installed.get_untracked();
+        || !store.speech_installed.get_untracked()
+        // The owner turned the start as administrator on in the settings: back to them.
+        || elevate::restarted();
     store.dashboard.set(first);
     on_reopen(move || store.dashboard.set(true));
     // A second launch opens the dashboard, or with an argument drives this one: a pedal, a

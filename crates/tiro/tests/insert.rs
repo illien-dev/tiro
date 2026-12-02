@@ -112,6 +112,8 @@ fn the_task_runs_tiro_with_the_highest_privileges() {
         "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>",
         "<Priority>4</Priority>",
         r#"<Command>"C:\Users\ana &amp; luis\Tiro\Tiro.exe"</Command>"#,
+        // What tells the start the task makes from every other.
+        "<Arguments>--elevated</Arguments>",
     ] {
         assert!(xml.contains(needed), "the task lacks {needed}");
     }
@@ -129,6 +131,25 @@ fn the_arguments_are_handed_over_and_taken_once() {
     // A start with no arguments still hands over: the elevated one finds nothing to do.
     hand_over(&home, &[]).unwrap();
     assert_eq!(take_over(&home), Some(vec![]));
+    // Two launches one after the other: neither's arguments are lost, the oldest first.
+    std::fs::write(home.join("launch-11"), "--toggle").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    std::fs::write(home.join("launch-12"), "--cancel").unwrap();
+    assert_eq!(take_over(&home), Some(vec!["--toggle".to_string()]));
+    assert_eq!(take_over(&home), Some(vec!["--cancel".to_string()]));
+    assert_eq!(take_over(&home), None);
+    assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
+}
+
+#[test]
+fn a_line_break_of_two_characters_is_kept_whole() {
+    let text = "uno\r\ndos\r\ntres\r\ncuatro";
+    let parts = pieces(text);
+    assert_eq!(parts, ["uno\r\ndos\r\ntre", "s\r\ncuatro"]);
+    let long = format!("{}\r\n{}", "a".repeat(699), "b".repeat(100));
+    let parts = pieces(&long);
+    assert!(parts.iter().all(|p| within(p) && !p.starts_with(['\n', '\r']) && !p.ends_with(['\n', '\r'])), "{parts:?}");
+    assert_eq!(parts.concat(), long);
 }
 
 /// Registers the task with the Task Scheduler of this machine, runs it and removes it, at the
@@ -155,4 +176,16 @@ fn the_task_scheduler_takes_the_task() {
     let gone = schtasks(&["/delete", "/tn", &name, "/f"]);
     assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
     assert!(gone.status.success(), "{}", String::from_utf8_lossy(&gone.stderr));
+}
+
+/// A window of a program like this one is not taken for one opened as administrator: Windows
+/// answers about a process of the owner's as it does about this one.
+#[cfg(windows)]
+#[test]
+fn a_process_of_the_owner_is_asked_about() {
+    let me = tiro::elevate::elevated(None);
+    assert!(me.is_some());
+    assert_eq!(tiro::elevate::elevated(Some(std::process::id())), me);
+    // No such process: Windows does not say.
+    assert_eq!(tiro::elevate::elevated(Some(u32::MAX - 3)), None);
 }
