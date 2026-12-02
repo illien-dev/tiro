@@ -45,8 +45,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The certificate the macOS app is signed with (tools/package.sh), as in release.yml, so
+      # that a signature that breaks is seen here. A pull request from a fork gets no secrets
+      # and is signed ad hoc.
       - name: Build and pack
         shell: bash
+        env:
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
         run: ${{ matrix.run }}
 
       - uses: actions/upload-artifact@v4

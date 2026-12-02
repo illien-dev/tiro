@@ -118,7 +118,9 @@ jobs:
 
       - name: Build
         shell: bash
-
+        env:
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
         run: ${{ matrix.run }}
 
       - name: Attach to the Release

@@ -31,7 +31,39 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSMicrophoneUsageDescription</key><string>Tiro escucha el micrófono solo mientras dictas, y todo se procesa en este Mac.</string>
 </dict></plist>
 PLIST
-codesign --force --deep --sign - "$app"
+# The signature. macOS ties the permissions it grants (microphone, accessibility) to it. With
+# the project's own certificate (a release, a pull request of this repository) every version
+# is the same app to macOS, and the permissions stay through an update. Without it (a fork, a
+# build on a Mac) the signature is ad hoc, the hash of this one build, and every build is a
+# stranger. The certificate is self-signed: it is not Apple's, and Gatekeeper still warns at
+# the first opening. $leaf is its SHA-1, which is public; see docs/development.md.
+leaf=c24d4f98021ca6275eea6829cd805b89eee62872
+if [ -n "${MACOS_SIGN_P12:-}" ]; then
+  chain="$repo/target/sign.keychain-db"
+  pass=$(uuidgen)
+  security delete-keychain "$chain" 2>/dev/null || true
+  security create-keychain -p "$pass" "$chain"
+  security set-keychain-settings "$chain"
+  security unlock-keychain -p "$pass" "$chain"
+  printf %s "$MACOS_SIGN_P12" | base64 --decode > target/sign.p12
+  security import target/sign.p12 -k "$chain" -P "$MACOS_SIGN_PASSWORD" -T /usr/bin/codesign
+  rm -f target/sign.p12
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$chain" >/dev/null
+  # codesign looks for the identity in the keychains of the search list.
+  security list-keychains -d user -s "$chain" $(security list-keychains -d user | tr -d '"')
+  codesign --force --deep --sign "$leaf" --keychain "$chain" "$app"
+  security delete-keychain "$chain"
+  # A release signed with anything else would cost every owner their permissions, in silence.
+  required=$(codesign -d -r- "$app" 2>&1)
+  case "$required" in
+    *'identifier "dev.tiro.app"'*"H\"$leaf\""*) ;;
+    *) echo "the app is not signed with the project's certificate: $required" >&2; exit 1 ;;
+  esac
+  echo "signed with the project's certificate"
+else
+  codesign --force --deep --sign - "$app"
+  echo "signed ad hoc: no certificate in MACOS_SIGN_P12"
+fi
 (cd target/package && ditto -c -k --keepParent Tiro.app "Tiro-$version-macos.zip")
 # The disk image: dmgbuild lays out its window (tools/dmg.py) with no Finder to drive. It is
 # installed in target/, at fixed versions, and nowhere else on the machine.

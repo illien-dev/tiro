@@ -21,6 +21,30 @@ cargo test -p tiro-engine --features testing
 
 On macOS, `tools/fetch-runtimes.sh` and `tools/package.sh` make `Tiro.app`. GitHub builds and packs it on its macOS runners.
 
+## The macOS signature
+
+macOS ties the permissions it grants an app (microphone, accessibility) to the app's signature. An ad hoc signature is the hash of one build, so every new build would be asked for them again. `tools/package.sh` therefore signs `Tiro.app` with the project's own certificate, the same for every release: the requirement macOS stores becomes `identifier "dev.tiro.app" and certificate leaf = H"…"`, which every release meets.
+
+- The certificate is self-signed (`CN=Tiro Code Signing`, valid until November 2046). It is not Apple's: Gatekeeper still warns the first time the app is opened, which only a Developer ID and notarization remove.
+- Its `.p12` in base64 and its password are the repository secrets `MACOS_SIGN_P12` and `MACOS_SIGN_PASSWORD`. Secrets cannot be read back: the maintainer keeps a copy of both outside the repository.
+- Without the secrets (a pull request from a fork, a build on your Mac) the app is signed ad hoc and works the same, except that its permissions do not carry over to another build.
+- The build fails when the app is not signed with the certificate whose SHA-1 is in `tools/package.sh`. A new certificate means a new hash there, and every owner granting the permissions once more.
+- Someone who installed a version signed ad hoc (0.1.x, 0.2.x) grants them once more at the first version signed this way. If macOS keeps the old entry, `tccutil reset Accessibility dev.tiro.app` and `tccutil reset Microphone dev.tiro.app` clear it.
+
+Made with:
+
+```
+openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 7300 \
+  -subj "/CN=Tiro Code Signing" -addext "keyUsage=critical,digitalSignature" \
+  -addext "extendedKeyUsage=critical,codeSigning" -addext "basicConstraints=critical,CA:false"
+openssl pkcs12 -export -inkey key.pem -in cert.pem -out tiro-signing.p12 -name "Tiro Code Signing" \
+  -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+openssl x509 -in cert.pem -outform DER | sha1sum      # the hash in tools/package.sh
+base64 -w0 tiro-signing.p12 | gh secret set MACOS_SIGN_P12
+```
+
+The old algorithms of the `.p12` are on purpose: the `security` tool of macOS does not read the ones OpenSSL 3 uses by default.
+
 ## Structure
 
 - `crates/tiro-engine`: the process that listens to the microphone, transcribes with transcribe.cpp and cleans up with `llama-server`. It talks to the app over stdin and stdout, one JSON object per line, and closes itself after a few minutes without use to free the memory of the models.
