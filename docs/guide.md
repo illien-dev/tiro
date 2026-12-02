@@ -50,7 +50,7 @@ Light, dark or the system's, in Settings. The floating indicator wears the oppos
 
 ## First run and models
 
-The first time, Tiro asks in eight steps for the language of the interface (English or Spanish), the microphone, the shortcut and what to do with the text, and downloads the models: about 1.3 GB for the voice and 5 GB for the cleanup, which is optional. If the PC has a dedicated graphics card with 12 GB of memory or more, it also offers a top-quality level (8.5 GB more); without one it does not offer it.
+The first time, Tiro asks in eight steps for the language of the interface (English or Spanish), the microphone, the shortcut and what to do with the text, and downloads the models: about 1.3 GB for the voice and 5 GB for the cleanup, which is optional. If the PC has a dedicated graphics card with 12 GB of memory or more, or the Mac has 24 GB of memory or more, it also offers a top-quality level (8.5 GB more); otherwise it does not offer it. On a Mac that level runs on the Apple chip itself, which shares the computer's memory with everything else: that is why it asks for more.
 
 When you dictate, Tiro recognises the 33 languages its models declare, without choosing one (its quality was measured in Spanish and English). The setup can be repeated from **Settings → System**, and the models are managed afterwards in **Models**.
 

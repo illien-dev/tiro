@@ -651,6 +651,34 @@ fn the_dedicated_gpu_is_named_when_asked_and_nothing_is_printed_without_one() {
         asked(json!({ "wav": "none.wav", "gpu": "Radeon de prueba", "gpu_mib": 24560 })),
         "Radeon de prueba\n24560\n"
     );
+    // An Apple chip's memory is the computer's own, which a third line says.
+    assert_eq!(
+        asked(json!({ "wav": "none.wav", "gpu": "Apple M2 Pro", "gpu_mib": 24576, "gpu_shared": true })),
+        "Apple M2 Pro\n24576\nshared\n"
+    );
+}
+
+#[test]
+fn an_apple_chip_is_named_with_the_memory_of_its_mac() {
+    use tiro_engine::worker::apple_chip;
+    // `sysctl -n machdep.cpu.brand_string hw.memsize`: the chip, then the memory in bytes.
+    assert_eq!(apple_chip("Apple M2 Pro\n25769803776\n"), Some(("Apple M2 Pro".to_string(), 24576)));
+    assert_eq!(apple_chip("Apple M1\n17179869184\n"), Some(("Apple M1".to_string(), 16384)));
+    // An Intel Mac has no such chip, and nothing is said of what was not understood.
+    assert_eq!(apple_chip("Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz\n17179869184\n"), None);
+    assert_eq!(apple_chip("Apple M1\n"), None);
+    assert_eq!(apple_chip(""), None);
+}
+
+#[test]
+fn a_mac_takes_the_quality_level_from_24_gb_of_memory() {
+    use tiro_engine::worker::takes_quality;
+    // A card's memory is its own: whether the models fit is found by loading them.
+    assert!(takes_quality(false, Some(8176)) && takes_quality(false, None));
+    // A Mac's is one for the system, the apps and the models, and nothing fails when it is short.
+    assert!(takes_quality(true, Some(24576)) && takes_quality(true, Some(32768)));
+    assert!(!takes_quality(true, Some(16384)) && !takes_quality(true, Some(18432)));
+    assert!(!takes_quality(true, None));
 }
 
 /// The first run shows that Tiro hears before any model is downloaded.

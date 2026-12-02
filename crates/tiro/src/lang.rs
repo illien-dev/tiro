@@ -446,6 +446,44 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         }
         "Gemma 4 E4B quita muletillas y rectificaciones. Opcional." => "Gemma 4 E4B takes out fillers and self-corrections. Optional.",
         "Máxima calidad, para GPU" => "Best quality, for a GPU",
+        "Máxima calidad, para un Mac con 24 GB" => "Best quality, for a Mac with 24 GB",
+        "{} detectado · {} de memoria" => "{} detected · {} of memory",
+        "{} · {} de memoria" => "{} · {} of memory",
+        "Tu Mac puede con más" => "Your Mac can do more",
+        "Los modelos para tu Mac" => "The models for your Mac",
+        "El de todos los equipos. Texto pulido en un momento en tu chip." => {
+            "The one for every computer. Polished text in a moment on your chip."
+        }
+        "Unos 1,5 s en pulir un párrafo (estimado)." => "About 1.5 s to polish a paragraph (estimated).",
+        "Hechos para tu chip: Tiro transcribe mientras hablas y, al terminar, solo falta el último tramo." => {
+            "Made for your chip: Tiro transcribes while you speak and, when you finish, only the last stretch is left."
+        }
+        "De 1,5 a 4 s en pulir un párrafo, según el chip (estimado)." => {
+            "From 1.5 to 4 s to polish a paragraph, depending on the chip (estimated)."
+        }
+        "Usa tu chip M" => "Uses your M chip",
+        "Unos 4 s en pulir un párrafo (estimado)." => "About 4 s to polish a paragraph (estimated).",
+        "Necesita 24 GB" => "Needs 24 GB",
+        "Modelos más grandes, que piden un Mac con 24 GB de memoria o más. En un Mac la memoria es una sola para el sistema, tus aplicaciones y los modelos, y en este no caben con holgura." => {
+            "Larger models, which ask for a Mac with 24 GB of memory or more. On a Mac the memory is one for the system, your apps and the models, and on this one they do not fit with room to spare."
+        }
+        "Si más adelante cambias de Mac, Tiro te lo ofrecerá en Modelos." => {
+            "If you change your Mac later, Tiro will offer it in Models."
+        }
+        "Precisión medida con 186 textos de prueba y 24 grabaciones. Tiempos estimados para un chip M Pro; en un Max, cerca de la mitad. Los rápidos se quedan de reserva: Tiro los usa si los grandes no cargan." => {
+            "Accuracy measured with 186 test texts and 24 recordings. Times estimated for an M Pro chip; on a Max, about half. The fast ones stay as a reserve: Tiro uses them if the large ones do not load."
+        }
+        "Precisión medida con 186 textos de prueba y 24 grabaciones. Los tiempos son estimados: dependen del chip de tu Mac." => {
+            "Accuracy measured with 186 test texts and 24 recordings. The times are estimates: they depend on your Mac's chip."
+        }
+        "Pule: Gemma 4 12B, en tu chip" => "Polishes: Gemma 4 12B, on your chip",
+        "Cohere Transcribe y Gemma 4 12B, en tu chip." => "Cohere Transcribe and Gemma 4 12B, on your chip.",
+        "Cohere Transcribe y Gemma 4 12B, en tu chip. Descárgalo para elegirlo." => {
+            "Cohere Transcribe and Gemma 4 12B, on your chip. Download it to choose it."
+        }
+        "Si los modelos grandes no cargan, Tiro usa el nivel rápido sin preguntar." => {
+            "If the large models do not load, Tiro uses the fast level without asking."
+        }
         "Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Pide antes la voz y el pulido, que quedan de reserva." => {
             "It hears and polishes better: 180 of 186 test texts against 175; in Spanish, 3.6% of words wrong against 4.6%. It asks for speech and polish first, which stay as a reserve."
         }

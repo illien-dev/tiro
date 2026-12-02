@@ -57,12 +57,15 @@ impl Launch {
     }
 }
 
-/// A dedicated GPU, as the engine names it.
+/// The GPU the quality level would run on, as the engine names it: a dedicated card, or
+/// the chip of a Mac.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gpu {
     pub name: String,
-    /// Its memory in MiB, when the polish server told it.
+    /// Its memory in MiB, when the engine told it.
     pub mib: Option<u64>,
+    /// An Apple chip: its memory is the Mac's own, one for the system, the apps and the models.
+    pub shared: bool,
 }
 
 impl Gpu {
@@ -72,9 +75,11 @@ impl Gpu {
     const QUALITY_MIB: u64 = 11_000;
 
     /// Whether the quality level is offered on it. Memory nobody told counts as enough: the
-    /// engine falls back to the fast models when the large ones do not load.
+    /// engine falls back to the fast models when the large ones do not load. A Mac needs
+    /// more than a card, since its memory is not the models' alone.
     pub fn holds_quality(&self) -> bool {
-        self.mib.is_none_or(|mib| mib >= Self::QUALITY_MIB)
+        let least = if self.shared { tiro_engine::manifest::QUALITY_SHARED_MIB } else { Self::QUALITY_MIB };
+        self.mib.is_none_or(|mib| mib >= least)
     }
 
     /// Its memory as cards are sold: `24 GB`.
@@ -83,8 +88,8 @@ impl Gpu {
     }
 }
 
-/// The computer's dedicated GPU, asked of the engine (`--gpu`: its name, then its memory);
-/// `None` without one.
+/// The computer's dedicated GPU, or its Apple chip, asked of the engine (`--gpu`: its name,
+/// then its memory, then `shared` when that memory is the computer's own); `None` without one.
 pub fn dedicated_gpu(launch: &Launch) -> Option<Gpu> {
     let mut cmd = Command::new(&launch.exe);
     cmd.arg("--runtime").arg(&launch.runtime).arg("--gpu");
@@ -93,7 +98,8 @@ pub fn dedicated_gpu(launch: &Launch) -> Option<Gpu> {
     let said = String::from_utf8_lossy(&out.stdout);
     let mut lines = said.lines().map(str::trim).filter(|l| !l.is_empty());
     let name = lines.next().filter(|_| out.status.success())?.to_string();
-    Some(Gpu { name, mib: lines.next().and_then(|l| l.parse().ok()) })
+    let mib = lines.next().and_then(|l| l.parse().ok());
+    Some(Gpu { name, mib, shared: lines.next() == Some("shared") })
 }
 
 pub struct Engine {

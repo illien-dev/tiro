@@ -438,6 +438,13 @@ fn the_dedicated_gpu_is_asked_of_the_engine() {
     // Memory nobody told: offered, and the engine falls back to the fast models if it must.
     let unknown = asked(serde_json::json!({ "wav": "none.wav", "gpu": "Radeon de prueba" })).unwrap();
     assert_eq!((unknown.mib, unknown.memory(), unknown.holds_quality()), (None, None, true));
+    assert!(!gpu.shared && !small.shared);
+    // An Apple chip's memory is the Mac's own, shared with everything else: the quality level
+    // is offered from 24 GB, not from the 12 GB a card needs.
+    let mac = |mib: u64| asked(serde_json::json!({ "wav": "none.wav", "gpu": "Apple M2 Pro", "gpu_mib": mib, "gpu_shared": true })).unwrap();
+    assert_eq!((mac(24576).shared, mac(24576).memory().as_deref(), mac(24576).holds_quality()), (true, Some("24 GB"), true));
+    assert!(mac(32768).holds_quality());
+    assert!(!mac(16384).holds_quality() && !mac(18432).holds_quality());
     assert_eq!(asked(serde_json::json!({ "wav": "none.wav" })), None);
 }
 

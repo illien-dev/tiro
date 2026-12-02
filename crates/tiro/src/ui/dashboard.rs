@@ -173,7 +173,7 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
                         && store.quality_installed.get()
                         && store.settings.with(|s| s.best_quality)
                     {
-                        tr("Pule: Gemma 4 12B, en la GPU")
+                        if app::on_apple_chip(&store) { tr("Pule: Gemma 4 12B, en tu chip") } else { tr("Pule: Gemma 4 12B, en la GPU") }
                     } else {
                         tr("Pule: Gemma 4 E4B")
                     }
@@ -560,9 +560,10 @@ fn set_login(app: &App, on: bool) {
 fn models(app: App) -> impl IntoElement {
     let store = app.store;
     let (a, b, c, d) = (app.clone(), app.clone(), app.clone(), app.clone());
-    // Offered only with a dedicated GPU that holds it: without one the quality models are
-    // several times slower than the fast ones.
+    // Offered only with a dedicated GPU that holds it, or on a Mac with memory enough:
+    // without one the quality models are several times slower than the fast ones.
     let offered = move || app::offers_quality(&store);
+    let mac = move || app::on_apple_chip(&store);
     let fast = move || store.speech_installed.get() && store.polish_installed.get();
     view()
         .gap(px(16.0))
@@ -584,7 +585,10 @@ fn models(app: App) -> impl IntoElement {
                         .bg(move || theme().foreground)
                         .child(view().w(px(8.0)).h(px(8.0)).rounded(px(4.0)).bg(move || theme().primary))
                         .child(
-                            text(move || trf("GPU dedicada · {}", &[&store.gpu.get().map(|g| g.name).unwrap_or_default()]))
+                            text(move || match store.gpu.get() {
+                                Some(gpu) if gpu.shared => trf("{} · {} de memoria", &[&gpu.name, &gpu.memory().unwrap_or_default()]),
+                                gpu => trf("GPU dedicada · {}", &[&gpu.map(|g| g.name).unwrap_or_default()]),
+                            })
                                 .text_size(px(13.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(move || theme().background),
@@ -615,19 +619,22 @@ fn models(app: App) -> impl IntoElement {
                                 ))
                                 .child(level(
                                     tr("Máxima calidad"),
-                                    move || {
-                                        if there() {
-                                            tr("Cohere Transcribe y Gemma 4 12B, en la GPU.")
-                                        } else {
-                                            tr("Cohere Transcribe y Gemma 4 12B, en la GPU. Descárgalo para elegirlo.")
-                                        }
+                                    move || match (mac(), there()) {
+                                        (true, true) => tr("Cohere Transcribe y Gemma 4 12B, en tu chip."),
+                                        (true, false) => tr("Cohere Transcribe y Gemma 4 12B, en tu chip. Descárgalo para elegirlo."),
+                                        (false, true) => tr("Cohere Transcribe y Gemma 4 12B, en la GPU."),
+                                        (false, false) => tr("Cohere Transcribe y Gemma 4 12B, en la GPU. Descárgalo para elegirlo."),
                                     },
                                     best,
                                     there,
                                     move || app::change_settings(&b, |s| s.best_quality = true),
                                 )),
                         )
-                        .child(note(tr("Si la GPU no está disponible, Tiro usa el nivel rápido sin preguntar."))),
+                        .child(note(if mac() {
+                            tr("Si los modelos grandes no cargan, Tiro usa el nivel rápido sin preguntar.")
+                        } else {
+                            tr("Si la GPU no está disponible, Tiro usa el nivel rápido sin preguntar.")
+                        })),
                 ),
             )
         }))
@@ -657,7 +664,7 @@ fn models(app: App) -> impl IntoElement {
                         part_line(
                             store,
                             VoicePart::Quality,
-                            tr("Máxima calidad, para GPU"),
+                            if mac() { tr("Máxima calidad, para un Mac con 24 GB") } else { tr("Máxima calidad, para GPU") },
                             tr("Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Pide antes la voz y el pulido, que quedan de reserva."),
                             fast,
                             move || app::download(&app, VoicePart::Quality),

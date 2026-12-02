@@ -20,6 +20,7 @@ pub const TRANSCRIBE_ERR_BACKEND: transcribe_status = 8;
 pub const TRANSCRIBE_BACKEND_AUTO: c_int = 0;
 pub const TRANSCRIBE_BACKEND_CPU: c_int = 1;
 pub const TRANSCRIBE_BACKEND_MASK_CPU: u32 = 0x0000_0001;
+pub const TRANSCRIBE_BACKEND_MASK_METAL: u32 = 0x0000_0002;
 pub const TRANSCRIBE_BACKEND_MASK_VULKAN: u32 = 0x0000_0004;
 /// `transcribe_device_type`, ggml's own classification of a device.
 pub const TRANSCRIBE_DEVICE_TYPE_CPU: c_int = 0;

@@ -820,8 +820,8 @@ fn level(
         )
 }
 
-/// What the computer runs the models on, as a pill: lit when it is a GPU that holds the
-/// quality level.
+/// What the computer runs the models on, as a pill: lit when it is a GPU, or a Mac's chip,
+/// that holds the quality level.
 fn machine(store: Store) -> impl IntoElement {
     let lit = move || app::offers_quality(&store);
     view()
@@ -838,7 +838,9 @@ fn machine(store: Store) -> impl IntoElement {
             text(move || match store.gpu.get() {
                 Some(gpu) => {
                     let memory = gpu.memory().map(|m| format!(" · {m}")).unwrap_or_default();
-                    if gpu.holds_quality() {
+                    if gpu.shared {
+                        trf("{} detectado · {} de memoria", &[&gpu.name, &gpu.memory().unwrap_or_default()])
+                    } else if gpu.holds_quality() {
                         trf("GPU dedicada detectada · {}{}", &[&gpu.name, &memory])
                     } else {
                         trf("GPU dedicada con poca memoria · {}{}", &[&gpu.name, &memory])
@@ -859,6 +861,7 @@ fn models(app: App) -> impl IntoElement {
     let store = app.store;
     let (a, b, c) = (app.clone(), app.clone(), app.clone());
     let offered = move || app::offers_quality(&store);
+    let mac = move || app::on_apple_chip(&store);
     let best = move || offered() && store.settings.with(|s| s.best_quality);
     let fast = setup::size(VoicePart::Speech) + setup::size(VoicePart::Polish);
     let quality = setup::size(VoicePart::Quality);
@@ -869,7 +872,12 @@ fn models(app: App) -> impl IntoElement {
     let step = store.setup;
     page(
         Step::Models,
-        move || if offered() { tr("Tu equipo puede con más") } else { tr("Los modelos para tu equipo") },
+        move || match (mac(), offered()) {
+            (true, true) => tr("Tu Mac puede con más"),
+            (true, false) => tr("Los modelos para tu Mac"),
+            (false, true) => tr("Tu equipo puede con más"),
+            (false, false) => tr("Los modelos para tu equipo"),
+        },
         "",
         view()
             .gap(px(14.0))
@@ -883,21 +891,45 @@ fn models(app: App) -> impl IntoElement {
                     .gap(px(14.0))
                     .child(dynamic(move || {
                         let a = a.clone();
+                        // A Mac's times are estimates, from the card's and what llama.cpp
+                        // writes on each chip (docs/superpowers/specs, "On a Mac").
+                        let mac = mac();
                         if offered() {
                             level(
                                 tr("Rápido"),
                                 tr("Recomendado"),
                                 true,
-                                tr("El de todos los equipos. Texto pulido casi al instante en tu GPU."),
+                                if mac {
+                                    tr("El de todos los equipos. Texto pulido en un momento en tu chip.")
+                                } else {
+                                    tr("El de todos los equipos. Texto pulido casi al instante en tu GPU.")
+                                },
                                 [
                                     (tr("VOZ"), tr("Parakeet Ultra: 4,6 % de palabras erradas en español, 1,4 % en inglés.")),
                                     (tr("PULIDO"), tr("Gemma 4 E4B: acierta 175 de 186 textos de prueba.")),
-                                    (tr("TARDA"), tr("0,4 s en pulir un párrafo.")),
+                                    (tr("TARDA"), if mac { tr("Unos 1,5 s en pulir un párrafo (estimado).") } else { tr("0,4 s en pulir un párrafo.") }),
                                 ],
                                 setup::gb(fast),
                                 fast_parts.clone(),
                                 move || !best(),
                                 move || app::change_settings(&a, |s| s.best_quality = false),
+                            )
+                            .into_element()
+                        } else if mac {
+                            level(
+                                tr("Rápido"),
+                                tr("El tuyo"),
+                                true,
+                                tr("Hechos para tu chip: Tiro transcribe mientras hablas y, al terminar, solo falta el último tramo."),
+                                [
+                                    (tr("VOZ"), tr("Parakeet Ultra: 4,6 % de palabras erradas en español, 1,4 % en inglés.")),
+                                    (tr("PULIDO"), tr("Gemma 4 E4B: acierta 175 de 186 textos de prueba.")),
+                                    (tr("TARDA"), tr("De 1,5 a 4 s en pulir un párrafo, según el chip (estimado).")),
+                                ],
+                                setup::gb(fast),
+                                fast_parts.clone(),
+                                || true,
+                                || {},
                             )
                             .into_element()
                         } else {
@@ -921,16 +953,17 @@ fn models(app: App) -> impl IntoElement {
                     }))
                     .child(dynamic(move || {
                         let b = b.clone();
+                        let mac = mac();
                         if offered() {
                             level(
                                 tr("Máxima calidad"),
-                                tr("Usa la GPU"),
+                                if mac { tr("Usa tu chip M") } else { tr("Usa la GPU") },
                                 false,
                                 tr("Oye y pule mejor, sobre todo rectificaciones y textos largos."),
                                 [
                                     (tr("VOZ"), tr("Cohere Transcribe: 3,6 % en español, 0,4 % en inglés.")),
                                     (tr("PULIDO"), tr("Gemma 4 12B: acierta 180 de 186.")),
-                                    (tr("TARDA"), tr("1,0 s en pulir un párrafo.")),
+                                    (tr("TARDA"), if mac { tr("Unos 4 s en pulir un párrafo (estimado).") } else { tr("1,0 s en pulir un párrafo.") }),
                                 ],
                                 setup::over(fast + quality),
                                 trf("rápidos {} · calidad {}", &[&setup::gb(fast), &setup::gb(quality)]),
@@ -939,7 +972,7 @@ fn models(app: App) -> impl IntoElement {
                             )
                             .into_element()
                         } else {
-                            // Never offered without a dedicated GPU that holds it.
+                            // Never offered without a dedicated GPU, or a Mac, that holds it.
                             view()
                                 .flex_1()
                                 .min_w(px(260.0))
@@ -963,7 +996,15 @@ fn models(app: App) -> impl IntoElement {
                                                 .text_color(move || theme().muted_foreground),
                                         ))
                                         .child(view().px(px(10.0)).py(px(4.0)).rounded(px(12.0)).bg(move || theme().accent).child(
-                                            text(move || if store.gpu.get().is_some() { tr("Necesita 12 GB") } else { tr("Necesita GPU") })
+                                            text(move || {
+                                                if mac {
+                                                    tr("Necesita 24 GB")
+                                                } else if store.gpu.get().is_some() {
+                                                    tr("Necesita 12 GB")
+                                                } else {
+                                                    tr("Necesita GPU")
+                                                }
+                                            })
                                                 .text_size(px(12.0))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(move || theme().foreground),
@@ -971,7 +1012,9 @@ fn models(app: App) -> impl IntoElement {
                                 )
                                 .child(
                                     text(move || {
-                                        if store.gpu.get().is_some() {
+                                        if mac {
+                                            tr("Modelos más grandes, que piden un Mac con 24 GB de memoria o más. En un Mac la memoria es una sola para el sistema, tus aplicaciones y los modelos, y en este no caben con holgura.")
+                                        } else if store.gpu.get().is_some() {
                                             tr("Modelos más grandes, que piden una tarjeta gráfica con 12 GB de memoria de vídeo o más. En la de este equipo no caben.")
                                         } else {
                                             tr("Modelos más grandes, que solo van fluidos en una tarjeta gráfica dedicada. En este equipo tardarían varias veces más que los rápidos.")
@@ -982,16 +1025,22 @@ fn models(app: App) -> impl IntoElement {
                                     .text_color(move || theme().muted_foreground),
                                 )
                                 .child(view().flex_1())
-                                .child(view().pt(px(10.0)).border_t_1().border_color(move || theme().border).child(note(
-                                    tr("Si más adelante cambias de tarjeta, Tiro te lo ofrecerá en Modelos."),
-                                )))
+                                .child(view().pt(px(10.0)).border_t_1().border_color(move || theme().border).child(note(if mac {
+                                    tr("Si más adelante cambias de Mac, Tiro te lo ofrecerá en Modelos.")
+                                } else {
+                                    tr("Si más adelante cambias de tarjeta, Tiro te lo ofrecerá en Modelos.")
+                                })))
                                 .into_element()
                         }
                     })),
             )
             .child(
                 text(move || {
-                    if offered() {
+                    if mac() && offered() {
+                        tr("Precisión medida con 186 textos de prueba y 24 grabaciones. Tiempos estimados para un chip M Pro; en un Max, cerca de la mitad. Los rápidos se quedan de reserva: Tiro los usa si los grandes no cargan.")
+                    } else if mac() {
+                        tr("Precisión medida con 186 textos de prueba y 24 grabaciones. Los tiempos son estimados: dependen del chip de tu Mac.")
+                    } else if offered() {
                         tr("Medido en una Radeon RX 7900 XTX con 186 textos de prueba y 24 grabaciones. Los rápidos se quedan de reserva: Tiro los usa si la GPU no está disponible.")
                     } else {
                         tr("Tiempos medidos en cuatro núcleos de portátil, sin GPU. Los de tu equipo dependen de su procesador.")

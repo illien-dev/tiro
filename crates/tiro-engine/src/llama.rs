@@ -388,15 +388,19 @@ impl LlamaServer {
 
     /// Starts `exe` on `model` on the discrete GPU, or not at all: for the quality level's
     /// model, which a CPU writes too slowly with. An error without such a GPU, or when the
-    /// server does not start on it.
+    /// server does not start on it. A Mac's GPU is its chip's: Metal takes it with no device
+    /// named, and the worker asks for this only on a Mac with memory enough.
     pub fn start_on_gpu(
         exe: &Path,
         model: &Path,
         draft: Option<&Path>,
         threads: u32,
     ) -> Result<Self, EngineError> {
-        let gpu = probe_gpu(exe).ok_or_else(|| other("no discrete GPU"))?;
-        Self::spawn(exe, model, draft, threads, Some(&gpu), None, &mut |_| {})
+        let gpu = match cfg!(target_os = "macos") {
+            true => None,
+            false => Some(probe_gpu(exe).ok_or_else(|| other("no discrete GPU"))?),
+        };
+        Self::spawn(exe, model, draft, threads, gpu.as_deref(), None, &mut |_| {})
     }
 
     /// [`start`](Self::start), handing the child to `spawned` as soon as it runs, before
