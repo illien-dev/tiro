@@ -47,11 +47,12 @@ The old algorithms of the `.p12` are on purpose: the `security` tool of macOS do
 
 ## The Windows signature
 
-Antivirus programs such as Kaspersky ask the owner, each time `tiro-engine.exe` opens the microphone, whether to allow a program nobody signed. SmartScreen warns about it too. `tools/sign.ps1` therefore signs `Tiro.exe`, `tiro-engine.exe`, the installer and its uninstaller with Azure Artifact Signing (formerly Trusted Signing), whose certificates carry Microsoft's reputation from the first release.
+Antivirus programs such as Kaspersky ask the owner, each time `tiro-engine.exe` opens the microphone, whether to allow a program nobody signed. SmartScreen warns about it too. `tools/sign.ps1` therefore signs `Tiro.exe`, `tiro-engine.exe`, the installer and its uninstaller with Azure Artifact Signing (formerly Trusted Signing): they name a publisher Microsoft has verified, which SmartScreen and antivirus programs trust more than an unsigned file.
 
 - `tools/package.ps1` signs when `WINDOWS_SIGN_ACCOUNT` is set; Inno Setup signs the installer through the `tiro` sign tool it defines (`ISCC /S`). Without the secrets (a pull request from a fork, a build on your PC) nothing is signed and the app works the same.
 - The repository secrets: `WINDOWS_SIGN_ENDPOINT` (the account's regional endpoint, e.g. `https://eus.codesigning.azure.net`), `WINDOWS_SIGN_ACCOUNT` (the Artifact Signing account), `WINDOWS_SIGN_PROFILE` (its certificate profile), and `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` of an app registration with the role *Artifact Signing Certificate Profile Signer* on that account.
-- `tools/sign.ps1` downloads SignTool and the signing library with `nuget` into `target\sign-tools`. The library runs on .NET 10, which the workflows install.
+- `tools/sign.ps1` downloads pinned versions of SignTool and the signing library with `nuget` into `target\sign-tools`, and .NET 10, which the library runs on, when the machine lacks it.
+- The client secret expires and nothing warns before it does: renew it in the app registration and set `AZURE_CLIENT_SECRET` again before its date, or the Windows build of the next release fails.
 
 ## Structure
 

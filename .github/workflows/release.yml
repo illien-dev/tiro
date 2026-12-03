@@ -116,12 +116,6 @@ jobs:
           IFS=. read -r major minor patch <<< "${VERSION%%-*}"
           echo "VERSION_CODE=$(( major * 1000000 + minor * 1000 + patch ))" >> "$GITHUB_ENV"
 
-      # tools/sign.ps1 signs through a library that runs on .NET 10.
-      - uses: actions/setup-dotnet@v5
-        if: runner.os == 'Windows'
-        with:
-          dotnet-version: "10.0.x"
-
       - name: Build
         shell: bash
         env:
