@@ -7,9 +7,10 @@ use crate::app::{self, App, Store};
 use crate::dictation::Phase;
 use crate::history::Dictation;
 use crate::setup;
+use crate::update;
 use crate::settings::{DEFAULT_SHORTCUT, EDIT_KEYS, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
 use crate::ui::widgets::{
-    MONO, Variant, btn, card, dot_matrix, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
+    MONO, Variant, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
     segmented, status_dot, toggle, tok,
 };
 use nsh_base::{button, input, theme};
@@ -42,9 +43,8 @@ pub fn dashboard(app: App) -> impl IntoElement {
 
 /// The menu and the section in sight.
 fn sections(app: App, section: Signal<Section>) -> impl IntoElement {
-    let store = app.store;
     let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
-    view().flex_1().flex_row().bg(move || theme().background).child(sidebar(section, store)).child(
+    view().flex_1().flex_row().bg(move || theme().background).child(sidebar(section, app.clone())).child(
         scroll().flex_1().child(
             view()
                 .w_full()
@@ -65,7 +65,8 @@ fn sections(app: App, section: Signal<Section>) -> impl IntoElement {
 
 /// The app's mark, the sections with what each
 /// one holds, and whether Tiro is ready.
-fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
+fn sidebar(section: Signal<Section>, app: App) -> impl IntoElement {
+    let store = app.store;
     let item = move |s: Section, name: &'static str, about: &'static str| {
         let on = move || section.get() == s;
         button()
@@ -138,6 +139,7 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
         .child(item(Section::Models, tr("Modelos"), tr("Quién escucha y quién pule")))
         .child(item(Section::Settings, tr("Ajustes"), tr("Atajos, tema y por aplicación")))
         .child(view().flex_1())
+        .child(when(move || update::news(&store).is_some(), move || update_card(app.clone())))
         .child(
             view()
                 .gap(px(7.0))
@@ -179,6 +181,25 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
                     }
                 })),
         )
+}
+
+/// A newer Tiro is on offer: which, and the button to restart into it (or to see its page).
+/// In sight from every section.
+fn update_card(app: App) -> impl IntoElement {
+    let store = app.store;
+    view()
+        .gap(px(9.0))
+        .p(px(12.0))
+        .rounded(px(14.0))
+        .border_1()
+        .border_color(move || theme().primary)
+        .child(label(tr("NUEVA VERSIÓN")))
+        .child(
+            text(move || update::news(&store).unwrap_or_default())
+                .text_size(px(13.0))
+                .text_color(move || theme().foreground),
+        )
+        .child(btn(move || update::button(&store), Variant::Primary, false, move || update::act(&app)))
 }
 
 fn title(kicker: &'static str, name: &'static str) -> impl IntoElement {
@@ -852,34 +873,8 @@ fn words(app: App) -> impl IntoElement {
                     )),
             )
         }))
-        .child(rise(
-            100.0,
-            card(
-                tr("Diccionario"),
-                view()
-                    .gap(px(12.0))
-                    .child(note(tr("Una palabra o nombre por línea. Si Tiro la oye de otra forma, escríbela después de «=» y se corregirá siempre, con o sin pulido: Claude=clawed|cloud. Las demás se le dan al pulido como pistas cuando suenan parecido a lo dicho.")))
-                    .child(area(
-                        move || store.settings.with(|s| s.dictionary.clone()),
-                        move |t: &str| app::change_settings(&a, |s| s.dictionary = t.to_owned()),
-                        "Claude=clawed|cloud\nWispr Flow=whisper flow\nTiro",
-                    )),
-            ),
-        ))
-        .child(rise(
-            160.0,
-            card(
-                tr("Textos guardados"),
-                view()
-                    .gap(px(12.0))
-                    .child(note(tr("Di solo el disparador y Tiro escribe el texto: «disparador => texto», uno por línea. Usa \\n para un salto de línea.")))
-                    .child(area(
-                        move || store.settings.with(|s| s.snippets.clone()),
-                        move |t: &str| app::change_settings(&b, |s| s.snippets = t.to_owned()),
-                        tr("mi correo => ana@ejemplo.com\nfirma => Un saludo,\\nAna"),
-                    )),
-            ),
-        ))
+        .child(rise(100.0, card(tr("Diccionario"), dictionary(a))))
+        .child(rise(160.0, card(tr("Textos guardados"), saved_texts(b))))
         .child(rise(
             220.0,
             card(
@@ -893,6 +888,425 @@ fn words(app: App) -> impl IntoElement {
         ))
 }
 
+/// A one-line field of the vocabulary.
+fn field(
+    value: impl Fn() -> String + 'static,
+    on_change: impl Fn(&str) + 'static,
+    placeholder: &'static str,
+) -> nsh_base::Input {
+    input()
+        .value(value)
+        .on_change(on_change)
+        .placeholder(placeholder)
+        .h(px(40.0))
+        .px(px(14.0))
+        .text_size(px(14.0))
+        .rounded(px(20.0))
+        .bg(move || theme().muted)
+        .border_1()
+        .border_color(move || theme().border)
+        .transition_colors()
+        .duration(motion::FAST)
+        .hover(|s| s.border_color(theme().input))
+        .focus(|s| s.border_color(theme().muted_foreground))
+        .text_color(move || theme().foreground)
+}
+
+/// A way a word is heard, as a tag.
+fn chip(t: impl Fn() -> String + 'static) -> impl IntoElement {
+    view()
+        .h(px(26.0))
+        .px(px(10.0))
+        .justify_center()
+        .rounded(px(13.0))
+        .bg(move || theme().secondary)
+        .child(text(move || format!("«{}»", t())).text_size(px(12.5)).text_color(move || theme().secondary_foreground))
+}
+
+/// Text that is stripped of what would break the dictionary's lines.
+fn clean(s: &str) -> String {
+    s.replace(['=', '|', '\n'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The dictionary as a table: each word, the ways Tiro may hear it and what it does; a
+/// form to add or change one, and a line to try them on.
+fn dictionary(app: App) -> impl IntoElement {
+    let store = app.store;
+    let (query, open, editing) = (signal(String::new()), signal(false), signal(None::<usize>));
+    let (word, heard, trial) = (signal(String::new()), signal(String::new()), signal(String::new()));
+    let list = move || store.settings.with(|s| crate::voice::dictionary_list(&s.dictionary));
+    let start = move |at: Option<usize>| {
+        let (w, h) = at.and_then(|i| list().into_iter().nth(i)).map(|(w, h)| (w, h.join(", "))).unwrap_or_default();
+        word.set(w);
+        heard.set(h);
+        editing.set(at);
+        open.set(true);
+    };
+    let a = app.clone();
+    let save = move || {
+        let w = clean(&word.get_untracked());
+        if w.is_empty() {
+            return;
+        }
+        let mut h: Vec<String> = heard.get_untracked().split(',').map(clean).filter(|x| !x.is_empty()).collect();
+        h.dedup();
+        let at = editing.get_untracked();
+        app::change_settings(&a, |s| {
+            let mut l = crate::voice::dictionary_list(&s.dictionary);
+            let same = l.iter().position(|(t, _)| t.eq_ignore_ascii_case(&w));
+            match at.or(same) {
+                Some(i) if i < l.len() => l[i] = (w, h),
+                _ => l.push((w, h)),
+            }
+            s.dictionary = crate::voice::dictionary_text(&l);
+        });
+        open.set(false);
+    };
+    let rows = move || {
+        let q = query.get().to_lowercase();
+        list()
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (w, h))| q.is_empty() || w.to_lowercase().contains(&q) || h.iter().any(|x| x.to_lowercase().contains(&q)))
+            .map(|(i, (w, h))| (i, w, h))
+            .collect::<Vec<_>>()
+    };
+    let head = move |t: &'static str, w: Option<f32>| {
+        let l = view().child(label(t));
+        match w {
+            Some(w) => l.w(px(w)),
+            None => l.flex_1(),
+        }
+    };
+    view()
+        .gap(px(14.0))
+        .child(note(tr("Nombres y palabras que Tiro debe escribir a tu manera. Dile cómo podría oírlas y las corregirá siempre, con o sin pulido; sin eso, son pistas para el pulido.")))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(10.0))
+                .child(field(move || query.get(), move |t: &str| query.set(t.to_owned()), tr("Buscar palabras")).flex_1().min_w(px(200.0)))
+                .child(btn(tr("Añadir palabra"), Variant::Primary, false, move || start(None))),
+        )
+        .child(when(move || open.get(), move || {
+            let save = save.clone();
+            view()
+                .gap(px(10.0))
+                .p(px(14.0))
+                .rounded(px(16.0))
+                .bg(move || theme().muted)
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap(px(10.0))
+                        .child(view().gap(px(6.0)).w(px(220.0)).child(label(tr("SE ESCRIBE"))).child(field(
+                            move || word.get(),
+                            move |t: &str| word.set(t.to_owned()),
+                            tr("Kubernetes"),
+                        )))
+                        .child(view().gap(px(6.0)).flex_1().min_w(px(240.0)).child(label(tr("TIRO PODRÍA OÍR · SEPARA CON COMAS"))).child(field(
+                            move || heard.get(),
+                            move |t: &str| heard.set(t.to_owned()),
+                            tr("cuber netis, cube netes"),
+                        ))),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .justify_end()
+                        .gap(px(8.0))
+                        .child(btn(tr("Cancelar"), Variant::Ghost, false, move || open.set(false)))
+                        .child(btn(tr("Guardar"), Variant::Primary, false, save)),
+                )
+        }))
+        .child(
+            view()
+                .child(
+                    view()
+                        .flex_row()
+                        .gap(px(12.0))
+                        .pb(px(8.0))
+                        .child(head(tr("SE ESCRIBE"), Some(170.0)))
+                        .child(head(tr("TIRO PODRÍA OÍR"), None))
+                        .child(head(tr("QUÉ HACE"), Some(150.0)))
+                        .child(view().w(px(170.0))),
+                )
+                .child(each(rows, |r: &(usize, String, Vec<String>)| r.0, move |r, _| {
+                    let a = app.clone();
+                    let fixes = move || r.with(|x| !x.2.is_empty());
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(12.0))
+                        .py(px(8.0))
+                        .border_t_1()
+                        .border_t_color(move || theme().border)
+                        .child(
+                            text(move || r.with(|x| x.1.clone()))
+                                .w(px(170.0))
+                                .text_size(px(14.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || theme().foreground),
+                        )
+                        .child(
+                            view()
+                                .flex_1()
+                                .flex_row()
+                                .flex_wrap()
+                                .gap(px(6.0))
+                                .child(each(move || r.with(|x| x.2.clone()), |h: &String| h.clone(), |h, _| chip(move || h.get())))
+                                .child(when(move || !fixes(), || note(tr("Nada aún")))),
+                        )
+                        .child(
+                            text(move || if fixes() { tr("Se corrige siempre") } else { tr("Pista de ortografía") })
+                                .w(px(150.0))
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(move || if fixes() { tok("ok") } else { theme().muted_foreground }),
+                        )
+                        .child(
+                            view()
+                                .w(px(170.0))
+                                .flex_row()
+                                .justify_end()
+                                .gap(px(2.0))
+                                .child(btn(tr("Editar"), Variant::Ghost, false, move || start(Some(r.get_untracked().0))))
+                                .child(btn(tr("Borrar"), Variant::Ghost, false, move || {
+                                    let i = r.get_untracked().0;
+                                    app::change_settings(&a, |s| {
+                                        let mut l = crate::voice::dictionary_list(&s.dictionary);
+                                        if i < l.len() {
+                                            l.remove(i);
+                                        }
+                                        s.dictionary = crate::voice::dictionary_text(&l);
+                                    });
+                                })),
+                        )
+                }))
+                .child(when(move || rows().is_empty(), move || {
+                    view().py(px(12.0)).border_t_1().border_t_color(move || theme().border).child(note(move || {
+                        if query.get().is_empty() { tr("Aún no hay palabras. Añade la primera.") } else { tr("Ninguna palabra coincide.") }
+                    }))
+                })),
+        )
+        .child(
+            view()
+                .gap(px(8.0))
+                .p(px(14.0))
+                .rounded(px(16.0))
+                .border_1()
+                .border_color(move || theme().border)
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(icon(icons::MIC, 16.0, || theme().muted_foreground))
+                        .child(label(tr("PRUÉBALO · ESCRIBE LO QUE TIRO OIRÍA"))),
+                )
+                .child(field(move || trial.get(), move |t: &str| trial.set(t.to_owned()), tr("le pedí a clawed que lo revise")))
+                .child(when(move || !trial.get().trim().is_empty(), move || {
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.0))
+                        .px(px(4.0))
+                        .child(icon(icons::ARROW, 16.0, || theme().muted_foreground))
+                        .child(
+                            text(move || store.settings.with(|s| crate::voice::replace(&trial.get(), &s.dictionary)))
+                                .flex_1()
+                                .text_size(px(15.0))
+                                .text_color(move || theme().foreground),
+                        )
+                })),
+        )
+}
+
+/// Changes the saved texts as a list.
+fn edit_snippets(app: &App, f: impl FnOnce(&mut Vec<(String, String)>)) {
+    app::change_settings(app, |s| {
+        let mut l = crate::voice::snippet_list(&s.snippets);
+        f(&mut l);
+        s.snippets = crate::voice::snippet_text(&l);
+    })
+}
+
+/// The saved texts: a list to find one in, and beside it the one chosen, with what saying
+/// its phrase writes.
+fn saved_texts(app: App) -> impl IntoElement {
+    let store = app.store;
+    let (query, sel) = (signal(String::new()), signal(0_usize));
+    let list = move || store.settings.with(|s| crate::voice::snippet_list(&s.snippets));
+    let cur = move || list().into_iter().nth(sel.get());
+    let rows = move || {
+        let q = query.get().to_lowercase();
+        list()
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (t, x))| q.is_empty() || t.to_lowercase().contains(&q) || x.to_lowercase().contains(&q))
+            .map(|(i, (t, x))| (i, t, x))
+            .collect::<Vec<_>>()
+    };
+    let (a, b, c, d) = (app.clone(), app.clone(), app.clone(), app);
+    view()
+        .gap(px(14.0))
+        .child(note(tr("Di solo su frase y Tiro escribe el texto entero donde está el cursor.")))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap(px(18.0))
+                .child(
+                    view()
+                        .w(px(250.0))
+                        .flex_grow(1.0)
+                        .gap(px(8.0))
+                        .child(
+                            view()
+                                .flex_row()
+                                .gap(px(8.0))
+                                .child(field(move || query.get(), move |t: &str| query.set(t.to_owned()), tr("Buscar")).flex_1())
+                                .child(btn(tr("Nuevo"), Variant::Outline, false, move || {
+                                    let n = list().len();
+                                    edit_snippets(&a, |l| l.push((String::new(), String::new())));
+                                    query.set(String::new());
+                                    sel.set(n);
+                                })),
+                        )
+                        .child(each(rows, |r: &(usize, String, String)| r.0, move |r, _| {
+                            let on = move || sel.get() == r.with(|x| x.0);
+                            button()
+                                .on_press(move || sel.set(r.get_untracked().0))
+                                .cursor_pointer()
+                                .px(px(12.0))
+                                .py(px(9.0))
+                                .gap(px(2.0))
+                                .rounded(px(14.0))
+                                .bg(move || if on() { theme().secondary } else { tok("clear") })
+                                .transition_colors()
+                                .duration(motion::FAST)
+                                .hover(move |s| if on() { s } else { s.bg(tok("hover")) })
+                                .focus_visible(|s| s.outline(px(2.0)).outline_color(theme().ring))
+                                .child(
+                                    text(move || r.with(|x| if x.1.trim().is_empty() { tr("Sin frase").to_string() } else { format!("«{}»", x.1) }))
+                                        .text_size(px(14.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(move || theme().foreground),
+                                )
+                                .child(
+                                    text(move || r.with(|x| x.2.lines().next().unwrap_or_default().to_string()))
+                                        .number_of_lines(1)
+                                        .text_size(px(12.5))
+                                        .text_color(move || theme().muted_foreground),
+                                )
+                        }))
+                        .child(when(move || rows().is_empty(), move || {
+                            view().px(px(12.0)).py(px(8.0)).child(note(move || {
+                                if query.get().is_empty() { tr("Aún no hay textos guardados.") } else { tr("Ninguno coincide.") }
+                            }))
+                        })),
+                )
+                .child(
+                    view()
+                        .flex_grow(999.0)
+                        .basis(px(380.0))
+                        .min_w(px(0.0))
+                        .child(when(move || cur().is_some(), move || {
+                            let (b, c, d) = (b.clone(), c.clone(), d.clone());
+                            view()
+                                .gap(px(14.0))
+                                .p(px(16.0))
+                                .rounded(px(16.0))
+                                .bg(move || theme().muted)
+                                .child(view().gap(px(6.0)).child(label(tr("CUANDO DICES SOLO"))).child(field(
+                                    move || cur().map(|c| c.0).unwrap_or_default(),
+                                    move |t: &str| {
+                                        let i = sel.get_untracked();
+                                        edit_snippets(&b, |l| if let Some(x) = l.get_mut(i) { x.0 = t.to_owned() });
+                                    },
+                                    tr("mi correo"),
+                                )))
+                                .child(
+                                    view()
+                                        .gap(px(6.0))
+                                        .child(label(tr("TIRO ESCRIBE")))
+                                        .child(
+                                            input()
+                                                .multiline(true)
+                                                .value(move || cur().map(|c| c.1).unwrap_or_default())
+                                                .on_change(move |t: &str| {
+                                                    let i = sel.get_untracked();
+                                                    edit_snippets(&c, |l| if let Some(x) = l.get_mut(i) { x.1 = t.to_owned() });
+                                                })
+                                                .placeholder(tr("ana@ejemplo.com"))
+                                                .h(px(110.0))
+                                                .p(px(12.0))
+                                                .text_size(px(14.0))
+                                                .rounded(px(14.0))
+                                                .bg(move || theme().card)
+                                                .border_1()
+                                                .border_color(move || theme().border)
+                                                .transition_colors()
+                                                .duration(motion::FAST)
+                                                .hover(|s| s.border_color(theme().input))
+                                                .focus(|s| s.border_color(theme().muted_foreground))
+                                                .text_color(move || theme().foreground),
+                                        )
+                                        .child(note(tr("Se escribe tal cual: con sus saltos de línea, símbolos y enlaces."))),
+                                )
+                                .child(
+                                    view()
+                                        .gap(px(8.0))
+                                        .child(label(tr("ASÍ QUEDA")))
+                                        .child(
+                                            view()
+                                                .flex_row()
+                                                .items_center()
+                                                .gap(px(8.0))
+                                                .child(
+                                                    view()
+                                                        .flex_row()
+                                                        .items_center()
+                                                        .gap(px(6.0))
+                                                        .h(px(30.0))
+                                                        .px(px(12.0))
+                                                        .rounded(px(15.0))
+                                                        .bg(tok("widget"))
+                                                        .child(icon(icons::MIC, 14.0, || tok("widget-fg")))
+                                                        .child(
+                                                            text(move || format!("«{}»", cur().map(|c| c.0).unwrap_or_default().trim()))
+                                                                .text_size(px(13.5))
+                                                                .font_weight(FontWeight::SEMIBOLD)
+                                                                .text_color(tok("widget-fg")),
+                                                        ),
+                                                )
+                                                .child(icon(icons::ARROW, 16.0, || theme().muted_foreground)),
+                                        )
+                                        .child(
+                                            view().p(px(12.0)).rounded(px(14.0)).bg(move || theme().card).border_1().border_color(move || theme().border).child(
+                                                text(move || cur().map(|c| c.1).unwrap_or_default())
+                                                    .text_size(px(14.5))
+                                                    .line_height(px(21.0))
+                                                    .text_color(move || theme().foreground),
+                                            ),
+                                        ),
+                                )
+                                .child(view().flex_row().justify_end().child(btn(tr("Borrar"), Variant::Ghost, false, move || {
+                                    let i = sel.get_untracked();
+                                    edit_snippets(&d, |l| if i < l.len() { l.remove(i); });
+                                    sel.set(0);
+                                })))
+                        }))
+                        .child(when(move || cur().is_none(), || {
+                            view().p(px(16.0)).child(note(tr("Pulsa Nuevo para guardar un texto y dictarlo con una frase.")))
+                        })),
+                ),
+        )
+}
+
 fn settings(app: App) -> impl IntoElement {
     let store = app.store;
     let (a1, a2, a4, a5, a6, a7) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
@@ -900,6 +1314,7 @@ fn settings(app: App) -> impl IntoElement {
         (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c1, c2, c3, c4, c5, c6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c7, c8, c9, c10) = (app.clone(), app.clone(), app.clone(), app.clone());
+    let (u1, u2) = (app.clone(), app.clone());
     let shortcuts: Vec<(&'static str, &'static str)> = if cfg!(target_os = "macos") {
         vec![
             ("ctrl+alt+cmd+space", "⌃⌥⌘Espacio"),
@@ -1140,6 +1555,18 @@ fn settings(app: App) -> impl IntoElement {
                         toggle(move || store.launch_at_login.get(), move || {
                             let on = !store.launch_at_login.get_untracked();
                             set_login(&a6, on)
+                        }),
+                    ))
+                    .child(row(
+                        tr("Actualizaciones"),
+                        move || update::status(&store),
+                        btn(move || update::button(&store), Variant::Outline, false, move || update::act(&u1)),
+                    ))
+                    .child(row(
+                        tr("Buscar actualizaciones"),
+                        tr("Tiro pregunta a GitHub cada hora si hay una versión nueva y la descarga. Nunca se reinicia solo."),
+                        toggle(move || store.settings.with(|s| s.auto_update), move || {
+                            app::change_settings(&u2, |s| s.auto_update = !s.auto_update)
                         }),
                     ))
                     .child(row(

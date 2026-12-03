@@ -498,13 +498,43 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         }
         "Añadir" => "Add",
         "Descartar" => "Discard",
-        "Una palabra o nombre por línea. Si Tiro la oye de otra forma, escríbela después de «=» y se corregirá siempre, con o sin pulido: Claude=clawed|cloud. Las demás se le dan al pulido como pistas cuando suenan parecido a lo dicho." => {
-            "One word or name per line. If Tiro hears it another way, write that after “=” and it will always be put right, with or without the polish: Claude=clawed|cloud. The others are given to the polish as hints when they sound like what was said."
+        "Nombres y palabras que Tiro debe escribir a tu manera. Dile cómo podría oírlas y las corregirá siempre, con o sin pulido; sin eso, son pistas para el pulido." => {
+            "Names and words Tiro should write your way. Tell it how it might hear them and it will always put them right, with or without the polish; without that, they are hints for the polish."
         }
-        "Di solo el disparador y Tiro escribe el texto: «disparador => texto», uno por línea. Usa \\n para un salto de línea." => {
-            "Say only the trigger and Tiro writes the text: “trigger => text”, one per line. Use \\n for a line break."
+        "Buscar palabras" => "Search words",
+        "Añadir palabra" => "Add word",
+        "SE ESCRIBE" => "WRITTEN AS",
+        "TIRO PODRÍA OÍR · SEPARA CON COMAS" => "TIRO MIGHT HEAR · SEPARATE WITH COMMAS",
+        "cuber netis, cube netes" => "cooper netties, cube nettis",
+        "Guardar" => "Save",
+        "TIRO PODRÍA OÍR" => "TIRO MIGHT HEAR",
+        "QUÉ HACE" => "WHAT IT DOES",
+        "Nada aún" => "Nothing yet",
+        "Se corrige siempre" => "Always put right",
+        "Pista de ortografía" => "Spelling hint",
+        "Editar" => "Edit",
+        "Aún no hay palabras. Añade la primera." => "No words yet. Add the first one.",
+        "Ninguna palabra coincide." => "No word matches.",
+        "PRUÉBALO · ESCRIBE LO QUE TIRO OIRÍA" => "TRY IT · TYPE WHAT TIRO WOULD HEAR",
+        "le pedí a clawed que lo revise" => "I asked clawed to review it",
+        "Di solo su frase y Tiro escribe el texto entero donde está el cursor." => {
+            "Say only its phrase and Tiro writes the whole text where the cursor is."
         }
-        "mi correo => ana@ejemplo.com\nfirma => Un saludo,\\nAna" => "my email => ana@example.com\nsignature => Best regards,\\nAna",
+        "Buscar" => "Search",
+        "Nuevo" => "New",
+        "Sin frase" => "No phrase",
+        "Aún no hay textos guardados." => "No saved texts yet.",
+        "Ninguno coincide." => "None matches.",
+        "CUANDO DICES SOLO" => "WHEN YOU SAY ONLY",
+        "mi correo" => "my email",
+        "ana@ejemplo.com" => "ana@example.com",
+        "Se escribe tal cual: con sus saltos de línea, símbolos y enlaces." => {
+            "It is written as it is here: line breaks, symbols and links included."
+        }
+        "ASÍ QUEDA" => "HOW IT COMES OUT",
+        "Pulsa Nuevo para guardar un texto y dictarlo con una frase." => {
+            "Press New to save a text and dictate it with a phrase."
+        }
         "Al final de un dictado: «pulsa enter» lo envía y «fin del dictado» lo termina. En medio: «punto y aparte» o «nuevo párrafo» abre un párrafo y «salto de línea» una línea." => {
             "At the end of a dictation: “press enter” sends it and “stop dictation” finishes it. In the middle: “new paragraph” opens a paragraph and “new line” a line."
         }
@@ -692,6 +722,39 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Faltan los modelos: ábrelos en Tiro para descargarlos." => "The models are missing: open Tiro to download them.",
         "La grabación pasó de 10 minutos." => "The recording went over 10 minutes.",
         "Algo falló al dictar." => "Something failed while dictating.",
+        // Updates of Tiro itself.
+        "Reiniciar para actualizar a {}" => "Restart to update to {}",
+        "Tiro {} está lista: reinicia desde la bandeja." => "Tiro {} is ready: restart from the tray.",
+        "No se pudo instalar Tiro {}. Descárgalo desde Ajustes." => {
+            "Tiro {} could not be installed. Download it from Settings."
+        }
+        "NUEVA VERSIÓN" => "NEW VERSION",
+        "Actualizaciones" => "Updates",
+        "Buscar actualizaciones" => "Look for updates",
+        "Tiro pregunta a GitHub cada hora si hay una versión nueva y la descarga. Nunca se reinicia solo." => {
+            "Tiro asks GitHub every hour for a new version and downloads it. It never restarts by itself."
+        }
+        "Tienes Tiro {}." => "You have Tiro {}.",
+        "Buscando una versión nueva…" => "Looking for a new version…",
+        "Tienes Tiro {}, la última versión." => "You have Tiro {}, the latest version.",
+        "Tiro {} ya salió. Este Tiro no se instala solo: descárgala de su página." => {
+            "Tiro {} is out. This Tiro does not install itself: download it from its page."
+        }
+        "Descargando Tiro {}: {} %" => "Downloading Tiro {}: {}%",
+        "Tiro {} está descargada. Se instala cuando reinicies." => {
+            "Tiro {} is downloaded. It is installed when you restart."
+        }
+        "Tiro {} está descargada. Termina lo que tienes en marcha para reiniciar." => {
+            "Tiro {} is downloaded. Finish what is under way to restart."
+        }
+        "No se pudo actualizar: {}" => "The update failed: {}",
+        "Tiro {} está lista." => "Tiro {} is ready.",
+        "Tiro {} ya salió." => "Tiro {} is out.",
+        "Reiniciar y actualizar" => "Restart and update",
+        "Ver la versión" => "See the version",
+        "Buscando…" => "Looking…",
+        "Descargando…" => "Downloading…",
+        "Buscar ahora" => "Look now",
         _ => es,
     }
 }

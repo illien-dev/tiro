@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/illien-dev/tiro/compare/v0.3.0...v0.4.0) (2026-12-03)
+
+
+### Features
+
+* updates that download themselves and wait for the owner's restart ([#10](https://github.com/illien-dev/tiro/issues/10)) ([64ec960](https://github.com/illien-dev/tiro/commit/64ec9603763bfdf9c072f7801b14f8b444ababc4))
+
+## [0.3.0](https://github.com/illien-dev/tiro/compare/v0.2.0...v0.3.0) (2026-12-02)
+
+
+### Features
+
+* a light that runs round the floating pill's edge while it records ([#5](https://github.com/illien-dev/tiro/issues/5)) ([ffd5772](https://github.com/illien-dev/tiro/commit/ffd577220880a99523640c284f975c70e111965f))
+* tiro's mark at the start of the floating pill, always shown ([#6](https://github.com/illien-dev/tiro/issues/6)) ([87553de](https://github.com/illien-dev/tiro/commit/87553de15259821836e92478f1868a43a84ae5be))
+
 ## [0.2.0](https://github.com/illien-dev/tiro/compare/v0.1.0...v0.2.0) (2026-12-02)
 
 

@@ -41,6 +41,7 @@
       "widget-button": "#262626",
       "widget-button-hover": "#3a3a3a",
       "widget-rec": "#ff453a",
+      "widget-glow": "#cfe05a",
       "widget-dot-on": "#f2f2f2",
       "widget-dot-dim": "#a8a8a8",
       "widget-dot-off": "#2a2a2a"
@@ -82,6 +83,7 @@
       "widget-button": "#e9edf3",
       "widget-button-hover": "#d5dae2",
       "widget-rec": "#e5342a",
+      "widget-glow": "#6f7d12",
       "widget-dot-on": "#14161a",
       "widget-dot-dim": "#6b7280",
       "widget-dot-off": "#d5dae2"

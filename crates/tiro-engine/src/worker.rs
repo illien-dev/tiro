@@ -87,7 +87,8 @@ use std::time::{Duration, Instant};
 
 pub const USAGE: &str = "usage: tiro-engine --home <dir> [--runtime <dir>] [--device <name>] \
 [--keep-warm <minutes>] [--threads <n>] [--glossary <terms>] [--quality fast|best]\n       tiro-engine --list-devices\n       \
-tiro-engine [--runtime <dir>] --gpu\n       tiro-engine [--device <name>] --meter\n       tiro-engine --home <dir> --transcribe <wav>";
+tiro-engine [--runtime <dir>] --gpu\n       tiro-engine [--device <name>] --meter\n       tiro-engine --home <dir> --transcribe <wav>
+       tiro-engine --home <dir> --update download|look";
 
 /// The keep-warm time when none is given, in minutes.
 const DEFAULT_KEEP_WARM: u64 = 10;
@@ -122,6 +123,9 @@ pub struct Options {
     pub install: Option<VoicePart>,
     /// Write the text of this kept audio (a dictation whose final pass failed) and exit.
     pub transcribe: Option<PathBuf>,
+    /// Look for a newer version of Tiro and exit, printing `Update` events: `true` also
+    /// downloads its installer (`--update download`), `false` only looks (`--update look`).
+    pub update: Option<bool>,
     /// `--quality best`: use the quality level's models when they are installed and there
     /// is a discrete GPU to run them; else the usual ones.
     pub best: bool,
@@ -140,6 +144,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
     let mut meter = false;
     let mut install = None;
     let mut transcribe = None;
+    let mut update = None;
     let mut best = false;
     let mut args = args;
     while let Some(arg) = args.next() {
@@ -181,6 +186,13 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
             "--gpu" => gpu = true,
             "--meter" => meter = true,
             "--transcribe" => transcribe = Some(PathBuf::from(value("--transcribe")?)),
+            "--update" => {
+                update = Some(match value("--update")?.as_str() {
+                    "download" => true,
+                    "look" => false,
+                    other => return Err(format!("--update takes download or look, not {other:?}")),
+                })
+            }
             "--install" => {
                 install = Some(match value("--install")?.as_str() {
                     "speech" => VoicePart::Speech,
@@ -215,6 +227,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
         meter,
         install,
         transcribe,
+        update,
         best,
     })
 }
@@ -255,6 +268,9 @@ trait PolishSource: Send + Sync {
 pub fn run(options: Options) -> i32 {
     if let Some(part) = options.install {
         return install(&options.home, part);
+    }
+    if let Some(download) = options.update {
+        return update(&options.home, download);
     }
     let backend = match backend(&options) {
         Ok(backend) => backend,
@@ -388,6 +404,34 @@ fn install(home: &Path, part: VoicePart) -> i32 {
             1
         }
     }
+}
+
+/// Looks for a newer version of Tiro and, with `download`, brings its installer into `home`:
+/// one `Update` event per step on stdout.
+fn update(home: &Path, download: bool) -> i32 {
+    use crate::types::UpdateState;
+    use crate::update::{run, suffix, Version, LATEST_URL};
+    let mut stdout = io::stdout();
+    let mut failed = false;
+    run(home, LATEST_URL, Version::running(), suffix(), download, &mut |step| {
+        if step.state == UpdateState::Failed {
+            failed = true;
+            eprintln!("tiro-engine: update: {}", step.message.unwrap_or_default());
+        }
+        let _ = wire::write_event(
+            &mut stdout,
+            &Event::Update {
+                state: step.state,
+                version: step.offer.map(|o| o.version.to_string()).unwrap_or_default(),
+                done: step.done,
+                total: step.offer.map_or(0, |o| o.size),
+                path: step.path.map(Path::to_path_buf),
+                page: step.offer.map(|o| o.page.clone()).unwrap_or_default(),
+                message: step.message.map(str::to_string),
+            },
+        );
+    });
+    i32::from(failed)
 }
 
 fn backend(options: &Options) -> Result<Backend, String> {

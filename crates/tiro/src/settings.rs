@@ -105,6 +105,9 @@ pub struct Settings {
     /// Start as administrator (Windows), to write into windows opened as administrator
     /// ([`crate::elevate`]).
     pub elevated: bool,
+    /// Look for a newer version of Tiro by itself, at GitHub ([`crate::update`]). Off, Tiro
+    /// calls nobody unless the owner presses the button.
+    pub auto_update: bool,
     /// The app the text goes to is a terminal: set by [`Settings::for_app`], never saved.
     #[serde(skip)]
     pub terminal: bool,
@@ -239,6 +242,7 @@ impl Default for Settings {
             best_quality: false,
             lang: Lang::system(),
             elevated: false,
+            auto_update: true,
             terminal: false,
         }
     }

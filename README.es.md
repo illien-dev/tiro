@@ -79,7 +79,7 @@ Los modelos y las mediciones detrás de cada decisión están en el [documento d
 |---|---|
 | Sistema | Windows 10 (versión 1809 o posterior) u 11, de 64 bits; macOS 14 o posterior en Apple Silicon |
 | Disco | 1,3 GB para los modelos de voz. 5 GB más para el modelo de limpieza, que es el que quita las muletillas y es opcional |
-| Internet | Solo para esa descarga |
+| Internet | Para esa descarga y para buscar versiones nuevas de Tiro |
 | Tarjeta gráfica | No hace falta. Si tu equipo tiene una, Tiro la usa para ir más rápido |
 
 > [!IMPORTANT]
@@ -131,7 +131,7 @@ El dictado de Windows y el Dictado de Mac ya vienen en tu equipo y sirven para u
 Todo. Tu voz se escucha, se convierte en texto y se limpia con programas que corren en tu equipo. No hay cuenta que crear ni servidor nuestro al que enviar nada.
 
 - **Tus dictados** se guardan en un historial en tu equipo, para pegar uno otra vez o reintentar el que falló.
-- **Internet** se usa una vez, para descargar los modelos. Después Tiro funciona con la red apagada.
+- **Internet** se usa para descargar los modelos, una vez, y para preguntar a GitHub cada hora si hay una versión nueva de Tiro, lo que puedes apagar en los ajustes. Nada de lo que dices se envía, y Tiro funciona con la red apagada.
 - **Los modelos** son archivos en tu carpeta de usuario. Puedes borrarlos desde Tiro cuando quieras.
 
 ## Preguntas frecuentes

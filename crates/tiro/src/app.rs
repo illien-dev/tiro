@@ -114,6 +114,8 @@ pub struct Store {
     pub trying: Signal<bool>,
     /// The bytes free on the disk the models go to, where the system tells.
     pub free: Signal<Option<u64>>,
+    /// Where the update of Tiro itself stands.
+    pub update: Signal<crate::update::Update>,
 }
 
 /// The download going on: its process, to end it, and whether it was ended on purpose.
@@ -167,6 +169,8 @@ pub struct Core {
     /// The microphone test going on, by its number.
     meter: RefCell<Option<(u64, Child)>>,
     meter_seq: Cell<u64>,
+    /// The watch for a newer Tiro.
+    pub(crate) watch: crate::update::Watch,
 }
 
 pub type App = Rc<Core>;
@@ -241,6 +245,7 @@ pub fn start() -> App {
         mic_failed: signal(false),
         trying: signal(false),
         free: signal(None),
+        update: signal(crate::update::Update::Unknown),
     };
     let app = Rc::new(Core {
         store,
@@ -265,6 +270,7 @@ pub fn start() -> App {
         pace: Cell::new(None),
         meter: RefCell::new(None),
         meter_seq: Cell::new(0),
+        watch: Default::default(),
     });
     check_models(&app);
     prune(&app);
@@ -598,6 +604,7 @@ fn handle(app: &App, msg: Msg) {
             }
             return;
         }
+        Msg::Event(event @ Event::Update { .. }) => return crate::update::on_event(app, event),
         Msg::Event(Event::Install {
             part,
             state,
@@ -1055,8 +1062,21 @@ pub fn refresh_history(app: &App) {
     app.store.history.set(list);
 }
 
+/// A sender into the engine's channel, for what another process says (the look for a newer
+/// Tiro).
+pub(crate) fn sender(app: &App) -> std::sync::mpsc::Sender<Msg> {
+    app.engine.borrow().sender()
+}
+
+/// Runs `f` after `delay`, whichever window asked: the timer is the app's.
+pub(crate) fn later(app: &App, delay: std::time::Duration, f: impl FnOnce() + 'static) {
+    app.root.run(move || {
+        set_timeout(delay, f);
+    });
+}
+
 /// Shows `text` under the bars for a few seconds.
-fn flash(app: &App, text: &str) {
+pub(crate) fn flash(app: &App, text: &str) {
     let notice = app.store.notice;
     notice.set(Some(text.to_string()));
     let shown = text.to_string();

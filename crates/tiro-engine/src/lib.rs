@@ -31,6 +31,8 @@ pub mod polish;
 #[cfg(feature = "engine")]
 pub mod transcribe;
 #[cfg(feature = "engine")]
+pub mod update;
+#[cfg(feature = "engine")]
 pub mod worker;
 
 /// Runs the worker with its command-line arguments and returns the exit code.

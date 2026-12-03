@@ -254,7 +254,11 @@ pub fn label(t: impl IntoReactive<SharedString>) -> impl IntoElement {
 }
 
 /// A setting: its label and explanation on the left, its control on the right.
-pub fn row(label: &'static str, help: &'static str, control: impl IntoElement) -> impl IntoElement {
+pub fn row(
+    label: &'static str,
+    help: impl IntoReactive<SharedString>,
+    control: impl IntoElement,
+) -> impl IntoElement {
     view()
         .flex_row()
         .flex_wrap()
