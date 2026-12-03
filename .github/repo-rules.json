@@ -68,7 +68,7 @@
         "artifacts": "target/package/Tiro-*-macos.dmg target/package/Tiro-*-macos.zip"
       }
     ],
-    "buildSecrets": [],
+    "buildSecrets": ["MACOS_SIGN_P12", "MACOS_SIGN_PASSWORD"],
     "npmPrepare": [],
     "finish": [],
     "bootstrapSha": "a2eb95a8675776a5922352eae0d365fd46908362"
