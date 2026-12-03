@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/illien-dev/tiro/compare/v0.4.0...v0.5.0) (2026-12-03)
+
+
+### Features
+
+* show the text heard over the widget while dictating ([#9](https://github.com/illien-dev/tiro/issues/9)) ([148071d](https://github.com/illien-dev/tiro/commit/148071d6369706076f83ea3388af87c443c7c143))
+
 ## [0.4.0](https://github.com/illien-dev/tiro/compare/v0.3.0...v0.4.0) (2026-12-03)
 
 
