@@ -1,5 +1,7 @@
 pub mod bars;
 pub mod dashboard;
+#[cfg(windows)]
+pub mod installer;
 pub mod overlay;
 pub mod review;
 pub mod setup;

@@ -417,6 +417,8 @@ pub mod icons {
     pub const ARROW: &str = "M5 12h14M13 6l6 6-6 6";
     pub const CHECK: &str = "M5 12.5l4.5 4.5L19 7.5";
     pub const DOWN: &str = "M6 9l6 6 6-6";
+    pub const MINUS: &str = "M6 12h12";
+    pub const CLOSE: &str = "M7 7l10 10M17 7L7 17";
     /// Three quarters of a ring: turned, it says something is being waited for.
     pub const RING: &str = "M12 3a9 9 0 1 0 9 9";
 }
