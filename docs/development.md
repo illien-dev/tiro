@@ -45,6 +45,14 @@ base64 -w0 tiro-signing.p12 | gh secret set MACOS_SIGN_P12
 
 The old algorithms of the `.p12` are on purpose: the `security` tool of macOS does not read the ones OpenSSL 3 uses by default.
 
+## The Windows signature
+
+Antivirus programs such as Kaspersky ask the owner, each time `tiro-engine.exe` opens the microphone, whether to allow a program nobody signed. SmartScreen warns about it too. `tools/sign.ps1` therefore signs `Tiro.exe`, `tiro-engine.exe`, the installer and its uninstaller with Azure Artifact Signing (formerly Trusted Signing), whose certificates carry Microsoft's reputation from the first release.
+
+- `tools/package.ps1` signs when `WINDOWS_SIGN_ACCOUNT` is set; Inno Setup signs the installer through the `tiro` sign tool it defines (`ISCC /S`). Without the secrets (a pull request from a fork, a build on your PC) nothing is signed and the app works the same.
+- The repository secrets: `WINDOWS_SIGN_ENDPOINT` (the account's regional endpoint, e.g. `https://eus.codesigning.azure.net`), `WINDOWS_SIGN_ACCOUNT` (the Artifact Signing account), `WINDOWS_SIGN_PROFILE` (its certificate profile), and `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` of an app registration with the role *Artifact Signing Certificate Profile Signer* on that account.
+- `tools/sign.ps1` downloads SignTool and the signing library with `nuget` into `target\sign-tools`. The library runs on .NET 10, which the workflows install.
+
 ## Structure
 
 - `crates/tiro-engine`: the process that listens to the microphone, transcribes with transcribe.cpp and cleans up with `llama-server`. It talks to the app over stdin and stdout, one JSON object per line, and closes itself after a few minutes without use to free the memory of the models.

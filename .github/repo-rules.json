@@ -68,7 +68,7 @@
         "artifacts": "target/package/Tiro-*-macos.dmg target/package/Tiro-*-macos.zip"
       }
     ],
-    "buildSecrets": ["MACOS_SIGN_P12", "MACOS_SIGN_PASSWORD"],
+    "buildSecrets": ["MACOS_SIGN_P12", "MACOS_SIGN_PASSWORD", "WINDOWS_SIGN_ENDPOINT", "WINDOWS_SIGN_ACCOUNT", "WINDOWS_SIGN_PROFILE", "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET"],
     "npmPrepare": [],
     "finish": [],
     "bootstrapSha": "a2eb95a8675776a5922352eae0d365fd46908362"
