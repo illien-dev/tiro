@@ -26,6 +26,11 @@ WizardStyle=modern
 CloseApplications=force
 UninstallDisplayIcon={app}\tiro.ico
 UninstallDisplayName=Tiro
+#ifdef Sign
+; The "tiro" sign tool is defined by tools\package.ps1 (ISCC /S) and runs tools\sign.ps1.
+SignTool=tiro
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"

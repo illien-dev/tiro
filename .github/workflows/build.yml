@@ -45,14 +45,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The certificate the macOS app is signed with (tools/package.sh), as in release.yml, so
-      # that a signature that breaks is seen here. A pull request from a fork gets no secrets
-      # and is signed ad hoc.
+      # The certificates the macOS app (tools/package.sh) and the Windows files (tools/sign.ps1)
+      # are signed with, as in release.yml, so that a signature that breaks is seen here. A pull
+      # request from a fork gets no secrets: macOS is signed ad hoc and Windows not at all.
       - name: Build and pack
         shell: bash
         env:
           MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
           MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          WINDOWS_SIGN_ENDPOINT: ${{ secrets.WINDOWS_SIGN_ENDPOINT }}
+          WINDOWS_SIGN_ACCOUNT: ${{ secrets.WINDOWS_SIGN_ACCOUNT }}
+          WINDOWS_SIGN_PROFILE: ${{ secrets.WINDOWS_SIGN_PROFILE }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         run: ${{ matrix.run }}
 
       - uses: actions/upload-artifact@v4

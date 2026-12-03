@@ -1,5 +1,6 @@
 # Builds Tiro for Windows and packs it: target\package\Tiro (the files), Tiro-<version>.zip and,
-# with Inno Setup 6 installed, Tiro-<version>-setup.exe.
+# with Inno Setup 6 installed, Tiro-<version>-setup.exe. With WINDOWS_SIGN_ACCOUNT set, Tiro.exe,
+# tiro-engine.exe, the installer and its uninstaller are signed (tools\sign.ps1).
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Push-Location $repo
@@ -17,6 +18,9 @@ try {
     Copy-Item (Join-Path $repo 'crates\tiro\assets\tiro.ico') $dir
     Copy-Item (Join-Path $repo 'runtime') (Join-Path $dir 'runtime') -Recurse
     Copy-Item (Join-Path $repo 'LICENSE'), (Join-Path $repo 'NOTICE.md') $dir
+    $sign = Join-Path $PSScriptRoot 'sign.ps1'
+    $signing = [bool]$env:WINDOWS_SIGN_ACCOUNT
+    if ($signing) { & $sign (Join-Path $dir 'Tiro.exe') (Join-Path $dir 'tiro-engine.exe') }
     $zip = Join-Path $out "Tiro-$version.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }
     # Windows' own tar (bsdtar) writes the zip: Compress-Archive refuses the runtimes' pre-1980 dates.
@@ -25,7 +29,9 @@ try {
     $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($iscc) {
         $env:TIRO_VERSION = $version
-        & $iscc /Q (Join-Path $PSScriptRoot 'tiro.iss')
+        # Inno Setup signs the installer and the uninstaller it writes through the "tiro" tool.
+        $isccArgs = if ($signing) { @('/DSign', ('/Stiro=powershell -NoProfile -ExecutionPolicy Bypass -File $q' + $sign + '$q $f')) } else { @() }
+        & $iscc /Q @isccArgs (Join-Path $PSScriptRoot 'tiro.iss')
         if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
         Write-Host "installer: $out\Tiro-$version-setup.exe"
     } else {
