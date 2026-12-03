@@ -63,6 +63,9 @@ pub struct Store {
     pub engine_state: Signal<Option<VoiceState>>,
     pub sandbox: Signal<bool>,
     pub bands: Signal<[f32; BANDS]>,
+    /// What the widget shows of the text heard, settled and still changing: empty unless a
+    /// dictation runs and the settings want it shown.
+    pub live: Signal<(String, String)>,
     /// The text in the review window, editable.
     pub review: Signal<String>,
     /// The review's other text: the one without the polish, or the polished one while the
@@ -212,6 +215,7 @@ pub fn start() -> App {
         engine_state: signal(None),
         sandbox: signal(false),
         bands: signal([0.0; BANDS]),
+        live: signal((String::new(), String::new())),
         review: signal(String::new()),
         review_other: signal(None),
         review_swap: signal("Sin pulir"),
@@ -1112,6 +1116,15 @@ fn sync_phase(app: &App) {
     let phase = app.session.borrow().phase;
     let s = &app.store;
     let was = s.phase.get_untracked();
+    // The text heard, for the widget: kept while the dictation is finished, gone after.
+    let live = if matches!(phase, Phase::Recording | Phase::Finishing) && s.settings.with_untracked(|x| x.live_text) {
+        app.session.borrow().live_parts()
+    } else {
+        Default::default()
+    };
+    if s.live.with_untracked(|l| *l != live) {
+        s.live.set(live);
+    }
     if was != phase {
         s.phase.set(phase);
         if phase != Phase::Recording {

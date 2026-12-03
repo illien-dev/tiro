@@ -183,6 +183,23 @@ fn escape_cancels_and_returns_the_live_text() {
 }
 
 #[test]
+fn the_live_text_keeps_what_may_still_change_apart() {
+    let mut s = Session::default();
+    s.toggle(Polish::Clean, false);
+    s.on(&Msg::Event(Event::Text {
+        utterance: 1,
+        phase: VoicePhase::Live,
+        committed: " hola Marta ".into(),
+        tentative: "te escribo".into(),
+    }));
+    assert_eq!(s.live_parts(), ("hola Marta".into(), "te escribo".into()));
+    // A new dictation starts with nothing heard.
+    s.cancel();
+    s.toggle(Polish::Clean, false);
+    assert_eq!(s.live_parts(), (String::new(), String::new()));
+}
+
+#[test]
 fn the_sandbox_never_reviews() {
     let mut s = Session::default();
     s.toggle(Polish::Clean, true);

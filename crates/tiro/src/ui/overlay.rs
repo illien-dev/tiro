@@ -1,14 +1,20 @@
 //! The floating widget, in the look the app is not wearing (dark on a light app, light on a
 //! dark one: the `widget-*` tokens of `theme.json`), so it stands out on any desktop: a small pill with Tiro's mark, the voice as a matrix of dots
 //! that follows the microphone now (no history scrolling by), the time, and the stop button.
-//! While the text is made it says so in the pill; a failure shows under it.
+//! While the text is made it says so in the pill; a failure shows under it. Over the pill,
+//! when the settings want it, the text heard so far: three lines at most, gliding up as more
+//! comes.
 
 use crate::lang::{tr, trf};
 use crate::app::{self, App};
 use crate::dictation::Phase;
-use crate::ui::widgets::{MONO, dot_matrix, float, mark, motion, rise, tok};
+use crate::app::Store;
+use crate::ui::widgets::{MONO, arrive, bezier, dot_matrix, float, mark, motion, rise, tok};
 use crate::ui::widgets::key_label;
 use nsh_base::{button, tooltip};
+use nsh_core::desktop::WindowFrame;
+use nsh_core::element::desktop::{current_window, displays};
+use nsh_core::{LayoutCurve, LayoutTransition};
 use nsh_core::prelude::*;
 use std::time::Duration;
 use tiro_engine::types::VoiceState;
@@ -18,11 +24,41 @@ pub const WIDTH: f32 = 380.0;
 /// popup of its own.
 pub const HEIGHT: f32 = 84.0;
 const PILL_H: f32 = 32.0;
+/// The live text: its lines, how many show at most, and the card around them.
+const LINE_H: f32 = 20.0;
+const LINES: u32 = 3;
+const CARD_W: f32 = 340.0;
+const CARD_PAD_X: f32 = 14.0;
+const CARD_PAD_Y: f32 = 9.0;
+/// The window with room for the live text over the pill: its lines, its card and the gap.
+pub const TALL: f32 = HEIGHT + LINES as f32 * LINE_H + 2.0 * CARD_PAD_Y + 2.0 + 6.0;
+
+/// Where the widget's window goes when it is `height` tall: centred near the bottom of the
+/// primary display.
+pub fn frame(height: f32) -> Option<WindowFrame> {
+    let b = displays().into_iter().find(|d| d.primary)?.visible_bounds;
+    Some(WindowFrame {
+        x: Some(b.origin.x + (b.size.width - px(WIDTH)) / 2.0),
+        y: Some(b.origin.y + b.size.height - px(height) - px(8.0)),
+        width: Some(px(WIDTH)),
+        height: Some(px(height)),
+        animated: None,
+    })
+}
 /// The side of Tiro's mark at the start of the pill.
 const MARK: f32 = 20.0;
 
 pub fn overlay(app: App) -> impl IntoElement {
     let store = app.store;
+    // The window is only as tall as the live text needs: the room over the pill would take
+    // the presses meant for what is under it.
+    let shows_text = move || store.settings.with(|s| s.live_text);
+    let window = current_window();
+    effect(move || {
+        if let Some(f) = frame(if shows_text() { TALL } else { HEIGHT }) {
+            window.set_bounds(f);
+        }
+    });
     let bars = crate::ui::bars::animated(store);
     let recording = move || store.phase.get() == Phase::Recording;
     // What the pill says instead of the time: the models loading, the text being made.
@@ -159,7 +195,7 @@ pub fn overlay(app: App) -> impl IntoElement {
 
     view()
         .w(px(WIDTH))
-        .h(px(HEIGHT))
+        .h(move || px(if shows_text() { TALL } else { HEIGHT }))
         .items_center()
         .justify_end()
         .gap(px(6.0))
@@ -185,7 +221,109 @@ pub fn overlay(app: App) -> impl IntoElement {
                 )
             },
         ))
+        .child(when(
+            move || store.live.with(|(settled, open)| !settled.is_empty() || !open.is_empty()),
+            move || rise(0.0, live_text(store)),
+        ))
         .child(rise(0.0, float(pill)))
+}
+
+/// A word of the live text: its place among the words heard, and whether it is settled.
+#[derive(Debug, Clone, PartialEq)]
+struct Word {
+    at: usize,
+    text: String,
+    settled: bool,
+}
+
+/// The text heard so far, in a card over the pill: settled words in the widget's ink, those
+/// that may still change muted. Each word fades up into place; a word the models change comes
+/// in again as a new one. Past three lines the text glides up a line and the top one fades.
+fn live_text(store: Store) -> impl IntoElement {
+    let still = reduce_motion();
+    let words = computed(move || {
+        store.live.with(|(settled, open)| {
+            let settled = settled.split_whitespace().map(|w| (w, true));
+            let open = open.split_whitespace().map(|w| (w, false));
+            settled
+                .chain(open)
+                .enumerate()
+                .map(|(at, (w, settled))| Word { at, text: w.to_string(), settled })
+                .collect::<Vec<_>>()
+        })
+    });
+    // The lines the words take, measured; the clip shows the last three of them.
+    let lines = signal(1_u32);
+    let shift = animated_value(0.0);
+    let clip = element_ref();
+    effect(move || {
+        let n = lines.get();
+        let to = -((n.saturating_sub(LINES)) as f32) * LINE_H;
+        if still {
+            shift.set(to);
+        } else {
+            clip.animate_layout(LayoutTransition::new(LayoutCurve::EaseOut, motion::SCROLL));
+            Animation::timing(&shift, to, Timing::new(motion::SCROLL, bezier())).start();
+        }
+    });
+    let word = move |w: ReadSignal<Word>, _| {
+        let settled = move || w.with(|w| w.settled);
+        arrive(
+            motion::WORD,
+            motion::WORD_RISE,
+            0.0,
+            text(w.with_untracked(|w| w.text.clone()))
+                .text_size(px(13.5))
+                .line_height(px(LINE_H))
+                .text_color(move || tok(if settled() { "widget-fg" } else { "widget-muted" }))
+                .transition_colors()
+                .duration(motion::BASE),
+        )
+        .pr(px(4.0))
+    };
+    let flow = view()
+        .flex_row()
+        .flex_wrap()
+        .flex_shrink_0()
+        .bind_translate_y(&shift)
+        .on_layout(move |b: &Bounds<Points>| {
+            let n = ((b.size.height.0 / LINE_H).round() as u32).max(1);
+            if lines.get_untracked() != n {
+                lines.set(n);
+            }
+        })
+        .child(each(move || words.get(), |w: &Word| (w.at, w.text.clone()), word));
+    // Over the top line once some have gone by: the card's colour fading into the words.
+    let fade = view()
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .right(px(0.0))
+        .h(px(LINE_H * 0.7))
+        .bg_linear_to_b()
+        .gradient_from(move || tok("widget"))
+        .gradient_to(move || tok("widget").opacity(0.0))
+        .opacity(move || if lines.get() > LINES { 1.0_f32 } else { 0.0 })
+        .transition_opacity()
+        .duration(motion::BASE)
+        .pointer_events(PointerEvents::None);
+    view()
+        .w(px(CARD_W))
+        .px(px(CARD_PAD_X))
+        .py(px(CARD_PAD_Y))
+        .rounded(px(14.0))
+        .bg(move || tok("widget"))
+        .border_1()
+        .border_color(move || tok("widget-border"))
+        .shadow_lg()
+        .child(
+            view()
+                .element_ref(&clip)
+                .h(move || px(lines.get().min(LINES) as f32 * LINE_H))
+                .overflow_hidden()
+                .child(flow)
+                .child(fade),
+        )
 }
 
 /// How far outside the pill its light shines.

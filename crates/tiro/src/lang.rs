@@ -585,6 +585,16 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
             "What is playing does not reach the microphone; they come back when you finish."
         }
         "Sonidos" => "Sounds",
+        "Texto en vivo" => "Live text",
+        "Lo que se va oyendo, hasta tres líneas sobre el widget mientras dictas. No se escribe nada hasta que terminas." => {
+            "What is heard so far, up to three lines over the widget while you dictate. Nothing is written until you finish."
+        }
+        "Ver el texto mientras hablas" => "See the text as you speak",
+        "Por si prefieres leer lo que entiende Tiro en lugar de fiarte solo del widget. Se puede cambiar en Ajustes." => {
+            "In case you would rather read what Tiro understands than rely on the widget alone. It can be changed in Settings."
+        }
+        "Hola Marta, te escribo para" => "Hi Marta, I am writing to",
+        " confirmar que" => " confirm that",
         "Un tono corto al empezar y al terminar." => "A short tone at the start and at the end.",
         "Inserción" => "Insertion",
         "«Pulsa enter», «punto y aparte», «deshaz eso»: la lista está en Vocabulario." => {

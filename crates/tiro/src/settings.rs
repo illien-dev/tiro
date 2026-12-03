@@ -96,6 +96,8 @@ pub struct Settings {
     pub edit_shortcut: bool,
     /// Light or dark. The floating widget wears the other one, to stand out on both.
     pub look: Look,
+    /// The text heard so far, up to three lines over the floating widget while dictating.
+    pub live_text: bool,
     /// The quality level: larger models that run on a dedicated GPU, once downloaded.
     pub best_quality: bool,
     /// The language of the interface; what is dictated is in whichever the models hear.
@@ -236,6 +238,7 @@ impl Default for Settings {
             apps: String::new(),
             edit_shortcut: true,
             look: Look::System,
+            live_text: true,
             best_quality: false,
             lang: Lang::system(),
             elevated: false,
