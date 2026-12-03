@@ -90,6 +90,22 @@ pub enum VoiceInstallState {
     Failed,
 }
 
+/// Where the look for a newer version of Tiro stands (`tiro-engine --update`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateState {
+    /// The running version is the latest.
+    Current,
+    /// There is a newer one; it was only looked for (`--update look`).
+    Available,
+    /// Its installer is coming in.
+    Downloading,
+    /// Its installer is on disk, verified.
+    Ready,
+    /// The look or the download failed; see `message`.
+    Failed,
+}
+
 /// The languages Parakeet transcribes (ISO 639-1 prefixes of the streamer's locale). Here,
 /// not in the pipeline, so that the app can name them.
 pub const PARAKEET_LANGUAGES: [&str; 25] = [

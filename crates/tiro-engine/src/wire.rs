@@ -79,6 +79,21 @@ pub enum Event {
         done: u64,
         total: u64,
     },
+    /// A step of `tiro-engine --update`: the newer `version` (empty when there is none),
+    /// the bytes done of its installer's total, with `ready` what to install (`path`), the
+    /// release's `page`, and with `failed` why (`message`).
+    Update {
+        state: crate::types::UpdateState,
+        version: String,
+        done: u64,
+        total: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<PathBuf>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        page: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
     /// The answer to `Polish`: the polished text, or `None` when the text stands (no polish
     /// model, the polisher failed or was too slow, or the guard threw its answer out).
     Polished {

@@ -7,6 +7,7 @@ use crate::app::{self, App, Store};
 use crate::dictation::Phase;
 use crate::history::Dictation;
 use crate::setup;
+use crate::update;
 use crate::settings::{DEFAULT_SHORTCUT, EDIT_KEYS, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
 use crate::ui::widgets::{
     MONO, Variant, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
@@ -42,9 +43,8 @@ pub fn dashboard(app: App) -> impl IntoElement {
 
 /// The menu and the section in sight.
 fn sections(app: App, section: Signal<Section>) -> impl IntoElement {
-    let store = app.store;
     let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
-    view().flex_1().flex_row().bg(move || theme().background).child(sidebar(section, store)).child(
+    view().flex_1().flex_row().bg(move || theme().background).child(sidebar(section, app.clone())).child(
         scroll().flex_1().child(
             view()
                 .w_full()
@@ -65,7 +65,8 @@ fn sections(app: App, section: Signal<Section>) -> impl IntoElement {
 
 /// The app's mark, the sections with what each
 /// one holds, and whether Tiro is ready.
-fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
+fn sidebar(section: Signal<Section>, app: App) -> impl IntoElement {
+    let store = app.store;
     let item = move |s: Section, name: &'static str, about: &'static str| {
         let on = move || section.get() == s;
         button()
@@ -138,6 +139,7 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
         .child(item(Section::Models, tr("Modelos"), tr("Quién escucha y quién pule")))
         .child(item(Section::Settings, tr("Ajustes"), tr("Atajos, tema y por aplicación")))
         .child(view().flex_1())
+        .child(when(move || update::news(&store).is_some(), move || update_card(app.clone())))
         .child(
             view()
                 .gap(px(7.0))
@@ -179,6 +181,25 @@ fn sidebar(section: Signal<Section>, store: Store) -> impl IntoElement {
                     }
                 })),
         )
+}
+
+/// A newer Tiro is on offer: which, and the button to restart into it (or to see its page).
+/// In sight from every section.
+fn update_card(app: App) -> impl IntoElement {
+    let store = app.store;
+    view()
+        .gap(px(9.0))
+        .p(px(12.0))
+        .rounded(px(14.0))
+        .border_1()
+        .border_color(move || theme().primary)
+        .child(label(tr("NUEVA VERSIÓN")))
+        .child(
+            text(move || update::news(&store).unwrap_or_default())
+                .text_size(px(13.0))
+                .text_color(move || theme().foreground),
+        )
+        .child(btn(move || update::button(&store), Variant::Primary, false, move || update::act(&app)))
 }
 
 fn title(kicker: &'static str, name: &'static str) -> impl IntoElement {
@@ -1293,6 +1314,7 @@ fn settings(app: App) -> impl IntoElement {
         (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c1, c2, c3, c4, c5, c6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c7, c8, c9) = (app.clone(), app.clone(), app.clone());
+    let (u1, u2) = (app.clone(), app.clone());
     let shortcuts: Vec<(&'static str, &'static str)> = if cfg!(target_os = "macos") {
         vec![
             ("ctrl+alt+cmd+space", "⌃⌥⌘Espacio"),
@@ -1526,6 +1548,18 @@ fn settings(app: App) -> impl IntoElement {
                         toggle(move || store.launch_at_login.get(), move || {
                             let on = !store.launch_at_login.get_untracked();
                             set_login(&a6, on)
+                        }),
+                    ))
+                    .child(row(
+                        tr("Actualizaciones"),
+                        move || update::status(&store),
+                        btn(move || update::button(&store), Variant::Outline, false, move || update::act(&u1)),
+                    ))
+                    .child(row(
+                        tr("Buscar actualizaciones"),
+                        tr("Tiro pregunta a GitHub cada hora si hay una versión nueva y la descarga. Nunca se reinicia solo."),
+                        toggle(move || store.settings.with(|s| s.auto_update), move || {
+                            app::change_settings(&u2, |s| s.auto_update = !s.auto_update)
                         }),
                     ))
                     .child(row(
