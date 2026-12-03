@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/illien-dev/tiro/compare/v0.5.0...v0.6.0) (2026-12-03)
+
+
+### Features
+
+* tiro's own installer and uninstaller windows on windows ([#15](https://github.com/illien-dev/tiro/issues/15)) ([04afc66](https://github.com/illien-dev/tiro/commit/04afc66d6442a9982b07961d69b2378ea53f94e0))
+
 ## [0.5.0](https://github.com/illien-dev/tiro/compare/v0.4.0...v0.5.0) (2026-12-03)
 
 
