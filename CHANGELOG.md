@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/illien-dev/tiro/compare/v0.3.0...v0.4.0) (2026-12-03)
+
+
+### Features
+
+* updates that download themselves and wait for the owner's restart ([#10](https://github.com/illien-dev/tiro/issues/10)) ([64ec960](https://github.com/illien-dev/tiro/commit/64ec9603763bfdf9c072f7801b14f8b444ababc4))
+
 ## [0.3.0](https://github.com/illien-dev/tiro/compare/v0.2.0...v0.3.0) (2026-12-02)
 
 
