@@ -21,6 +21,12 @@ cargo test -p tiro-engine --features testing
 
 On macOS, `tools/fetch-runtimes.sh` and `tools/package.sh` make `Tiro.app`. GitHub builds and packs it on its macOS runners.
 
+## The Windows installer
+
+The installer's windows are Tiro's own, not the system's dialogs. `tools/package.ps1` first makes `Tiro-<version>-inno.exe` with Inno Setup (`tools/tiro.iss`), then builds `Tiro.exe` again with that file inside it (`TIRO_SETUP_PAYLOAD`, read by `crates/tiro/build.rs`): that build is `Tiro-<version>-setup.exe`. It asks for the language, the license, the folder and the options (`crates/tiro/src/ui/installer.rs`), and runs Inno Setup out of sight with them (`crates/tiro/src/installer.rs`). Run with `/SILENT` or `/VERYSILENT`, as an update does, it shows nothing and hands its arguments to Inno Setup.
+
+The installed apps' entry of Tiro runs `Tiro.exe --uninstall`: a copy of Tiro in the temporary folder asks, closes Tiro and runs Inno Setup's uninstaller out of sight. A build without the payload, such as `cargo run`, is Tiro and nothing else.
+
 ## The macOS signature
 
 macOS ties the permissions it grants an app (microphone, accessibility) to the app's signature. An ad hoc signature is the hash of one build, so every new build would be asked for them again. `tools/package.sh` therefore signs `Tiro.app` with the project's own certificate, the same for every release: the requirement macOS stores becomes `identifier "dev.tiro.app" and certificate leaf = H"…"`, which every release meets.

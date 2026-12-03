@@ -7,6 +7,8 @@ pub mod dictation;
 pub mod elevate;
 pub mod engine;
 pub mod history;
+#[cfg(windows)]
+pub mod installer;
 pub mod insert;
 pub mod lang;
 pub mod paths;
@@ -30,6 +32,11 @@ use nsh_core::prelude::*;
 #[native_module("tiro/native")]
 fn native(registry: &mut Registry) {
     registry.register::<App>();
+    #[cfg(windows)]
+    {
+        registry.register::<ui::installer::Installer>();
+        registry.register::<ui::installer::Uninstaller>();
+    }
 }
 
 /// The tray's icon: a template the system draws in the taskbar's or menu bar's colour.

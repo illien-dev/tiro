@@ -172,7 +172,7 @@ fn page(step: Step, title: impl IntoReactive<SharedString>, lead: &'static str, 
 }
 
 /// A button of the steps' foot: the lit one goes on, the outlined one goes back.
-fn go(
+pub(crate) fn go(
     name: impl IntoReactive<SharedString>,
     lit: bool,
     enabled: impl Fn() -> bool + Copy + 'static,

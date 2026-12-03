@@ -15,6 +15,23 @@ const THEME: &str = include_str!("../theme.json");
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn main() -> impl std::process::Termination {
+    // The installer, or the uninstaller: Tiro's own windows, without the app.
+    #[cfg(target_os = "windows")]
+    if let Some(mode) = tiro::installer::start(std::env::args().skip(1).collect()) {
+        let root = match mode {
+            tiro::installer::Mode::Install => platform::Root::of::<tiro::ui::installer::Installer>(),
+            _ => platform::Root::of::<tiro::ui::installer::Uninstaller>(),
+        };
+        return platform::run_app(
+            platform::AppSource::Rust(root.app_id("dev.tiro.setup").tokens(nsh_base::tokens_of(Some(THEME)).expect("theme.json"))),
+            platform::AppOptions {
+                title: "Tiro".to_owned(),
+                app_id: "dev.tiro.setup".to_owned(),
+                limits: platform::Limits::standalone(),
+                ..Default::default()
+            },
+        );
+    }
     // With the start as administrator on, this start may end here and the elevated one go on.
     tiro::elevate::at_start();
     platform::run_app(

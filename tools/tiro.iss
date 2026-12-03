@@ -1,5 +1,7 @@
-; Tiro's Windows installer (Inno Setup 6). Built by tools\package.ps1 from target\package\Tiro.
-; Per user, no administrator rights; based on the script `nsh package` writes.
+; What Tiro's Windows installer does (Inno Setup 6). Built by tools\package.ps1 from target\package\Tiro.
+; Per user, no administrator rights; based on the script `nsh package` writes. Nobody sees its
+; pages: Tiro's own installer (crates\tiro\src\installer.rs) carries it and runs it out of sight
+; with what the owner chose, and so does an update (/UPDATE).
 #define AppVersion GetEnv("TIRO_VERSION")
 
 [Setup]
@@ -17,7 +19,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\target\package
-OutputBaseFilename=Tiro-{#AppVersion}-setup
+OutputBaseFilename=Tiro-{#AppVersion}-inno
 SetupIconFile=..\crates\tiro\assets\tiro.ico
 LicenseFile=..\LICENSE
 Compression=lzma2/ultra64
