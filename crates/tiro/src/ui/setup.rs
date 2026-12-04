@@ -217,7 +217,7 @@ fn go_when(
             text(name)
                 .text_size(px(15.0))
                 .font_weight(if lit { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
-                .text_color(move || if enabled() { theme().foreground } else { theme().muted_foreground }),
+                .text_color(move || if lit && enabled() { theme().primary_foreground } else if enabled() { theme().foreground } else { theme().muted_foreground }),
         )
         .when(lit, |b| b.child(when(enabled, || icon(icons::ARROW, 18.0, || theme().primary_foreground))))
 }
