@@ -1,7 +1,8 @@
 //! The floating widget, in the look the app is not wearing (dark on a light app, light on a
 //! dark one: the `widget-*` tokens of `theme.json`), so it stands out on any desktop: a small pill with Tiro's mark, the voice as a matrix of dots
 //! that follows the microphone now (no history scrolling by), the time, and the stop button.
-//! While the text is made it says so in the pill; a failure shows under it. Over the pill,
+//! While the text is made it says so in the pill, where the dots were, and the pill keeps its
+//! width; a failure shows under it. Over the pill,
 //! when the settings want it, the text heard so far: three lines at most, gliding up as more
 //! comes.
 
@@ -24,6 +25,9 @@ pub const WIDTH: f32 = 380.0;
 /// popup of its own.
 pub const HEIGHT: f32 = 84.0;
 const PILL_H: f32 = 32.0;
+/// The pill keeps one width from the first word to the text pasted: the mark, the voice's 21
+/// columns of dots, the time and the stop button, with a little room for a wider font.
+const PILL_W: f32 = 216.0;
 /// The live text: its lines, how many show at most, and the card around them.
 const LINE_H: f32 = 20.0;
 const LINES: u32 = 3;
@@ -93,6 +97,7 @@ pub fn overlay(app: App) -> impl IntoElement {
         .flex_row()
         .items_center()
         .gap(px(10.0))
+        .w(px(PILL_W))
         .h(px(PILL_H))
         .pl(px((PILL_H - MARK) / 2.0))
         .pr(move || if recording() { px(4.0) } else { px(14.0) })
@@ -103,7 +108,8 @@ pub fn overlay(app: App) -> impl IntoElement {
         .shadow_lg()
         // Always there, so the pill says whose it is.
         .child(mark(MARK))
-        .child(dot_matrix(bars, 5, 2.5, 2.0, true))
+        // The voice while there is one; once it ends, what is being done takes its place.
+        .child(when(move || doing().is_none(), move || dot_matrix(bars, 5, 2.5, 2.0, true)))
         .child(when(
             move || doing().is_some(),
             move || {
@@ -111,6 +117,8 @@ pub fn overlay(app: App) -> impl IntoElement {
                     .font_family(MONO)
                     .text_size(px(11.0))
                     .text_color(move || tok("widget-fg"))
+                    .flex_1()
+                    .truncate()
                     .when(!reduce_motion(), |t| t.animation(crate::ui::widgets::pulse(1600.0, 0.0)))
             },
         ))
@@ -121,6 +129,7 @@ pub fn overlay(app: App) -> impl IntoElement {
                     .font_family(MONO)
                     .text_size(px(11.0))
                     .text_color(move || tok("widget-muted"))
+                    .flex_1()
             },
         ))
         .child(when(recording, move || {
