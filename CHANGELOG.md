@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/illien-dev/tiro/compare/v0.6.2...v0.7.0) (2026-12-04)
+
+
+### Features
+
+* review and correct the dictation from the keyboard ([#21](https://github.com/illien-dev/tiro/issues/21)) ([bf93d24](https://github.com/illien-dev/tiro/commit/bf93d24dede18469a3fe09160addb3792e00380c))
+
 ## [0.6.2](https://github.com/illien-dev/tiro/compare/v0.6.1...v0.6.2) (2026-12-04)
 
 
