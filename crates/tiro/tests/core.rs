@@ -62,6 +62,48 @@ fn history_keeps_everything_and_searches_newest_first() {
 }
 
 #[test]
+fn a_change_to_an_entry_is_appended_and_not_written_over_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history.jsonl");
+    let mut h = History::open(&path);
+    for id in 1..=3 {
+        h.add(entry(id, "uno", false)).unwrap();
+    }
+    let before = std::fs::read_to_string(&path).unwrap();
+    h.update(2, |d| d.used = Some("dos".into())).unwrap();
+    let after = std::fs::read_to_string(&path).unwrap();
+    // The lines that were there are left as they were: one line more, at the end.
+    assert!(after.starts_with(&before));
+    assert_eq!(after.lines().count(), 4);
+    let h = History::open(&path);
+    let all = h.search("", 10);
+    // The entry keeps its place, with its last form.
+    assert_eq!(all.iter().map(|d| d.id).collect::<Vec<_>>(), [3, 2, 1]);
+    assert_eq!(all[1].text(), "dos");
+}
+
+#[test]
+fn a_removed_entry_stays_removed_and_the_file_is_compacted_when_mostly_stale() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("history.jsonl");
+    let mut h = History::open(&path);
+    h.add(entry(1, "uno", false)).unwrap();
+    h.add(entry(2, "dos", false)).unwrap();
+    h.remove(1).unwrap();
+    let h2 = History::open(&path);
+    assert_eq!(h2.search("", 10).iter().map(|d| d.id).collect::<Vec<_>>(), [2]);
+    assert_eq!(h2.next_id(), 3);
+    // Many changes to one entry: the next start writes the file again, one line per entry.
+    for n in 0..200 {
+        h.update(2, |d| d.used = Some(format!("dos {n}"))).unwrap();
+    }
+    assert!(std::fs::read_to_string(&path).unwrap().lines().count() > 200);
+    let h3 = History::open(&path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 1);
+    assert_eq!(h3.search("", 10)[0].text(), "dos 199");
+}
+
+#[test]
 fn history_skips_a_broken_line() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("history.jsonl");
@@ -274,6 +316,7 @@ fn the_client_talks_to_the_engine_and_starts_it_again_after_it_exits() {
         runtime: dir.path().to_path_buf(),
         device: None,
         keep_warm_min: 1,
+        polish_keep_warm_min: 1,
         best: false,
         env: vec![("TIRO_TEST_VOICE_SCRIPT".into(), script.display().to_string())],
     });
@@ -419,6 +462,7 @@ fn launch(best: bool) -> Launch {
         runtime: "runtime".into(),
         device: None,
         keep_warm_min: 10,
+        polish_keep_warm_min: 10,
         best,
         env: Vec::new(),
     }

@@ -56,6 +56,12 @@ pub struct Settings {
     pub device: Option<String>,
     /// Minutes the models stay loaded after a dictation.
     pub keep_warm_min: u32,
+    /// Minutes the polish model (the largest, 3 to 7 GB) stays loaded after its last use; at
+    /// most `keep_warm_min`.
+    pub polish_keep_warm_min: u32,
+    /// Load the models a little after Tiro opens, so that the first dictation does not wait
+    /// for them; they go again after the keep-warm time when nobody dictates.
+    pub prepare_on_open: bool,
     /// The first run (`ui::setup`) was finished.
     pub first_run_done: bool,
     /// Show the text for a confirmation before inserting it; off: insert it at once.
@@ -219,6 +225,8 @@ impl Default for Settings {
             polish: Polish::Clean,
             device: None,
             keep_warm_min: 10,
+            polish_keep_warm_min: 5,
+            prepare_on_open: true,
             first_run_done: false,
             confirm: true,
             hold: true,

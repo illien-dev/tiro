@@ -29,6 +29,8 @@ pub struct Launch {
     pub runtime: PathBuf,
     pub device: Option<String>,
     pub keep_warm_min: u32,
+    /// How long the polish model stays loaded after its last use, in minutes.
+    pub polish_keep_warm_min: u32,
     /// The quality level: the engine uses its models when they are installed and there is
     /// a dedicated GPU, and the usual ones otherwise.
     pub best: bool,
@@ -46,6 +48,8 @@ impl Launch {
             self.runtime.clone().into(),
             "--keep-warm".into(),
             self.keep_warm_min.max(1).to_string().into(),
+            "--polish-keep-warm".into(),
+            self.polish_keep_warm_min.clamp(1, self.keep_warm_min.max(1)).to_string().into(),
         ];
         if let Some(device) = &self.device {
             args.extend(["--device".into(), device.into()]);

@@ -5,7 +5,7 @@ use crate::manifest::{self, ModelFile};
 use crate::types::{VoiceInstallState, VoicePart};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -110,6 +110,36 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Opens `part` to write after its first `have` bytes, with room for `size` reserved on the
+/// disk ([`crate::system::reserve`]); `have` 0 makes it empty.
+fn open_part(part: &Path, have: u64, size: u64) -> io::Result<File> {
+    let mut out = OpenOptions::new().write(true).create(true).truncate(have == 0).open(part)?;
+    crate::system::reserve(&out, size);
+    out.seek(SeekFrom::Start(have))?;
+    Ok(out)
+}
+
+/// The SHA-256 of the first `have` bytes of `part`, to go on with: the hash of a resumed
+/// download is made as it comes, like the rest. `None` when cancelled on the way.
+fn hash_prefix(part: &Path, have: u64, cancel: &AtomicBool) -> io::Result<Option<Sha256>> {
+    let mut hasher = Sha256::new();
+    if have == 0 {
+        return Ok(Some(hasher));
+    }
+    let mut file = File::open(part)?.take(have);
+    let mut buf = vec![0u8; CHUNK];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        let read = file.read(&mut buf)?;
+        if read == 0 {
+            return Ok(Some(hasher));
+        }
+        hasher.update(&buf[..read]);
+    }
+}
+
 fn fetch(
     agent: &ureq::Agent,
     file: &ModelFile,
@@ -126,95 +156,24 @@ fn fetch(
         let _ = fs::remove_file(&part);
         have = 0;
     }
+    let cannot_read = |e: io::Error| format!("cannot read {}: {e}", part.display());
+    let Some(mut hasher) = hash_prefix(&part, have, cancel).map_err(cannot_read)? else {
+        *done = base + have;
+        return Ok(Outcome::Cancelled);
+    };
     if have < file.size {
-        let mut request = agent
-            .get(file.url)
-            // A compressed body would make the byte offsets and the size check meaningless.
-            .header("Accept-Encoding", "identity");
-        if have > 0 {
-            request = request.header("Range", format!("bytes={have}-"));
+        if let Outcome::Cancelled = single(agent, file, &part, have, &mut hasher, base, total, done, cancel, progress)? {
+            return Ok(Outcome::Cancelled);
         }
-        let response = request
-            .call()
-            .map_err(|e| format!("cannot download {}: {e}", file.name))?;
-        let status = response.status().as_u16();
-        let mut out = match status {
-            206 if have > 0 => OpenOptions::new().append(true).open(&part),
-            200 => {
-                // The whole body: no Range was sent, or the server ignored it.
-                have = 0;
-                File::create(&part)
-            }
-            _ => {
-                if status == 416 {
-                    let _ = fs::remove_file(&part);
-                }
-                return Err(format!("cannot download {}: HTTP {status}", file.name));
-            }
-        }
-        .map_err(|e| format!("cannot write {}: {e}", part.display()))?;
-        let mut body = response.into_body().into_reader();
-        let mut buf = vec![0u8; CHUNK];
-        let mut written = have;
-        let mut reported = written;
-        progress(VoiceInstallState::Downloading, base + written, total);
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                let _ = out.flush();
-                *done = base + written;
-                return Ok(Outcome::Cancelled);
-            }
-            if written >= file.size {
-                break;
-            }
-            let read = match body.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => {
-                    *done = base + written;
-                    return Err(format!("download of {} was cut: {e}", file.name));
-                }
-            };
-            // A read can block for long: a cancel that came meanwhile writes nothing more.
-            if cancel.load(Ordering::Relaxed) {
-                let _ = out.flush();
-                *done = base + written;
-                return Ok(Outcome::Cancelled);
-            }
-            // Never past the declared size: a longer body is not the file.
-            let read = read.min((file.size - written) as usize);
-            out.write_all(&buf[..read])
-                .map_err(|e| format!("cannot write {}: {e}", part.display()))?;
-            written += read as u64;
-            if written - reported >= PROGRESS_STEP {
-                reported = written;
-                progress(VoiceInstallState::Downloading, base + written, total);
-            }
-        }
-        out.flush()
-            .map_err(|e| format!("cannot write {}: {e}", part.display()))?;
-        drop(out);
-        *done = base + written;
-        if written != file.size {
-            return Err(format!(
-                "download of {} ended at {written} of {} bytes; trying again resumes",
-                file.name, file.size
-            ));
-        }
-        progress(VoiceInstallState::Downloading, base + written, total);
+        progress(VoiceInstallState::Downloading, base + file.size, total);
     }
     *done = base + file.size;
     if cancel.load(Ordering::Relaxed) {
         return Ok(Outcome::Cancelled);
     }
+    // The hash was made as the bytes came: verifying reads nothing back from the disk.
     progress(VoiceInstallState::Verifying, *done, total);
-    let digest = match hash(&part, cancel) {
-        Ok(Some(digest)) => digest,
-        Ok(None) => return Ok(Outcome::Cancelled),
-        Err(e) => return Err(format!("cannot read {}: {e}", part.display())),
-    };
-    if digest != file.sha256 {
+    if hex(&hasher.finalize()) != file.sha256 {
         let _ = fs::remove_file(&part);
         return Err(format!(
             "{} does not match its checksum; it was deleted",
@@ -225,21 +184,96 @@ fn fetch(
     Ok(Outcome::Done)
 }
 
-/// The hex SHA-256 of a file, or `None` when cancelled on the way.
-fn hash(path: &Path, cancel: &AtomicBool) -> io::Result<Option<String>> {
-    let mut file = File::open(path)?;
-    let mut hasher = Sha256::new();
+/// The rest of `file` from `have` on one connection, written and hashed as it comes.
+#[allow(clippy::too_many_arguments)]
+fn single(
+    agent: &ureq::Agent,
+    file: &ModelFile,
+    part: &Path,
+    mut have: u64,
+    hasher: &mut Sha256,
+    base: u64,
+    total: u64,
+    done: &mut u64,
+    cancel: &AtomicBool,
+    progress: Progress,
+) -> Result<Outcome, String> {
+    let mut request = agent
+        .get(file.url)
+        // A compressed body would make the byte offsets and the size check meaningless.
+        .header("Accept-Encoding", "identity");
+    if have > 0 {
+        request = request.header("Range", format!("bytes={have}-"));
+    }
+    let response = request
+        .call()
+        .map_err(|e| format!("cannot download {}: {e}", file.name))?;
+    let status = response.status().as_u16();
+    match status {
+        206 if have > 0 => {}
+        200 => {
+            // The whole body: no Range was sent, or the server ignored it.
+            have = 0;
+            *hasher = Sha256::new();
+        }
+        _ => {
+            if status == 416 {
+                let _ = fs::remove_file(part);
+            }
+            return Err(format!("cannot download {}: HTTP {status}", file.name));
+        }
+    }
+    let cannot_write = |e: io::Error| format!("cannot write {}: {e}", part.display());
+    let mut out = open_part(part, have, file.size).map_err(cannot_write)?;
+    let mut body = response.into_body().into_reader();
     let mut buf = vec![0u8; CHUNK];
+    let mut written = have;
+    let mut reported = written;
+    progress(VoiceInstallState::Downloading, base + written, total);
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return Ok(None);
+            let _ = out.flush();
+            *done = base + written;
+            return Ok(Outcome::Cancelled);
         }
-        let read = file.read(&mut buf)?;
-        if read == 0 {
-            return Ok(Some(hex(&hasher.finalize())));
+        if written >= file.size {
+            break;
         }
+        let read = match body.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => {
+                *done = base + written;
+                return Err(format!("download of {} was cut: {e}", file.name));
+            }
+        };
+        // A read can block for long: a cancel that came meanwhile writes nothing more.
+        if cancel.load(Ordering::Relaxed) {
+            let _ = out.flush();
+            *done = base + written;
+            return Ok(Outcome::Cancelled);
+        }
+        // Never past the declared size: a longer body is not the file.
+        let read = read.min((file.size - written) as usize);
+        out.write_all(&buf[..read]).map_err(cannot_write)?;
         hasher.update(&buf[..read]);
+        written += read as u64;
+        if written - reported >= PROGRESS_STEP {
+            reported = written;
+            progress(VoiceInstallState::Downloading, base + written, total);
+        }
     }
+    out.flush().map_err(cannot_write)?;
+    drop(out);
+    *done = base + written;
+    if written != file.size {
+        return Err(format!(
+            "download of {} ended at {written} of {} bytes; trying again resumes",
+            file.name, file.size
+        ));
+    }
+    Ok(Outcome::Done)
 }
 
 /// Removes the part's model files and unfinished downloads; nothing else in the directory.

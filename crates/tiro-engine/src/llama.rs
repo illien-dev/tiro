@@ -2,6 +2,7 @@
 //! one of its own on the titles model (`argoz_service::titles`), through [`LlamaServer::chat`].
 //! The polish is streamed, so that an interrupt ends it while it is written; the titles are not.
 
+use crate::devices::DeviceCache;
 use crate::engine::{EngineError, Polisher};
 use crate::improve::{Ask, Role};
 use crate::types::VoiceFailure;
@@ -14,8 +15,9 @@ use std::time::{Duration, Instant};
 
 /// How long llama-server has to load its model and answer `/health`.
 const START_LIMIT: Duration = Duration::from_secs(30);
-/// The pause between two `/health` probes while it starts.
-const START_RETRY: Duration = Duration::from_millis(100);
+/// The pause between two `/health` probes while it starts: the server is seen up at most this
+/// long after it is.
+const START_RETRY: Duration = Duration::from_millis(25);
 /// The context window the server is started with: the instructions (about 1 600 tokens), a
 /// piece of a long text (300 words, about 550 tokens), its answer, and the same again when a
 /// lost constraint is asked for.
@@ -65,6 +67,20 @@ pub fn probe_gpu(exe: &Path) -> Option<String> {
 pub fn probe_gpu_memory(exe: &Path) -> Option<u64> {
     let log = probe(exe)?;
     gpu_memory(&log, &discrete_gpu(&log)?)
+}
+
+/// The discrete GPU to start `exe` on: the one `devices` knows of, else the one `exe` says
+/// it sees ([`probe_gpu`]), recorded in `devices` for the next start.
+pub fn gpu_of(exe: &Path, devices: Option<&DeviceCache>) -> Option<String> {
+    let Some(devices) = devices else {
+        return probe_gpu(exe);
+    };
+    if let Some(known) = devices.known().llama {
+        return known;
+    }
+    let found = probe_gpu(exe);
+    devices.set_llama(found.as_deref());
+    found
 }
 
 /// What `exe` says of the devices it sees.
@@ -383,7 +399,7 @@ impl LlamaServer {
         threads: u32,
         kept: Option<&Path>,
     ) -> Result<Self, EngineError> {
-        Self::start_with(exe, model, draft, threads, kept, |_| {})
+        Self::start_with(exe, model, draft, threads, kept, None, |_| {})
     }
 
     /// Starts `exe` on `model` on the discrete GPU, or not at all: for the quality level's
@@ -395,22 +411,31 @@ impl LlamaServer {
         model: &Path,
         draft: Option<&Path>,
         threads: u32,
+        devices: Option<&DeviceCache>,
     ) -> Result<Self, EngineError> {
         let gpu = match cfg!(target_os = "macos") {
             true => None,
-            false => Some(probe_gpu(exe).ok_or_else(|| other("no discrete GPU"))?),
+            false => Some(gpu_of(exe, devices).ok_or_else(|| other("no discrete GPU"))?),
         };
-        Self::spawn(exe, model, draft, threads, gpu.as_deref(), None, &mut |_| {})
+        let started = Self::spawn(exe, model, draft, threads, gpu.as_deref(), None, &mut |_| {});
+        if started.is_err() {
+            if let Some(devices) = devices {
+                devices.forget_llama();
+            }
+        }
+        started
     }
 
     /// [`start`](Self::start), handing the child to `spawned` as soon as it runs, before
-    /// the wait: so that a caller can put it in a job of its own at once.
+    /// the wait: so that a caller can put it in a job of its own at once. With `devices`,
+    /// the GPU found by an earlier start is taken without asking the server again.
     pub fn start_with(
         exe: &Path,
         model: &Path,
         draft: Option<&Path>,
         threads: u32,
         kept: Option<&Path>,
+        devices: Option<&DeviceCache>,
         mut spawned: impl FnMut(&Child),
     ) -> Result<Self, EngineError> {
         let files = [
@@ -426,13 +451,16 @@ impl LlamaServer {
                 });
             }
         }
-        if let Some(gpu) = probe_gpu(exe) {
+        if let Some(gpu) = gpu_of(exe, devices) {
             match Self::spawn(exe, model, draft, threads, Some(&gpu), None, &mut spawned) {
                 Ok(server) => return Ok(server),
-                Err(e) => eprintln!(
-                    "tiro-engine: llama-server did not start on {gpu} ({}); on the CPU",
-                    e.message
-                ),
+                Err(e) => {
+                    eprintln!("tiro-engine: llama-server did not start on {gpu} ({}); on the CPU", e.message);
+                    // Asked again next time: the card may be gone, or its driver changed.
+                    if let Some(devices) = devices {
+                        devices.forget_llama();
+                    }
+                }
             }
         }
         let kept = kept.filter(|_| !cfg!(target_os = "macos"));
@@ -442,6 +470,18 @@ impl LlamaServer {
     /// What the files the server keeps depend on besides the instructions: the model, the
     /// runtime's build (the sizes of its files), the context and this version.
     fn stamp(exe: &Path, model: &Path) -> String {
+        // The same for the life of the worker: worked out once.
+        static STAMPS: std::sync::Mutex<Vec<(PathBuf, PathBuf, String)>> = std::sync::Mutex::new(Vec::new());
+        let mut stamps = STAMPS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, _, stamp)) = stamps.iter().find(|(e, m, _)| e == exe && m == model) {
+            return stamp.clone();
+        }
+        let stamp = Self::stamp_now(exe, model);
+        stamps.push((exe.to_path_buf(), model.to_path_buf(), stamp.clone()));
+        stamp
+    }
+
+    fn stamp_now(exe: &Path, model: &Path) -> String {
         let size = |path: &Path| std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         let runtime: u64 = exe
             .parent()
@@ -474,7 +514,10 @@ impl LlamaServer {
             .args(["--port", &port.to_string()])
             .args(["-t", &threads.max(1).to_string()])
             .args(["-c", &CONTEXT.to_string()])
-            .args(["--no-webui", "-np", "1"]);
+            .args(["--no-webui", "-np", "1"])
+            // Its empty run at start reads nothing `prepare` does not read next: skipped, the
+            // server answers sooner (0.1 s on four cores; the same on a GPU).
+            .arg("--no-warmup");
         match gpu {
             Some(gpu) => command.args(["-ngl", "99", "--device", gpu]),
             // Apple Silicon shares its memory with Metal: the GPU is always the faster one.
@@ -514,6 +557,12 @@ impl LlamaServer {
         };
         // On an error `server` is dropped, which stops the child.
         server.wait_ready()?;
+        // On a GPU the server's threads only feed the card: above the programs of normal
+        // priority they keep the polish fast while another program keeps every CPU busy,
+        // and take little from it. On a CPU they would hold every core for seconds.
+        if gpu.is_some() || cfg!(target_os = "macos") {
+            crate::system::set_above(Some(server.child.id()), true);
+        }
         Ok(server)
     }
 
@@ -556,6 +605,10 @@ impl LlamaServer {
 }
 
 impl Polisher for LlamaServer {
+    fn pid(&self) -> Option<u32> {
+        Some(self.child.id())
+    }
+
     fn polish(
         &mut self,
         ask: &Ask,

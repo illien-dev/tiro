@@ -43,6 +43,12 @@ pub trait Transcriber: Send {
 /// The language model that improves a text: it answers one question at a time, and what is
 /// asked and what is done with the answer is [`crate::improve`]'s.
 pub trait Polisher: Send {
+    /// The process that answers, when it is one of its own: the worker sets its priority
+    /// and gives back its memory while it waits.
+    fn pid(&self) -> Option<u32> {
+        None
+    }
+
     /// Answers `ask` within `timeout` and returns the whole answer. While it is written,
     /// `partial` is called with the answer so far, each time it grows; when it returns
     /// false, the answer stops there with an error.

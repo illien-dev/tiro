@@ -453,3 +453,23 @@ fn the_quality_part_holds_the_models_a_gpu_runs() {
         assert!(files(other).iter().all(|f| !names.contains(&f.name)));
     }
 }
+
+#[test]
+fn a_resumed_download_checks_the_bytes_already_on_disk() {
+    let server = serve();
+    let home = tempfile::tempdir().unwrap();
+    let files = files_for_test(&server.base);
+    let dir = models_dir(home.path());
+    std::fs::create_dir_all(&dir).unwrap();
+    // The bytes kept from before are wrong: the hash, made as the rest comes, includes them.
+    let mut kept = test_body("alpha.bin")[..100_000].to_vec();
+    kept[10] ^= 0xff;
+    std::fs::write(dir.join("alpha.bin.part"), &kept).unwrap();
+    let (result, _) = run(home.path(), &files, &AtomicBool::new(false));
+    assert!(result.unwrap_err().contains("checksum"));
+    assert!(!dir.join("alpha.bin.part").exists());
+    // The next attempt starts over and gets the file.
+    let (again, _) = run(home.path(), &files, &AtomicBool::new(false));
+    assert_eq!(again, Ok(()));
+    assert_eq!(std::fs::read(dir.join("alpha.bin")).unwrap(), test_body("alpha.bin"));
+}

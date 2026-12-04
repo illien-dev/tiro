@@ -205,6 +205,7 @@ fn launch(s: &Settings) -> Launch {
         runtime: paths::runtime(),
         device: s.device.clone(),
         keep_warm_min: s.keep_warm_min,
+        polish_keep_warm_min: s.polish_keep_warm_min,
         best: s.best_quality,
         env: Vec::new(),
     }
@@ -288,7 +289,25 @@ pub fn start() -> App {
     check_models(&app);
     prune(&app);
     read_engine(app.clone(), Arc::new(Mutex::new(rx)));
+    let a = app.clone();
+    later(&app, PREPARE_AFTER, move || prepare(&a));
     app
+}
+
+/// How long after Tiro opens the models are loaded ([`Settings::prepare_on_open`]): past the
+/// busy moment of a sign-in, before most first dictations.
+const PREPARE_AFTER: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Loads the models ahead of the first dictation, the polish one too when the owner's text is
+/// polished: the engine starts, loads them and keeps them for its keep-warm times.
+pub fn prepare(app: &App) {
+    let s = &app.store;
+    let (on, done, polish) = s.settings.with_untracked(|st| (st.prepare_on_open, st.first_run_done, st.polish));
+    if !on || !done || !s.speech_installed.get_untracked() || app.session.borrow().phase != Phase::Idle {
+        return;
+    }
+    let polish = polish != Polish::Off && s.polish_installed.get_untracked();
+    let _ = app.engine.borrow_mut().send(&tiro_engine::wire::Command::Prepare { project: None, polish });
 }
 
 /// The look as NSH names it.
@@ -1368,6 +1387,7 @@ pub fn change_settings(app: &App, f: impl FnOnce(&mut Settings)) {
     crate::lang::set(next.lang);
     if next.device != before.device
         || next.keep_warm_min != before.keep_warm_min
+        || next.polish_keep_warm_min != before.polish_keep_warm_min
         || next.best_quality != before.best_quality
     {
         let mut engine = app.engine.borrow_mut();

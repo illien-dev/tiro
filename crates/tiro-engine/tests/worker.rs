@@ -352,7 +352,7 @@ fn prepare_does_not_put_off_keep_warm() {
     let done = Instant::now();
     for _ in 0..3 {
         std::thread::sleep(Duration::from_millis(500));
-        w.send(Command::Prepare { project: None });
+        w.send(Command::Prepare { project: None, polish: false });
     }
     let status = w.exit(Duration::from_secs(10)).expect("the worker exits");
     assert!(status.success());
@@ -576,6 +576,7 @@ fn glossary_of_the_prepared_project_reaches_the_polisher() {
     w.wait("ready", |e| *e == Event::Ready);
     w.send(Command::Prepare {
         project: Some(project.path().to_path_buf()),
+        polish: false,
     });
     // The glossary is built on a thread: give it a moment, as the owner's focus would.
     std::thread::sleep(Duration::from_millis(1_500));
@@ -901,4 +902,130 @@ fn the_quality_level_is_an_argument() {
         args(&["--install", "quality"]).unwrap().install,
         Some(tiro_engine::types::VoicePart::Quality)
     );
+}
+
+const TEXT: &str = "please open the settings page now and check the theme";
+const ANSWER: &str = "Please open the settings page now and check the theme.";
+
+/// The lines of `file`, 0 when it is not there.
+fn lines(file: &Path) -> usize {
+    std::fs::read_to_string(file).map(|t| t.lines().count()).unwrap_or(0)
+}
+
+/// Waits until `file` has `n` lines, at most `limit`.
+fn wait_lines(file: &Path, n: usize, limit: Duration) -> bool {
+    let end = Instant::now() + limit;
+    while Instant::now() < end {
+        if lines(file) >= n {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+#[test]
+fn prepare_with_polish_starts_the_polisher_before_any_dictation() {
+    let dir = tempfile::tempdir().unwrap();
+    let starts = dir.path().join("starts");
+    let mut w = spawn(json!({ "live": [[TEXT, ""]], "final": TEXT, "polished": ANSWER, "polish_starts": starts }), &[]);
+    w.wait("ready", |e| *e == Event::Ready);
+    w.send(Command::Prepare { project: None, polish: false });
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(lines(&starts), 0, "a Prepare without polish leaves the polisher down");
+    w.send(Command::Prepare { project: None, polish: true });
+    assert!(wait_lines(&starts, 1, Duration::from_secs(5)), "the polisher did not start");
+    // The dictation that follows takes the polisher that is up: no second start.
+    w.start(1, true);
+    w.wait("live text", |e| is_text(e, VoicePhase::Live));
+    w.send(Command::Stop);
+    w.wait("polished", |e| is_text(e, VoicePhase::Polished));
+    assert_eq!(lines(&starts), 1);
+}
+
+#[test]
+fn the_polisher_stops_after_its_own_keep_warm_and_the_worker_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let starts = dir.path().join("starts");
+    let mut w = spawn(
+        json!({ "live": [[TEXT, ""]], "final": TEXT, "polished": ANSWER, "polish_starts": starts }),
+        &["--keep-warm", "30", "--polish-keep-warm", "1"],
+    );
+    w.wait("ready", |e| *e == Event::Ready);
+    w.send(Command::Prepare { project: None, polish: true });
+    assert!(wait_lines(&starts, 1, Duration::from_secs(5)));
+    // Past the polisher's keep-warm time, not the worker's.
+    std::thread::sleep(Duration::from_millis(2_500));
+    assert!(w.child.try_wait().unwrap().is_none(), "the worker left with the polisher");
+    w.start(1, true);
+    w.wait("live text", |e| is_text(e, VoicePhase::Live));
+    w.send(Command::Stop);
+    w.wait("polished", |e| is_text(e, VoicePhase::Polished));
+    assert_eq!(lines(&starts), 2, "the polisher was not started again");
+}
+
+#[test]
+fn a_waiting_worker_leaves_when_the_system_needs_its_memory_and_not_while_it_dictates() {
+    let dir = tempfile::tempdir().unwrap();
+    let pressure = dir.path().join("pressure");
+    let mut w = spawn(
+        json!({ "live": [[TEXT, ""]], "final": TEXT, "pressure_file": pressure }),
+        &["--keep-warm", "60"],
+    );
+    w.wait("ready", |e| *e == Event::Ready);
+    w.start(1, false);
+    w.wait("live text", |e| is_text(e, VoicePhase::Live));
+    std::fs::write(&pressure, b"locked").unwrap();
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(w.child.try_wait().unwrap().is_none(), "the worker left in the middle of a dictation");
+    w.send(Command::Stop);
+    w.wait_state(VoiceState::Done);
+    let done = Instant::now();
+    let status = w.exit(Duration::from_secs(5)).expect("the worker exits once it waits");
+    assert!(status.success());
+    assert!(done.elapsed() < Duration::from_secs(2), "{:?}", done.elapsed());
+}
+
+#[test]
+fn a_waiting_worker_leaves_when_the_computer_goes_to_sleep() {
+    let mut w = spawn(json!({ "final": "a", "suspend_after_ms": 800 }), &["--keep-warm", "60"]);
+    w.wait("ready", |e| *e == Event::Ready);
+    let status = w.exit(Duration::from_secs(5)).expect("the worker exits before the sleep");
+    assert!(status.success());
+}
+
+#[test]
+fn a_dictating_worker_stays_when_the_computer_goes_to_sleep() {
+    let mut w = spawn_with(json!({ "echo": true, "final": "x", "suspend_after_ms": 600 }), &["--keep-warm", "60"], (40, 0));
+    w.wait("ready", |e| *e == Event::Ready);
+    w.start(1, false);
+    w.wait("live text", |e| is_text(e, VoicePhase::Live));
+    std::thread::sleep(Duration::from_millis(1_200));
+    assert!(w.child.try_wait().unwrap().is_none(), "the worker left in the middle of a dictation");
+    w.send(Command::Stop);
+    w.wait_state(VoiceState::Done);
+}
+
+/// Above the other programs only while it works: waiting, it yields its turn like them.
+#[cfg(windows)]
+#[test]
+fn the_worker_waits_at_normal_priority() {
+    use std::os::windows::io::AsRawHandle;
+    extern "system" {
+        fn GetPriorityClass(process: *mut std::ffi::c_void) -> u32;
+    }
+    const NORMAL_PRIORITY_CLASS: u32 = 0x20;
+    const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x8000;
+    let mut w = spawn(json!({ "live": [[TEXT, ""]], "final": TEXT }), &[]);
+    w.wait("ready", |e| *e == Event::Ready);
+    w.start(1, false);
+    w.wait("live text", |e| is_text(e, VoicePhase::Live));
+    // SAFETY: the handle of a child this test holds.
+    let handle = w.child.as_raw_handle() as usize;
+    let class = || unsafe { GetPriorityClass(handle as *mut std::ffi::c_void) };
+    assert_eq!(class(), ABOVE_NORMAL_PRIORITY_CLASS);
+    w.send(Command::Stop);
+    w.wait_state(VoiceState::Done);
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(class(), NORMAL_PRIORITY_CLASS);
 }
