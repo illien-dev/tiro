@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/illien-dev/tiro/compare/v0.7.1...v0.7.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* open the dashboard on every start but the one at login ([#27](https://github.com/illien-dev/tiro/issues/27)) ([38af3bf](https://github.com/illien-dev/tiro/commit/38af3bfbdcde1c9c9cb409ee8a5ed4ef8793ef88))
+
 ## [0.7.1](https://github.com/illien-dev/tiro/compare/v0.7.0...v0.7.1) (2026-12-04)
 
 
