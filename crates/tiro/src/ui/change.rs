@@ -177,6 +177,15 @@ pub fn segs(pieces: &[Piece], f: Frame) -> Vec<Seg> {
     out
 }
 
+/// The longest text a change plays over: what fits in the review's box. A longer one shows
+/// the text after at once, as playing it would rebuild hundreds of words each step.
+const MAX_WORDS: usize = 70;
+
+/// Whether a change that leaves `after` is played, or shown at once.
+pub fn worth_playing(after: &str) -> bool {
+    count_words(after) <= MAX_WORDS
+}
+
 /// How long the new words stay lit once the change has played.
 const LIT_MS: u64 = 1500;
 

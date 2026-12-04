@@ -38,22 +38,18 @@ const CARD_PAD_Y: f32 = 9.0;
 pub const TALL: f32 = HEIGHT + LINES as f32 * LINE_H + 2.0 * CARD_PAD_Y + 2.0 + 6.0;
 
 /// Where the widget's window goes when it is `height` tall: centred near the bottom of the
-/// primary display, or right under the review window (`under`) while a change to its text
-/// is dictated.
-pub fn frame(height: f32, under: Option<Bounds<Points>>) -> Option<WindowFrame> {
-    if let Some(r) = under {
-        return Some(WindowFrame {
-            x: Some(r.origin.x + (r.size.width - px(WIDTH)) / 2.0),
-            y: Some(r.origin.y + r.size.height + px(2.0)),
-            width: Some(px(WIDTH)),
-            height: Some(px(height)),
-            animated: None,
-        });
-    }
+/// primary display, or right under the review (`under_review`), which opens centred on it,
+/// while a change to its text is dictated.
+pub fn frame(height: f32, under_review: bool) -> Option<WindowFrame> {
     let b = displays().into_iter().find(|d| d.primary)?.visible_bounds;
+    let y = if under_review {
+        b.origin.y + (b.size.height + px(crate::ui::review::HEIGHT)) / 2.0 + px(2.0)
+    } else {
+        b.origin.y + b.size.height - px(height) - px(8.0)
+    };
     Some(WindowFrame {
         x: Some(b.origin.x + (b.size.width - px(WIDTH)) / 2.0),
-        y: Some(b.origin.y + b.size.height - px(height) - px(8.0)),
+        y: Some(y),
         width: Some(px(WIDTH)),
         height: Some(px(height)),
         animated: None,
@@ -74,8 +70,7 @@ pub fn overlay(app: App) -> impl IntoElement {
     let editing = move || store.editing.get();
     let window = current_window();
     effect(move || {
-        let under = if editing() { store.review_frame.get() } else { None };
-        if let Some(f) = frame(if shows_text() { TALL } else { HEIGHT }, under) {
+        if let Some(f) = frame(if shows_text() { TALL } else { HEIGHT }, editing()) {
             window.set_bounds(f);
         }
     });

@@ -81,9 +81,6 @@ pub struct Store {
     /// Whether a dictated change can be undone, or one undone made again.
     pub can_undo: Signal<bool>,
     pub can_redo: Signal<bool>,
-    /// Where the review window is on the screen, for the widget to sit under it while a change
-    /// is dictated.
-    pub review_frame: Signal<Option<Bounds<Points>>>,
     /// The history entry whose kept audio is being transcribed again.
     pub retrying: Signal<Option<u64>>,
     /// The key pressed after inserting the text under review.
@@ -235,7 +232,6 @@ pub fn start() -> App {
         change: signal(None),
         can_undo: signal(false),
         can_redo: signal(false),
-        review_frame: signal(None),
         retrying: signal(None),
         review_then: signal(None),
         notice: signal(None),

@@ -336,3 +336,11 @@ fn a_change_plays_place_by_place_selecting_what_goes_and_typing_what_comes() {
     assert_eq!(words.join(" "), after);
     assert!(end.iter().any(|s| s.text == "viernes" && s.look == Look::Added));
 }
+
+#[test]
+fn a_change_to_a_long_text_shows_at_once() {
+    use tiro::ui::change::worth_playing;
+    assert!(worth_playing("nos vemos el viernes a las diez."));
+    let long: String = (0..200).map(|i| format!("palabra{i} ")).collect();
+    assert!(!worth_playing(&long));
+}

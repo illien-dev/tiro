@@ -47,7 +47,7 @@ const TRAY_ICON: &str = concat!(
 
 /// Where the bars float: centred near the bottom of the primary display.
 fn overlay_position() -> WindowPosition {
-    match ui::overlay::frame(ui::overlay::HEIGHT, None) {
+    match ui::overlay::frame(ui::overlay::HEIGHT, false) {
         Some(f) => WindowPosition::At(point(f.x.unwrap_or_default(), f.y.unwrap_or_default())),
         None => WindowPosition::Center,
     }

@@ -12,7 +12,6 @@ use crate::ui::change;
 use crate::ui::widgets::{MONO, Variant, btn, btn_keys, icon, icon_btn, icons, key_label, keycap, label, motion, rise, tok};
 use crate::voice::Piece;
 use nsh_base::{button, input, theme};
-use nsh_core::element::desktop::current_window;
 use nsh_core::prelude::*;
 
 pub const WIDTH: f32 = 520.0;
@@ -38,14 +37,6 @@ pub fn review(app: App) -> impl IntoElement {
     // A change is being dictated, made or played: nothing else is done meanwhile but close.
     let busy = move || store.editing.get() || store.change.with(|c| c.is_some());
 
-    // Where the window is, for the widget to sit under it while a change is dictated.
-    let window = current_window();
-    effect(move || {
-        if let Some(state) = window.state() {
-            store.review_frame.set(Some(state.bounds));
-        }
-    });
-
     // The change made, played over the text.
     let pieces = signal(Vec::<Piece>::new());
     let frame = signal(None::<change::Frame>);
@@ -55,7 +46,10 @@ pub fn review(app: App) -> impl IntoElement {
             frame.set(None);
             return;
         };
-        let played = crate::voice::changes(&before, &after).and_then(|p| change::first(&p).map(|f| (p, f)));
+        let played = change::worth_playing(&after)
+            .then(|| crate::voice::changes(&before, &after))
+            .flatten()
+            .and_then(|p| change::first(&p).map(|f| (p, f)));
         match played {
             Some((p, f)) if !reduce_motion() => {
                 pieces.set(p);
@@ -126,6 +120,7 @@ pub fn review(app: App) -> impl IntoElement {
         .text_color(move || theme().foreground);
     let played = move || view()
         .flex_1()
+        .overflow_hidden()
         .p(px(12.0))
         .rounded(px(14.0))
         .bg(move || theme().muted)
