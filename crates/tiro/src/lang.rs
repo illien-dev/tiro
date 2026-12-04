@@ -676,10 +676,11 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Se insertará en: {}" => "It will be inserted in: {}",
         "Sin destino: se copiará al portapapeles" => "No target: it will be copied to the clipboard",
         "Insertar" => "Insert",
-        "⌘↩ inserta · Esc descarta (queda en el historial)" => "⌘↩ inserts · Esc discards (it stays in the history)",
-        "Ctrl+Enter inserta · Esc descarta (queda en el historial)" => {
-            "Ctrl+Enter inserts · Esc discards (it stays in the history)"
-        }
+        "Esc o × cierran · el dictado queda en el historial" => "Esc or × close · the dictation stays in the history",
+        "Mientras corriges: Esc aplica el cambio" => "While you correct it: Esc applies the change",
+        "Cerrar (Esc)" => "Close (Esc)",
+        "Aplicando…" => "Applying…",
+        "Esc o {} aplican el cambio" => "Esc or {} apply the change",
         "Espacio" => "Space",
         "Deshacer cambio" => "Undo change",
         "Rehacer cambio" => "Redo change",
