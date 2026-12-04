@@ -10,7 +10,7 @@ use crate::lang::{tr, trf};
 use crate::app::{self, App};
 use crate::dictation::Phase;
 use crate::app::Store;
-use crate::ui::widgets::{MONO, arrive, bezier, dot_matrix, float, mark, motion, rise, tok};
+use crate::ui::widgets::{Dots, MONO, arrive, bezier, dot_matrix, float, icon, icons, motion, rise, tok, widget_mark};
 use crate::ui::widgets::key_label;
 use nsh_base::{button, tooltip};
 use nsh_core::desktop::WindowFrame;
@@ -38,12 +38,18 @@ const CARD_PAD_Y: f32 = 9.0;
 pub const TALL: f32 = HEIGHT + LINES as f32 * LINE_H + 2.0 * CARD_PAD_Y + 2.0 + 6.0;
 
 /// Where the widget's window goes when it is `height` tall: centred near the bottom of the
-/// primary display.
-pub fn frame(height: f32) -> Option<WindowFrame> {
+/// primary display, or right under the review (`under_review`), which opens centred on it,
+/// while a change to its text is dictated.
+pub fn frame(height: f32, under_review: bool) -> Option<WindowFrame> {
     let b = displays().into_iter().find(|d| d.primary)?.visible_bounds;
+    let y = if under_review {
+        b.origin.y + (b.size.height + px(crate::ui::review::HEIGHT)) / 2.0 + px(2.0)
+    } else {
+        b.origin.y + b.size.height - px(height) - px(8.0)
+    };
     Some(WindowFrame {
         x: Some(b.origin.x + (b.size.width - px(WIDTH)) / 2.0),
-        y: Some(b.origin.y + b.size.height - px(height) - px(8.0)),
+        y: Some(y),
         width: Some(px(WIDTH)),
         height: Some(px(height)),
         animated: None,
@@ -51,15 +57,20 @@ pub fn frame(height: f32) -> Option<WindowFrame> {
 }
 /// The side of Tiro's mark at the start of the pill.
 const MARK: f32 = 20.0;
+/// The pencil that says a change is being dictated, and the room it takes in the pill.
+const PENCIL: f32 = 13.0;
 
 pub fn overlay(app: App) -> impl IntoElement {
     let store = app.store;
     // The window is only as tall as the live text needs: the room over the pill would take
     // the presses meant for what is under it.
     let shows_text = move || store.settings.with(|s| s.live_text);
+    // A change to the text under review: the widget sits under the review, in the colour of
+    // editing, with a pencil.
+    let editing = move || store.editing.get();
     let window = current_window();
     effect(move || {
-        if let Some(f) = frame(if shows_text() { TALL } else { HEIGHT }) {
+        if let Some(f) = frame(if shows_text() { TALL } else { HEIGHT }, editing()) {
             window.set_bounds(f);
         }
     });
@@ -71,6 +82,8 @@ pub fn overlay(app: App) -> impl IntoElement {
             (Phase::Recording, Some(VoiceState::Preparing)) => Some(tr("Cargando modelos…")),
             (Phase::Finishing, Some(VoiceState::Polishing)) => Some(tr("Puliendo…")),
             (Phase::Finishing, _) => Some(tr("Transcribiendo…")),
+            // The change heard is being made over the text under review.
+            (Phase::Review, _) if store.editing.get() => Some(tr("Aplicando…")),
             _ => None,
         }
     };
@@ -97,7 +110,7 @@ pub fn overlay(app: App) -> impl IntoElement {
         .flex_row()
         .items_center()
         .gap(px(10.0))
-        .w(px(PILL_W))
+        .w(move || px(if editing() { PILL_W + PENCIL + 10.0 } else { PILL_W }))
         .h(px(PILL_H))
         .pl(px((PILL_H - MARK) / 2.0))
         .pr(move || if recording() { px(4.0) } else { px(14.0) })
@@ -107,9 +120,12 @@ pub fn overlay(app: App) -> impl IntoElement {
         .border_color(move || tok("widget-border"))
         .shadow_lg()
         // Always there, so the pill says whose it is.
-        .child(mark(MARK))
+        .child(widget_mark(MARK))
         // The voice while there is one; once it ends, what is being done takes its place.
-        .child(when(move || doing().is_none(), move || dot_matrix(bars, 5, 2.5, 2.0, true)))
+        .child(when(move || doing().is_none(), move || {
+            dot_matrix(bars, 5, 2.5, 2.0, move || if editing() { Dots::Edit } else { Dots::Widget })
+        }))
+        .child(when(editing, || icon(icons::PENCIL, PENCIL, || tok("widget-edit"))))
         .child(when(
             move || doing().is_some(),
             move || {
@@ -183,10 +199,11 @@ pub fn overlay(app: App) -> impl IntoElement {
     // The light that runs round the pill's edge, drawn over its border and outside it, where
     // it shines as strong as the voice is loud.
     let size = signal((0.0_f32, 0.0_f32));
-    let light = border_light(size, move || {
+    let glow = move || if editing() { "widget-edit" } else { "widget-glow" };
+    let light = border_light(size, glow, move || {
         if recording() {
             Some(bars.get().into_iter().fold(0.0, f32::max))
-        } else if store.phase.get() == Phase::Finishing {
+        } else if store.phase.get() == Phase::Finishing || editing() {
             Some(0.0)
         } else {
             None
@@ -202,13 +219,20 @@ pub fn overlay(app: App) -> impl IntoElement {
         .child(pill)
         .child(light);
 
+    // Under the review the widget hangs from its top, the keys that apply the change under it;
+    // at the bottom of the screen it stands on its bottom.
+    let apply_hint = move || {
+        let keys = store.settings.with(|s| key_label(&s.shortcut));
+        trf("Esc o {} aplican el cambio", &[&keys])
+    };
     view()
         .w(px(WIDTH))
         .h(move || px(if shows_text() { TALL } else { HEIGHT }))
         .items_center()
-        .justify_end()
         .gap(px(6.0))
+        .pt(move || px(if editing() { 6.0 } else { 0.0 }))
         .pb(px(16.0))
+        .child(when(move || !editing(), || view().flex_1()))
         .child(when(
             move || store.notice.with(|n| n.is_some()),
             move || {
@@ -235,6 +259,19 @@ pub fn overlay(app: App) -> impl IntoElement {
             move || rise(0.0, live_text(store)),
         ))
         .child(rise(0.0, float(pill)))
+        .child(when(editing, move || {
+            rise(
+                0.0,
+                view()
+                    .px(px(10.0))
+                    .py(px(4.0))
+                    .rounded(px(8.0))
+                    .bg(move || tok("widget"))
+                    .border_1()
+                    .border_color(move || tok("widget-border"))
+                    .child(text(apply_hint).font_family(MONO).text_size(px(11.0)).text_color(move || tok("widget-muted"))),
+            )
+        }))
 }
 
 /// A word of the live text: its place among the words heard, and whether it is settled.
@@ -340,10 +377,14 @@ const HALO: f32 = 6.0;
 /// One lap of the light round the pill.
 const LAP_MS: f32 = 2400.0;
 
-/// The light that runs round the edge of a pill of `size`: a comet of `widget-glow` along the
-/// border, turned natively, and a halo outside it as strong as `level` (the voice, 0 to 1;
-/// `None`: nothing to show). With reduced motion the whole border lights, still.
-fn border_light(dims: Signal<(f32, f32)>, level: impl Fn() -> Option<f32> + 'static) -> impl IntoElement {
+/// The light that runs round the edge of a pill of `size`: a comet of the colour `glow` names
+/// along the border, turned natively, and a halo outside it as strong as `level` (the voice,
+/// 0 to 1; `None`: nothing to show). With reduced motion the whole border lights, still.
+fn border_light(
+    dims: Signal<(f32, f32)>,
+    glow: impl Fn() -> &'static str + 'static,
+    level: impl Fn() -> Option<f32> + 'static,
+) -> impl IntoElement {
     use nsh_core::canvas::{CanvasGradient, FillRule};
     use std::f32::consts::TAU;
     let still = reduce_motion();
@@ -362,7 +403,7 @@ fn border_light(dims: Signal<(f32, f32)>, level: impl Fn() -> Option<f32> + 'sta
         if w <= 0.0 {
             return p;
         }
-        let glow = color(tok("widget-glow"));
+        let glow = color(tok(glow()));
         let clear = glow.opacity(0.0);
         let (cx, cy) = (HALO + w / 2.0, HALO + h / 2.0);
         // Half the lap dark, then the tail rising to the head.

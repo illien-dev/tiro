@@ -10,7 +10,7 @@ use crate::setup;
 use crate::update;
 use crate::settings::{DEFAULT_SHORTCUT, EDIT_KEYS, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
 use crate::ui::widgets::{
-    MONO, Variant, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
+    MONO, Dots, Variant, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
     segmented, status_dot, toggle, tok,
 };
 use nsh_base::{button, input, theme};
@@ -348,7 +348,7 @@ fn stage(app: App) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .bg(move || theme().background)
-                .child(dot_matrix(bars, 7, 5.0, 5.0, false)),
+                .child(dot_matrix(bars, 7, 5.0, 5.0, || Dots::App)),
         )
 }
 

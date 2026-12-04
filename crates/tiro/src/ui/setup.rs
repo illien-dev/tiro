@@ -9,7 +9,7 @@ use crate::dictation::Phase;
 use crate::settings::{Look, Polish};
 use crate::setup::{self, Step};
 use crate::ui::widgets::{
-    MONO, big_keys, check, dot_matrix, icon, icons, key_label, label, mark, PAGE_W, meter_bar, motion, note, pick, spinner,
+    MONO, Dots, big_keys, check, dot_matrix, icon, icons, key_label, label, mark, PAGE_W, meter_bar, motion, note, pick, spinner,
     rec_dot, rise, segmented, tok, toggle,
 };
 use nsh_base::{button, input, theme};
@@ -449,7 +449,7 @@ fn microphone(app: App) -> impl IntoElement {
                     .py(px(18.0))
                     .rounded(px(22.0))
                     .bg(move || tok("widget"))
-                    .child(dot_matrix(bars, 5, 4.0, 3.0, true))
+                    .child(dot_matrix(bars, 5, 4.0, 3.0, || Dots::Widget))
                     .child(
                         view()
                             .flex_1()

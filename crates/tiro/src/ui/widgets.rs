@@ -300,9 +300,23 @@ pub fn rec_dot(widget: bool) -> impl IntoElement {
 /// dimmer at its sides), lit from the centre row out by how loud the band is. The dot at a
 /// column's edge comes in by its opacity, so a column grows without steps. One canvas,
 /// drawn again when the levels move. In silence a slow wave of light runs along the centre
-/// row, natively. On the floating widget (`widget`) the dots take the widget's colours, the
-/// other look's.
-pub fn dot_matrix(levels: Signal<[f32; BANDS]>, rows: usize, dot: f32, gap: f32, widget: bool) -> impl IntoElement {
+/// row, natively. On the floating widget the dots take the widget's colours, the other
+/// look's; while a change is dictated, the lit ones take the colour of editing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dots {
+    App,
+    Widget,
+    Edit,
+}
+
+/// The matrix of dots above, in the colours `look` names.
+pub fn dot_matrix(
+    levels: Signal<[f32; BANDS]>,
+    rows: usize,
+    dot: f32,
+    gap: f32,
+    look: impl Fn() -> Dots + 'static,
+) -> impl IntoElement {
     const SIDES: [f32; 3] = [0.6, 1.0, 0.6];
     let cols = BANDS * 3;
     let mid = rows / 2;
@@ -322,10 +336,10 @@ pub fn dot_matrix(levels: Signal<[f32; BANDS]>, rows: usize, dot: f32, gap: f32,
     let paint = move || {
         let l = levels.get();
         let quiet = l.iter().all(|v| *v < 0.03);
-        let (on, dim, off) = if widget {
-            (color(tok("widget-dot-on")), color(tok("widget-dot-dim")), color(tok("widget-dot-off")))
-        } else {
-            (color(tok("dot-on")), color(tok("dot-dim")), color(tok("dot-off")))
+        let (on, dim, off) = match look() {
+            Dots::App => (color(tok("dot-on")), color(tok("dot-dim")), color(tok("dot-off"))),
+            Dots::Widget => (color(tok("widget-dot-on")), color(tok("widget-dot-dim")), color(tok("widget-dot-off"))),
+            Dots::Edit => (color(tok("widget-edit")), color(tok("widget-edit-dim")), color(tok("widget-dot-off"))),
         };
         let mut p = Painter::new();
         for col in 0..cols {
@@ -356,23 +370,40 @@ pub fn dot_matrix(levels: Signal<[f32; BANDS]>, rows: usize, dot: f32, gap: f32,
 /// The app's mark, `side` wide: the T written as a Tironian note with the dot of the voice
 /// before it, on its block of ink (the icon's drawing, `assets/tiro.ico`).
 pub fn mark(side: f32) -> impl IntoElement {
+    mark_in(side, false)
+}
+
+/// The mark on the floating widget: no block, the T in the widget's ink and the dot in its
+/// light, so on a light widget it is not a black square.
+pub fn widget_mark(side: f32) -> impl IntoElement {
+    mark_in(side, true)
+}
+
+fn mark_in(side: f32, widget: bool) -> impl IntoElement {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
     let paint = move || {
         let k = side / 256.0;
         // The T and the dot sit at 0.8 of the block, centred.
         let at = |x: f32, y: f32| ((25.6 + 0.8 * x) * k, (25.6 + 0.8 * y) * k);
         let (w, r) = (side, 56.0 * k);
-        let mut p = Painter::new()
-            .fill_color(color(tok("mark-block")))
-            .begin_path()
-            .arc(r, r, r, PI, PI + FRAC_PI_2)
-            .arc(w - r, r, r, -FRAC_PI_2, 0.0)
-            .arc(w - r, w - r, r, 0.0, FRAC_PI_2)
-            .arc(r, w - r, r, FRAC_PI_2, PI)
-            .close_path()
-            .fill()
-            .fill_color(color(tok("mark-ink")))
-            .begin_path();
+        let mut p = Painter::new();
+        if !widget {
+            p = p
+                .fill_color(color(tok("mark-block")))
+                .begin_path()
+                .arc(r, r, r, PI, PI + FRAC_PI_2)
+                .arc(w - r, r, r, -FRAC_PI_2, 0.0)
+                .arc(w - r, w - r, r, 0.0, FRAC_PI_2)
+                .arc(r, w - r, r, FRAC_PI_2, PI)
+                .close_path()
+                .fill();
+        }
+        let (ink, dot) = if widget {
+            (color(tok("widget-fg")), color(tok("widget-glow")))
+        } else {
+            (color(tok("mark-ink")), color(theme().primary))
+        };
+        p = p.fill_color(ink).begin_path();
         for (i, (x, y)) in [(63.0, 46.0), (211.0, 46.0), (201.5, 82.0), (175.5, 82.0), (141.8, 210.0), (104.6, 210.0), (138.3, 82.0), (63.0, 82.0)]
             .into_iter()
             .enumerate()
@@ -385,7 +416,7 @@ pub fn mark(side: f32) -> impl IntoElement {
         p.arc(cx, cy, 14.4 * k, FRAC_PI_2, PI + FRAC_PI_2)
             .close_path()
             .fill()
-            .fill_color(color(theme().primary))
+            .fill_color(dot)
             .begin_path()
             .arc(dx, dy, 19.2 * k, 0.0, TAU)
             .fill()
@@ -421,6 +452,129 @@ pub mod icons {
     pub const CLOSE: &str = "M7 7l10 10M17 7L7 17";
     /// Three quarters of a ring: turned, it says something is being waited for.
     pub const RING: &str = "M12 3a9 9 0 1 0 9 9";
+    /// An arrow turning back, and one going on: undo and redo.
+    pub const UNDO: &str = "M8 8h7.5a4.5 4.5 0 0 1 0 9H11M11 5L8 8l3 3";
+    pub const REDO: &str = "M16 8H8.5a4.5 4.5 0 0 0 0 9H13M13 5l3 3-3 3";
+    pub const PENCIL: &str = "M15.5 4.5l4 4L8 20H4v-4z";
+}
+
+/// A shortcut written small in a key cap, beside what it does (`Ctrl ↵`). On the primary
+/// button it takes that button's ink.
+pub fn keycap(keys: impl IntoReactive<SharedString>, on_primary: bool) -> impl IntoElement {
+    view()
+        .px(px(5.0))
+        .py(px(2.0))
+        .rounded(px(6.0))
+        .bg(move || if on_primary { theme().primary_foreground.opacity(0.12) } else { theme().secondary })
+        .child(
+            text(keys)
+                .font_family(MONO)
+                .text_size(px(10.5))
+                .text_color(move || if on_primary { theme().primary_foreground } else { theme().muted_foreground }),
+        )
+}
+
+/// [`btn`] with its shortcut in a key cap after the label; while `off` it takes no presses
+/// and fades.
+pub fn btn_keys(
+    label: &'static str,
+    keys: &'static str,
+    variant: Variant,
+    off: impl Fn() -> bool + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let primary = variant == Variant::Primary;
+    button()
+        .on_press(on_press)
+        .accessibility_label(label)
+        .disabled(off)
+        .disabled_style(|s| s.opacity(0.4))
+        .cursor_pointer()
+        .flex_row()
+        .flex_shrink_0()
+        .gap(px(8.0))
+        .h(px(40.0))
+        .pl(px(16.0))
+        .pr(px(7.0))
+        .items_center()
+        .rounded(px(20.0))
+        .border_1()
+        .border_color(move || match variant {
+            Variant::Outline => theme().input,
+            _ => tok("clear"),
+        })
+        .bg(move || if primary { theme().primary } else { tok("clear") })
+        .transition_all()
+        .duration(motion::FAST)
+        .ease_out()
+        .hover(move |s| match variant {
+            Variant::Primary => s.bg(tok("primary-hover")).translate_y(px(-1.0)),
+            Variant::Outline => s.bg(tok("hover")).border_color(theme().muted_foreground),
+            Variant::Ghost => s.bg(theme().secondary),
+        })
+        .active(|s| s.scale(0.96))
+        .focus_visible(|s| s.outline(px(2.0)).outline_color(theme().ring).outline_offset(px(2.0)))
+        .child(
+            text(label)
+                .text_size(px(13.5))
+                .font_weight(if primary { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                .text_color(move || match variant {
+                    Variant::Primary => theme().primary_foreground,
+                    Variant::Ghost => theme().muted_foreground,
+                    _ => theme().foreground,
+                }),
+        )
+        .child(keycap(keys, primary))
+}
+
+/// A round button with only an icon; what it does and its keys show while the pointer rests
+/// on it. While `off` it takes no presses and fades.
+pub fn icon_btn(
+    data: &'static str,
+    label: &'static str,
+    keys: &'static str,
+    off: impl Fn() -> bool + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    use nsh_base::tooltip;
+    view()
+        .tooltip(
+            tooltip().delay(300.0).child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(6.0))
+                    .px(px(8.0))
+                    .py(px(5.0))
+                    .rounded(px(8.0))
+                    .bg(move || theme().popover)
+                    .border_1()
+                    .border_color(move || theme().border)
+                    .shadow_md()
+                    .child(text(label).text_size(px(12.0)).text_color(move || theme().popover_foreground))
+                    .child(keycap(keys, false)),
+            ),
+        )
+        .child(
+            button()
+                .on_press(on_press)
+                .accessibility_label(label)
+                .disabled(off)
+                .disabled_style(|s| s.opacity(0.35))
+                .cursor_pointer()
+                .w(px(36.0))
+                .h(px(36.0))
+                .rounded(px(18.0))
+                .items_center()
+                .justify_center()
+                .transition_all()
+                .duration(motion::FAST)
+                .ease_out()
+                .hover(|s| s.bg(theme().secondary))
+                .active(|s| s.scale(0.92))
+                .focus_visible(|s| s.outline(px(2.0)).outline_color(theme().ring).outline_offset(px(2.0)))
+                .child(icon(data, 18.0, || theme().foreground)),
+        )
 }
 
 /// One of [`icons`], `side` wide, stroked in `ink`.

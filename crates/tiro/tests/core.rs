@@ -609,3 +609,25 @@ fn a_download_stopped_keeps_showing_how_far_it_got() {
     assert_eq!(tiro::setup::coming(at(Polish, 0, 0), at(Speech, 600, 1300)), at(Polish, 0, 0));
     assert_eq!(tiro::setup::coming(None, None), None);
 }
+
+#[test]
+fn the_changes_to_a_review_go_back_and_forth_and_a_new_one_drops_what_was_ahead() {
+    use tiro::dictation::Changes;
+    let mut c = Changes::default();
+    assert!(!c.can_undo() && !c.can_redo());
+    assert_eq!(c.undo("a".into()), None);
+    c.made("a".into());
+    c.made("b".into());
+    // Shown now: "c". Back twice, forward once.
+    assert_eq!(c.undo("c".into()).as_deref(), Some("b"));
+    assert_eq!(c.undo("b".into()).as_deref(), Some("a"));
+    assert!(!c.can_undo() && c.can_redo());
+    assert_eq!(c.redo("a".into()).as_deref(), Some("b"));
+    assert!(c.can_undo() && c.can_redo());
+    // A new change from "b" (typed by hand meanwhile: "b2") drops "c".
+    c.made("b2".into());
+    assert!(!c.can_redo());
+    assert_eq!(c.undo("d".into()).as_deref(), Some("b2"));
+    c.clear();
+    assert!(!c.can_undo() && !c.can_redo());
+}

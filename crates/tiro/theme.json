@@ -44,7 +44,12 @@
       "widget-glow": "#cfe05a",
       "widget-dot-on": "#f2f2f2",
       "widget-dot-dim": "#a8a8a8",
-      "widget-dot-off": "#2a2a2a"
+      "widget-dot-off": "#2a2a2a",
+      "edit": "#2563eb",
+      "edit-select": "#c7d7fb",
+      "edit-added": "#e3ebfd",
+      "widget-edit": "#6ea8ff",
+      "widget-edit-dim": "#3f6fb8"
     },
     "dark": {
       "background": "#141414",
@@ -86,7 +91,12 @@
       "widget-glow": "#6f7d12",
       "widget-dot-on": "#14161a",
       "widget-dot-dim": "#6b7280",
-      "widget-dot-off": "#d5dae2"
+      "widget-dot-off": "#d5dae2",
+      "edit": "#6ea8ff",
+      "edit-select": "#1f4590",
+      "edit-added": "#1c2c4d",
+      "widget-edit": "#2563eb",
+      "widget-edit-dim": "#93b4f5"
     }
   }
 }

@@ -245,3 +245,102 @@ fn the_raw_shortcut_is_the_main_one_with_one_more_modifier() {
     s.shortcut = "ctrl+shift+f12".into();
     assert_eq!(s.raw_keys(), "ctrl+shift+alt+f12");
 }
+
+fn joined(pieces: &[tiro::voice::Piece]) -> String {
+    use tiro::voice::Piece;
+    pieces
+        .iter()
+        .map(|p| match p {
+            Piece::Same(s) => s.as_str(),
+            Piece::Change { new, .. } => new.as_str(),
+        })
+        .collect()
+}
+
+#[test]
+fn a_change_shows_the_words_that_went_and_those_that_came() {
+    use tiro::voice::{changes, Piece};
+    let before = "Hola Marta, te confirmo que la reunión del jueves pasa a las diez y media.";
+    let after = "Hola Marta, te confirmo que la reunión del viernes pasa a las diez y media. Llevaré el informe impreso.";
+    let pieces = changes(before, after).unwrap();
+    assert_eq!(
+        pieces,
+        vec![
+            Piece::Same("Hola Marta, te confirmo que la reunión del ".into()),
+            Piece::Change { old: "jueves ".into(), new: "viernes ".into() },
+            Piece::Same("pasa a las diez y media. ".into()),
+            Piece::Change { old: String::new(), new: "Llevaré el informe impreso.".into() },
+        ]
+    );
+    assert_eq!(joined(&pieces), after);
+}
+
+#[test]
+fn words_taken_out_are_a_change_to_nothing() {
+    use tiro::voice::{changes, Piece};
+    let pieces = changes("nos vemos el lunes por la tarde", "nos vemos el lunes").unwrap();
+    assert_eq!(
+        pieces,
+        vec![
+            Piece::Same("nos vemos el lunes".into()),
+            Piece::Change { old: "por la tarde".into(), new: String::new() },
+        ]
+    );
+    assert_eq!(changes("igual", "igual").unwrap(), vec![Piece::Same("igual".into())]);
+    assert_eq!(joined(&changes("", "algo nuevo").unwrap()), "algo nuevo");
+}
+
+#[test]
+fn a_rewrite_too_long_to_compare_is_not_animated() {
+    let a: String = (0..500).map(|i| format!("a{i} ")).collect();
+    let b: String = (0..500).map(|i| format!("b{i} ")).collect();
+    assert!(tiro::voice::changes(&a, &b).is_none());
+    // The ends both share do not count: a long text with one word changed is compared.
+    let c = a.replacen("a250 ", "z ", 1);
+    assert_eq!(joined(&tiro::voice::changes(&a, &c).unwrap()), c);
+}
+
+#[test]
+fn a_change_plays_place_by_place_selecting_what_goes_and_typing_what_comes() {
+    use tiro::ui::change::{first, next, segs, Frame, Look, Step};
+    let before = "nos vemos el jueves a las diez.";
+    let after = "nos vemos el viernes a las diez. Llevo el informe.";
+    let pieces = tiro::voice::changes(before, after).unwrap();
+    let mut f = first(&pieces).unwrap();
+    assert_eq!(f.step, Step::Mark);
+    // Marked: the word that goes in the edit colour, a caret where words will come.
+    let looks = |f: Frame| segs(&pieces, f).into_iter().map(|s| (s.text, s.look)).collect::<Vec<_>>();
+    assert!(looks(f).contains(&("jueves".into(), Look::Marked)));
+    assert!(looks(f).contains(&(String::new(), Look::Waiting)));
+    let mut steps = vec![f.step];
+    let mut waited = 0;
+    while let Some((n, ms)) = next(&pieces, f) {
+        assert!(ms > 0, "every step waits a moment");
+        waited += ms;
+        if n.step == Step::Gone {
+            // Where "jueves" was, only a caret.
+            assert!(looks(n).contains(&(String::new(), Look::Caret)));
+            assert!(!looks(n).iter().any(|(t, _)| t == "jueves"));
+        }
+        f = n;
+        steps.push(f.step);
+    }
+    assert_eq!(steps[1], Step::Select(1));
+    assert!(steps.contains(&Step::Gone) && steps.contains(&Step::Wait));
+    assert_eq!(steps.last(), Some(&Step::Done));
+    // Seen, but not slow: under five seconds for this one.
+    assert!(waited > 2000 && waited < 5000, "{waited}");
+    // At the end the text is the one after, the new words lit.
+    let end = segs(&pieces, f);
+    let words: Vec<&str> = end.iter().map(|s| s.text.as_str()).collect();
+    assert_eq!(words.join(" "), after);
+    assert!(end.iter().any(|s| s.text == "viernes" && s.look == Look::Added));
+}
+
+#[test]
+fn a_change_to_a_long_text_shows_at_once() {
+    use tiro::ui::change::worth_playing;
+    assert!(worth_playing("nos vemos el viernes a las diez."));
+    let long: String = (0..200).map(|i| format!("palabra{i} ")).collect();
+    assert!(!worth_playing(&long));
+}

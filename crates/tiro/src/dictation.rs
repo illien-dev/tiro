@@ -201,6 +201,50 @@ impl Session {
     }
 }
 
+/// The changes dictated over a text under review, to step back and forth through: each holds
+/// the text as it was before it. A new change after stepping back drops what was ahead.
+#[derive(Debug, Default)]
+pub struct Changes {
+    back: Vec<String>,
+    ahead: Vec<String>,
+}
+
+impl Changes {
+    /// A change was made over `before`.
+    pub fn made(&mut self, before: String) {
+        self.back.push(before);
+        self.ahead.clear();
+    }
+
+    /// The text before the last change, given the one shown now (`None`: nothing to undo).
+    pub fn undo(&mut self, shown: String) -> Option<String> {
+        let before = self.back.pop()?;
+        self.ahead.push(shown);
+        Some(before)
+    }
+
+    /// The text of the change undone last, given the one shown now (`None`: nothing to redo).
+    pub fn redo(&mut self, shown: String) -> Option<String> {
+        let after = self.ahead.pop()?;
+        self.back.push(shown);
+        Some(after)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.back.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.ahead.is_empty()
+    }
+
+    /// A new text under review: its changes start from none.
+    pub fn clear(&mut self) {
+        self.back.clear();
+        self.ahead.clear();
+    }
+}
+
 fn join(a: &str, b: &str) -> String {
     match (a.trim().is_empty(), b.trim().is_empty()) {
         (true, _) => b.trim().to_string(),

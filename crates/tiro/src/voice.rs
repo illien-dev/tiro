@@ -504,3 +504,87 @@ pub fn edit(base: &str, instruction: &str) -> Option<String> {
     };
     (changed != base).then_some(changed)
 }
+
+/// A stretch of the text after a change, against the text before: words both have, or words
+/// that went (`old`) and the ones that came in their place (`new`). Each word keeps the space
+/// after it, so the pieces' `Same` and `new` parts, joined, are the text after.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    Same(String),
+    Change { old: String, new: String },
+}
+
+/// The words of `a` that changed to make `b`, for the review to show where a change fell.
+/// Words are compared without their spacing; the ends both share are taken off first, and a
+/// middle longer than `MAX` words a side is not compared at all (`None`): it shows at once.
+pub fn changes(a: &str, b: &str) -> Option<Vec<Piece>> {
+    const MAX: usize = 400;
+    let split = |s: &str| -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (i, part) in s.split_inclusive(char::is_whitespace).enumerate() {
+            match out.last_mut() {
+                // A run of spaces stays with the word before it.
+                Some(last) if i > 0 && part.trim().is_empty() => last.push_str(part),
+                _ => out.push(part.to_string()),
+            }
+        }
+        out
+    };
+    let (x, y) = (split(a), split(b));
+    let same = |i: usize, j: usize| x[i].trim() == y[j].trim();
+    let mut head = 0;
+    while head < x.len() && head < y.len() && same(head, head) {
+        head += 1;
+    }
+    let mut tail = 0;
+    while tail < x.len() - head && tail < y.len() - head && same(x.len() - 1 - tail, y.len() - 1 - tail) {
+        tail += 1;
+    }
+    let (xm, ym) = (&x[head..x.len() - tail], &y[head..y.len() - tail]);
+    if xm.len() > MAX || ym.len() > MAX {
+        return None;
+    }
+    // The longest run of words both middles keep, from the end: lcs[i][j] for xm[i..], ym[j..].
+    let (n, m) = (xm.len(), ym.len());
+    let mut lcs = vec![0_u16; (n + 1) * (m + 1)];
+    let at = |i: usize, j: usize| i * (m + 1) + j;
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            lcs[at(i, j)] = if xm[i].trim() == ym[j].trim() {
+                lcs[at(i + 1, j + 1)] + 1
+            } else {
+                lcs[at(i + 1, j)].max(lcs[at(i, j + 1)])
+            };
+        }
+    }
+    let mut pieces = Vec::new();
+    let mut push = |p: Piece| match (pieces.last_mut(), p) {
+        (Some(Piece::Same(s)), Piece::Same(t)) => s.push_str(&t),
+        (Some(Piece::Change { old, new }), Piece::Change { old: o, new: w }) => {
+            old.push_str(&o);
+            new.push_str(&w);
+        }
+        (_, p) => pieces.push(p),
+    };
+    for w in &y[..head] {
+        push(Piece::Same(w.clone()));
+    }
+    let (mut i, mut j) = (0, 0);
+    while i < n || j < m {
+        if i < n && j < m && xm[i].trim() == ym[j].trim() {
+            push(Piece::Same(ym[j].clone()));
+            i += 1;
+            j += 1;
+        } else if j < m && (i == n || lcs[at(i, j + 1)] >= lcs[at(i + 1, j)]) {
+            push(Piece::Change { old: String::new(), new: ym[j].clone() });
+            j += 1;
+        } else {
+            push(Piece::Change { old: xm[i].clone(), new: String::new() });
+            i += 1;
+        }
+    }
+    for w in &y[y.len() - tail..] {
+        push(Piece::Same(w.clone()));
+    }
+    Some(pieces)
+}

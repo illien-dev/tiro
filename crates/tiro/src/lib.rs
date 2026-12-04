@@ -47,7 +47,7 @@ const TRAY_ICON: &str = concat!(
 
 /// Where the bars float: centred near the bottom of the primary display.
 fn overlay_position() -> WindowPosition {
-    match ui::overlay::frame(ui::overlay::HEIGHT) {
+    match ui::overlay::frame(ui::overlay::HEIGHT, false) {
         Some(f) => WindowPosition::At(point(f.x.unwrap_or_default(), f.y.unwrap_or_default())),
         None => WindowPosition::Center,
     }
@@ -166,6 +166,8 @@ pub fn App() -> impl IntoElement {
                     let phase = store.phase.get();
                     let sandbox = store.sandbox.get();
                     (matches!(phase, Phase::Recording | Phase::Finishing) && !sandbox)
+                        // The change heard over a review, while it is made.
+                        || store.editing.get()
                         || (store.notice.with(|n| n.is_some()) && !store.dashboard.get())
                 })
                 .attributes(overlay_attrs)

@@ -1,4 +1,5 @@
 pub mod bars;
+pub mod change;
 pub mod dashboard;
 #[cfg(windows)]
 pub mod installer;
