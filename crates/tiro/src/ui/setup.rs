@@ -1311,6 +1311,7 @@ fn ready(app: App) -> impl IntoElement {
                                 if let Err(e) = set_launch_at_login(on).await {
                                     eprintln!("tiro: launch at login: {e}");
                                 }
+                                crate::login::mark();
                                 login.set(launch_at_login().await);
                             });
                         },
