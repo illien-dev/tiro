@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/illien-dev/tiro/compare/v0.6.1...v0.6.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* keep the widget's pill one width when dictation stops ([#19](https://github.com/illien-dev/tiro/issues/19)) ([11d1719](https://github.com/illien-dev/tiro/commit/11d171941eea99a0640af3c4bd46b9c6be35bf3c))
+
 ## [0.6.1](https://github.com/illien-dev/tiro/compare/v0.6.0...v0.6.1) (2026-12-04)
 
 
