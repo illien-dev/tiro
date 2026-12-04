@@ -15,6 +15,8 @@ pub mod bands;
 #[cfg(feature = "engine")]
 pub mod capture;
 #[cfg(feature = "engine")]
+pub mod devices;
+#[cfg(feature = "engine")]
 pub mod engine;
 #[cfg(feature = "engine")]
 pub mod glossary;
@@ -28,6 +30,8 @@ pub mod llama;
 pub mod pipeline;
 #[cfg(feature = "engine")]
 pub mod polish;
+#[cfg(feature = "engine")]
+pub mod system;
 #[cfg(feature = "engine")]
 pub mod transcribe;
 #[cfg(feature = "engine")]

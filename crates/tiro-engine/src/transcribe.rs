@@ -23,6 +23,8 @@ const VERSION: &str = "0.5.2";
 const ATT_CONTEXT_RIGHT: i32 = 3;
 /// The silence a final pass on a GPU is warmed up with: 2 s at 16 kHz.
 const WARM_UP_SAMPLES: usize = 32_000;
+/// The silence a final pass on the CPU is warmed up with: 0.1 s, as much as a longer one.
+const CPU_WARM_UP_SAMPLES: usize = 1_600;
 /// The most CPU threads the final pass and the polish use.
 const MAX_THREADS: u32 = 16;
 /// The most the live stream uses: its blocks are small, and more threads only make its
@@ -392,10 +394,15 @@ impl Runtime {
             }
         }
         let model = Model::load(self.api, model)?;
-        Ok(OfflineTranscriber {
+        let mut transcriber = OfflineTranscriber {
             session: Session::open(&model, threads)?,
             on_cpu_again: None,
-        })
+        };
+        // On the CPU too the first pass sets up what every pass after it reuses: a moment of
+        // silence does it here, while the models load, and the first dictation's final pass
+        // comes sooner.
+        transcriber.run(&[0.0; CPU_WARM_UP_SAMPLES], None)?;
+        Ok(transcriber)
     }
 }
 

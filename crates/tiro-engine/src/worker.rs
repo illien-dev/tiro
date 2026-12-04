@@ -86,7 +86,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 pub const USAGE: &str = "usage: tiro-engine --home <dir> [--runtime <dir>] [--device <name>] \
-[--keep-warm <minutes>] [--threads <n>] [--glossary <terms>] [--quality fast|best]\n       tiro-engine --list-devices\n       \
+[--keep-warm <minutes>] [--polish-keep-warm <minutes>] [--threads <n>] [--glossary <terms>] [--quality fast|best]\n       tiro-engine --list-devices\n       \
 tiro-engine [--runtime <dir>] --gpu\n       tiro-engine [--device <name>] --meter\n       tiro-engine --home <dir> --transcribe <wav>
        tiro-engine --home <dir> --update download|look";
 
@@ -109,6 +109,9 @@ pub struct Options {
     pub device: Option<String>,
     /// `--keep-warm` as given: minutes, or seconds under a test script.
     pub keep_warm: Option<u64>,
+    /// `--polish-keep-warm`: how long the polish server (the largest model) stays up after
+    /// its last use, in the same unit; at most the keep-warm time, which it is without it.
+    pub polish_keep_warm: Option<u64>,
     pub threads: u32,
     /// The owner's own terms (`voice.glossary`), comma-separated on the command line.
     pub glossary: Vec<String>,
@@ -137,6 +140,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
     let mut runtime = None;
     let mut device = None;
     let mut keep_warm = None;
+    let mut polish_keep_warm = None;
     let mut threads = None;
     let mut terms = Vec::new();
     let mut list_devices = false;
@@ -158,6 +162,13 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
                 match v.parse::<u64>() {
                     Ok(n) if n > 0 => keep_warm = Some(n),
                     _ => return Err(format!("--keep-warm takes a positive number, not {v:?}")),
+                }
+            }
+            "--polish-keep-warm" => {
+                let v = value("--polish-keep-warm")?;
+                match v.parse::<u64>() {
+                    Ok(n) if n > 0 => polish_keep_warm = Some(n),
+                    _ => return Err(format!("--polish-keep-warm takes a positive number, not {v:?}")),
                 }
             }
             "--threads" => {
@@ -220,6 +231,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
         runtime,
         device,
         keep_warm,
+        polish_keep_warm,
         threads: threads.unwrap_or_else(crate::transcribe::threads),
         glossary: terms,
         list_devices,
@@ -254,12 +266,51 @@ struct Backend {
     gpu_shared: bool,
     /// The unit of `--keep-warm`.
     keep_warm_unit: Duration,
+    /// Why the worker should leave now while it waits, when it should: the session is locked,
+    /// the memory is low ([`system_pressure`]).
+    pressure: fn() -> Option<&'static str>,
+    /// How often that is asked while the worker waits.
+    watch_every: Duration,
+}
+
+/// Why the worker should give its memory back now, when it waits: nobody dictates in a
+/// locked session, and with the memory low the models' gigabytes push the other programs
+/// to the disk. Both are known again within [`WATCH_EVERY`]; a start reloads the models.
+fn system_pressure() -> Option<&'static str> {
+    if crate::system::session_locked() {
+        Some("the session is locked")
+    } else if crate::system::memory_low() {
+        Some("the memory is low")
+    } else {
+        None
+    }
+}
+
+/// How often a waiting worker asks [`system_pressure`].
+const WATCH_EVERY: Duration = Duration::from_secs(5);
+/// How long a worker waits before it gives the system back the memory nothing touches
+/// ([`crate::system::trim`]): long enough that a dictation right after another finds it.
+const TRIM_AFTER: Duration = Duration::from_secs(60);
+
+/// Where the system's call before a sleep sends its message: to the controller of this
+/// process, which leaves when it waits, so the models do not go into the hibernation file.
+static SUSPEND: Mutex<Option<Sender<Msg>>> = Mutex::new(None);
+
+/// What the system calls before the computer sleeps ([`crate::system::on_suspend`]).
+fn suspending() {
+    if let Some(tx) = SUSPEND.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        let _ = tx.send(Msg::Suspend);
+    }
 }
 
 /// The polisher, started on demand.
 trait PolishSource: Send + Sync {
     /// Its model is installed.
     fn available(&self) -> bool;
+    /// The files the server reads as it starts, to bring into the system's cache meanwhile.
+    fn files(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
     /// Starts it; this may take a while.
     fn start(&self) -> Result<Box<dyn Polisher>, EngineError>;
 }
@@ -318,8 +369,11 @@ pub fn run(options: Options) -> i32 {
             }
         };
     }
-    above_the_other_programs();
+    // Loading is work: the dictation that asked for it waits.
+    crate::system::set_above(None, true);
     let (tx, rx) = mpsc::channel();
+    *SUSPEND.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx.clone());
+    crate::system::on_suspend(suspending);
     let interrupt = Arc::new(AtomicBool::new(false));
     let commands = Arc::new(AtomicUsize::new(0));
     spawn_reader(tx.clone(), interrupt.clone(), commands.clone());
@@ -332,34 +386,20 @@ pub fn run(options: Options) -> i32 {
         Some(n) => backend.keep_warm_unit * n as u32,
         None => Duration::from_secs(DEFAULT_KEEP_WARM * 60),
     };
+    let polish_keep_warm = options
+        .polish_keep_warm
+        .map_or(keep_warm, |n| (backend.keep_warm_unit * n as u32).min(keep_warm));
+    let (pressure, watch_every) = (backend.pressure, backend.watch_every);
     let mut controller =
         Controller::new(options, backend.capture, backend.polish, keep_warm, tx, rx);
+    controller.polish_keep_warm = polish_keep_warm;
+    controller.pressure = pressure;
+    controller.watch_every = watch_every;
     controller.interrupt = interrupt;
     controller.commands = commands;
     controller.run();
     controller.shut_down();
     0
-}
-
-/// Puts this process above the programs of normal priority. The speech models' threads wait
-/// for each other at every step, so when another program keeps every CPU busy (a build) and
-/// one of them loses its turn, all of them stand still: at normal priority the text of 16 s
-/// of audio had not come five minutes after the stop. Above the others it came 0.4 to 26 s
-/// after it (six runs): the live model is still several times slower than on idle CPUs.
-/// The worker is busy only while a dictation is heard and written.
-fn above_the_other_programs() {
-    #[cfg(windows)]
-    {
-        extern "system" {
-            fn GetCurrentProcess() -> *mut std::ffi::c_void;
-            fn SetPriorityClass(process: *mut std::ffi::c_void, class: u32) -> i32;
-        }
-        const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x8000;
-        // SAFETY: the pseudo-handle of this process and a documented class.
-        if unsafe { SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) } == 0 {
-            eprintln!("tiro-engine: the priority stays as it was");
-        }
-    }
 }
 
 /// Listens to `device` and writes the loudness of the bands heard, with no model loaded,
@@ -455,6 +495,8 @@ fn real_backend(options: &Options) -> Backend {
     let (gpu, gpu_mib, gpu_shared) = gpu(options);
     let best = options.best && takes_quality(gpu_shared, gpu_mib);
     let (home, runtime, threads) = (options.home.clone(), options.runtime.clone(), options.threads);
+    let devices = Arc::new(crate::devices::DeviceCache::new(&options.home, &options.runtime));
+    let loader_devices = devices.clone();
     Backend {
         capture: Box::new(Microphone::new()),
         devices: if options.list_devices {
@@ -465,14 +507,17 @@ fn real_backend(options: &Options) -> Backend {
         gpu,
         gpu_mib,
         gpu_shared,
-        load: Box::new(move || load_models(&home, &runtime, threads, best)),
+        load: Box::new(move || load_models(&home, &runtime, threads, best, &loader_devices)),
         polish: Arc::new(LlamaSource {
+            devices,
             home: options.home.clone(),
             runtime: options.runtime.clone(),
             threads: options.threads,
             best,
         }),
         keep_warm_unit: Duration::from_secs(60),
+        pressure: system_pressure,
+        watch_every: WATCH_EVERY,
     }
 }
 
@@ -601,7 +646,13 @@ impl crate::engine::Transcriber for QualityPass {
 
 /// Loads the speech models through transcribe.dll; with `best`, the quality level's final
 /// model too, when it is installed and there is a discrete GPU.
-fn load_models(home: &Path, runtime: &Path, threads: u32, best: bool) -> Result<Engines, EngineError> {
+fn load_models(
+    home: &Path,
+    runtime: &Path,
+    threads: u32,
+    best: bool,
+    devices: &crate::devices::DeviceCache,
+) -> Result<Engines, EngineError> {
     if !manifest::installed(home, VoicePart::Speech) {
         return Err(EngineError {
             failure: VoiceFailure::ModelsMissing,
@@ -611,20 +662,27 @@ fn load_models(home: &Path, runtime: &Path, threads: u32, best: bool) -> Result<
             ),
         });
     }
+    let quality = best && manifest::installed(home, VoicePart::Quality);
     let trial = GpuTrial::new(home);
     // A Mac's speech stays on the processor, where it was measured, unless the quality level
-    // asks for the chip's GPU.
-    let quality = best && manifest::installed(home, VoicePart::Quality);
-    let gpu = (quality || !cfg!(target_os = "macos")) && trial.begin();
+    // asks for the chip's GPU. A computer whose runtime found no discrete GPU before does
+    // not start Vulkan again for nothing.
+    let none_found = devices.known().speech == Some(false);
+    let gpu = (quality || !cfg!(target_os = "macos")) && !(none_found && !quality) && trial.begin();
     let runtime = crate::transcribe::Runtime::load(&runtime.join("transcribe"), gpu)?;
-    let (streamer, nemotron) = runtime.nemotron(
-        &manifest::model_path(home, VoicePart::Speech, "nemotron"),
-        threads,
-    )?;
-    let parakeet = runtime.parakeet(
-        &manifest::model_path(home, VoicePart::Speech, "parakeet"),
-        threads,
-    )?;
+    if gpu {
+        devices.set_speech(crate::transcribe::discrete_gpu(&runtime.devices()).is_some());
+    }
+    // The final pass loads and warms up while the live models load.
+    let (live, parakeet) = std::thread::scope(|scope| {
+        let parakeet = scope.spawn(|| {
+            runtime.parakeet(&manifest::model_path(home, VoicePart::Speech, "parakeet"), threads)
+        });
+        let live = runtime.nemotron(&manifest::model_path(home, VoicePart::Speech, "nemotron"), threads);
+        (live, parakeet.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+    });
+    let (streamer, nemotron) = live?;
+    let parakeet = parakeet?;
     let cohere = quality
         .then(|| runtime.on_gpu(&manifest::model_path(home, VoicePart::Quality, "cohere"), threads))
         .flatten();
@@ -644,11 +702,25 @@ fn load_models(home: &Path, runtime: &Path, threads: u32, best: bool) -> Result<
     })
 }
 
+/// Reads `files` into the system's cache on a thread of their own ([`crate::system::prefetch`]).
+fn prefetch(files: Vec<PathBuf>) {
+    if files.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for file in files {
+            crate::system::prefetch(&file);
+        }
+    });
+}
+
 /// How long the polish server has to read the instructions once it is up.
 const WARM_LIMIT: Duration = Duration::from_secs(60);
 
 /// `llama-server` on the polish model.
 struct LlamaSource {
+    /// The GPU found before, so that a start does not ask the server again.
+    devices: Arc<crate::devices::DeviceCache>,
     home: PathBuf,
     runtime: PathBuf,
     threads: u32,
@@ -661,6 +733,14 @@ impl PolishSource for LlamaSource {
         manifest::installed(&self.home, VoicePart::Polish)
     }
 
+    fn files(&self) -> Vec<PathBuf> {
+        let models = manifest::models_dir(&self.home);
+        match self.best && manifest::installed(&self.home, VoicePart::Quality) {
+            true => vec![models.join(manifest::QUALITY_MODEL), models.join(manifest::QUALITY_DRAFT)],
+            false => vec![models.join(manifest::POLISH_MODEL), models.join(manifest::POLISH_DRAFT)],
+        }
+    }
+
     fn start(&self) -> Result<Box<dyn Polisher>, EngineError> {
         let exe = self.runtime.join("llama").join(crate::llama::EXE);
         let models = manifest::models_dir(&self.home);
@@ -671,6 +751,7 @@ impl PolishSource for LlamaSource {
                 &models.join(manifest::QUALITY_MODEL),
                 Some(&models.join(manifest::QUALITY_DRAFT)),
                 self.threads,
+                Some(&self.devices),
             ) {
                 Ok(mut server) => {
                     let _ = server.prepare(&short, WARM_LIMIT);
@@ -683,12 +764,14 @@ impl PolishSource for LlamaSource {
                 ),
             }
         }
-        let mut server = crate::llama::LlamaServer::start(
+        let mut server = crate::llama::LlamaServer::start_with(
             &exe,
             &models.join(manifest::POLISH_MODEL),
             Some(&models.join(manifest::POLISH_DRAFT)),
             self.threads,
             Some(&self.home.join("voice").join("instructions")),
+            Some(&self.devices),
+            |_| {},
         )?;
         // The instructions are long and every text shares their start: the server reads
         // them here, on this thread, instead of during the first text (7 to 10 s on a
@@ -717,6 +800,8 @@ enum Msg {
         terms: Vec<String>,
     },
     Polisher(Result<Box<dyn Polisher>, EngineError>),
+    /// The computer is about to sleep.
+    Suspend,
 }
 
 fn spawn_reader(tx: Sender<Msg>, interrupt: Arc<AtomicBool>, commands: Arc<AtomicUsize>) {
@@ -830,6 +915,15 @@ struct Controller {
     active: bool,
     keep_warm: Duration,
     deadline: Option<Instant>,
+    /// How long the polisher stays up after its last use, and when that runs out.
+    polish_keep_warm: Duration,
+    polish_deadline: Option<Instant>,
+    /// When the memory nothing touches is given back ([`TRIM_AFTER`]).
+    trim_at: Option<Instant>,
+    /// When the system is asked next whether the worker should leave ([`system_pressure`]).
+    watch_at: Option<Instant>,
+    pressure: fn() -> Option<&'static str>,
+    watch_every: Duration,
     pools: HashMap<PathBuf, Vec<String>>,
     building: HashSet<PathBuf>,
     polish: Arc<dyn PolishSource>,
@@ -846,6 +940,9 @@ struct Controller {
     starter: Option<JoinHandle<()>>,
     /// The polisher is up or on its way.
     polisher_started: bool,
+    /// The polish model's files, read into the system's cache once the speech models are
+    /// loaded: read at the same time, they slow the first live text on a cold disk.
+    prefetch_after: Vec<PathBuf>,
     /// Raised by the stdin reader for each command: stops a polish being written.
     interrupt: Arc<AtomicBool>,
     /// `Shutdown` or the end of input was taken.
@@ -885,6 +982,12 @@ impl Controller {
             active: false,
             keep_warm,
             deadline: None,
+            polish_keep_warm: keep_warm,
+            polish_deadline: None,
+            trim_at: None,
+            watch_at: None,
+            pressure: || None,
+            watch_every: WATCH_EVERY,
             pools: HashMap::new(),
             building: HashSet::new(),
             polish,
@@ -895,6 +998,7 @@ impl Controller {
             spare: None,
             starter: None,
             polisher_started: false,
+            prefetch_after: Vec::new(),
             interrupt: Arc::default(),
             done: false,
             commands: Arc::default(),
@@ -927,9 +1031,13 @@ impl Controller {
     fn handle(&mut self, msg: Msg) {
         match msg {
             Msg::Eof | Msg::Command(Command::Shutdown) => self.done = true,
-            Msg::Command(Command::Prepare { project }) => {
+            Msg::Command(Command::Prepare { project, polish }) => {
                 if let Some(project) = project {
                     self.build_glossary(project);
+                }
+                // Up before the dictation that will want it, instead of starting with it.
+                if polish {
+                    self.start_polisher();
                 }
             }
             Msg::Command(Command::Start {
@@ -951,6 +1059,9 @@ impl Controller {
             Msg::Audio { generation, pcm } => {
                 if generation == self.generation && self.capture_open {
                     if let Some(bands) = self.bands.push(&pcm) {
+                        // Three decimals are more than a bar's height shows, and a third of
+                        // the bytes of each line the app reads 50 times a second.
+                        let bands = bands.map(|b| (b * 1000.0).round() / 1000.0);
                         self.out.emit(&Event::Bands { bands });
                     }
                     for block in self.blocks.push(&pcm) {
@@ -969,7 +1080,97 @@ impl Controller {
                 self.pools.insert(project, terms);
             }
             Msg::Polisher(result) => self.polisher_started(result),
+            Msg::Suspend => {
+                if self.waiting() {
+                    eprintln!("tiro-engine: the computer goes to sleep, exiting");
+                    self.done = true;
+                }
+            }
         }
+    }
+
+    /// Nothing is underway or waits: no dictation, no text to polish, the models loaded.
+    fn waiting(&self) -> bool {
+        self.deadline.is_some() && !self.active && self.pending.is_none() && self.polish_waiting.is_empty()
+    }
+
+    /// Nothing to do from now on: the keep-warm times run, the process yields its turn and
+    /// its memory goes first when another program needs room, and later it is given back.
+    fn rest(&mut self) {
+        let now = Instant::now();
+        self.deadline = Some(now + self.keep_warm);
+        if self.polisher_started {
+            self.polish_deadline = Some(now + self.polish_keep_warm);
+        }
+        self.trim_at = Some(now + TRIM_AFTER);
+        self.watch_at = Some(now + self.watch_every);
+        crate::system::set_above(None, false);
+        crate::system::set_memory_low(None, true);
+        if let Some(pid) = self.polisher_pid() {
+            crate::system::set_memory_low(Some(pid), true);
+        }
+    }
+
+    /// A dictation begins: the timers stop, and the process and its polisher work at their pace.
+    fn work(&mut self) {
+        self.deadline = None;
+        self.polish_deadline = None;
+        self.trim_at = None;
+        self.watch_at = None;
+        crate::system::set_above(None, true);
+        crate::system::set_memory_low(None, false);
+        if let Some(pid) = self.polisher_pid() {
+            crate::system::set_memory_low(Some(pid), false);
+        }
+    }
+
+    /// The polish server's process, wherever the polisher is.
+    fn polisher_pid(&self) -> Option<u32> {
+        match (&self.spare, &self.models) {
+            (Some(spare), _) => spare.pid(),
+            (None, Models::Ready(pipeline)) => pipeline.polisher_pid(),
+            _ => None,
+        }
+    }
+
+    /// A timer that came due: true when the worker leaves.
+    fn timers(&mut self) -> bool {
+        let now = Instant::now();
+        let due = |at: Option<Instant>| at.is_some_and(|at| at <= now);
+        if due(self.deadline) {
+            eprintln!("tiro-engine: kept warm long enough, exiting");
+            return true;
+        }
+        if due(self.polish_deadline) {
+            self.polish_deadline = None;
+            if self.waiting() && self.starter.is_none() {
+                eprintln!("tiro-engine: the polisher was kept warm long enough, stopping it");
+                self.spare = None;
+                if let Models::Ready(pipeline) = &mut self.models {
+                    pipeline.set_polisher(None);
+                }
+                self.polisher_started = false;
+            }
+        }
+        if due(self.trim_at) {
+            self.trim_at = None;
+            if self.waiting() {
+                crate::system::trim(None);
+                if let Some(pid) = self.polisher_pid() {
+                    crate::system::trim(Some(pid));
+                }
+            }
+        }
+        if due(self.watch_at) {
+            self.watch_at = self.deadline.map(|_| now + self.watch_every);
+            if self.waiting() {
+                if let Some(why) = (self.pressure)() {
+                    eprintln!("tiro-engine: {why}, exiting");
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// The next message, or `None` when the keep-warm deadline passed.
@@ -977,18 +1178,22 @@ impl Controller {
         if let Some(msg) = self.deferred.pop_front() {
             return Some(msg);
         }
-        match self.deadline {
-            None => self.rx.recv().ok(),
-            Some(deadline) => {
-                let left = deadline.saturating_duration_since(Instant::now());
-                match self.rx.recv_timeout(left) {
-                    Ok(msg) => Some(msg),
-                    Err(RecvTimeoutError::Timeout) => {
-                        eprintln!("tiro-engine: kept warm long enough, exiting");
-                        None
+        loop {
+            let wake = [self.deadline, self.polish_deadline, self.trim_at, self.watch_at]
+                .into_iter()
+                .flatten()
+                .min();
+            let Some(wake) = wake else {
+                return self.rx.recv().ok();
+            };
+            match self.rx.recv_timeout(wake.saturating_duration_since(Instant::now())) {
+                Ok(msg) => return Some(msg),
+                Err(RecvTimeoutError::Timeout) => {
+                    if self.timers() {
+                        return None;
                     }
-                    Err(RecvTimeoutError::Disconnected) => None,
                 }
+                Err(RecvTimeoutError::Disconnected) => return None,
             }
         }
     }
@@ -1001,7 +1206,7 @@ impl Controller {
         format: bool,
         more: Vec<String>,
     ) {
-        self.deadline = None;
+        self.work();
         // A dictation still running is dropped without a word, as the pipeline does.
         self.close_capture(false);
         self.pending = None;
@@ -1122,6 +1327,7 @@ impl Controller {
     }
 
     fn loaded(&mut self, result: Result<Engines, EngineError>) {
+        prefetch(std::mem::take(&mut self.prefetch_after));
         match result {
             Ok(engines) => {
                 let out = self.out.clone();
@@ -1148,7 +1354,7 @@ impl Controller {
                 self.out.emit(&Event::Ready);
                 let Some(pending) = self.pending.take() else {
                     if !self.active {
-                        self.deadline = Some(Instant::now() + self.keep_warm);
+                        self.rest();
                     }
                     return;
                 };
@@ -1206,7 +1412,7 @@ impl Controller {
 
     fn utterance_ended(&mut self) {
         self.active = false;
-        self.deadline = Some(Instant::now() + self.keep_warm);
+        self.rest();
     }
 
     /// Whether the PC comes first now: a dictation is underway, or a command of it waits.
@@ -1330,6 +1536,11 @@ impl Controller {
         }
         self.polisher_started = true;
         let source = self.polish.clone();
+        if matches!(self.models, Models::Loading) {
+            self.prefetch_after = source.files();
+        } else {
+            prefetch(source.files());
+        }
         let tx = self.tx.clone();
         self.starter = Some(std::thread::spawn(move || {
             let _ = tx.send(Msg::Polisher(source.start()));
@@ -1372,6 +1583,12 @@ impl Controller {
                 }
             }
             _ => self.spare = Some(polisher),
+        }        // Up while nothing is underway (a `Prepare`): its own keep-warm time starts now.
+        if self.waiting() {
+            self.polish_deadline = Some(Instant::now() + self.polish_keep_warm);
+            if let Some(pid) = self.polisher_pid() {
+                crate::system::set_memory_low(Some(pid), true);
+            }
         }
     }
 
@@ -1446,9 +1663,9 @@ impl Controller {
             _ => self.spare = Some(polisher),
         }
         self.out.emit(&Event::Polished { request, text });
-        // A polish is use: the keep-warm time starts again after it.
+        // A polish is use: the keep-warm times start again after it.
         if self.deadline.is_some() {
-            self.deadline = Some(Instant::now() + self.keep_warm);
+            self.rest();
         }
         true
     }
@@ -1496,6 +1713,12 @@ mod script {
         polish_start_ms: u64,
         load_delay_ms: u64,
         load_failure: Option<String>,
+        /// While this file exists, a waiting worker is told to leave (a locked session).
+        pressure_file: Option<PathBuf>,
+        /// The system's call before a sleep comes this long after the start.
+        suspend_after_ms: Option<u64>,
+        /// Each start of the polisher appends a line to this file.
+        polish_starts: Option<PathBuf>,
         open_failure: Option<VoiceFailure>,
         capture_error: Option<CaptureError>,
         crash_after_blocks: Option<usize>,
@@ -1547,6 +1770,14 @@ mod script {
                 capture = capture.fail_after_loss(scripted(failure));
             }
         }
+        *PRESSURE.lock().unwrap_or_else(|e| e.into_inner()) = script.pressure_file.clone();
+        if let Some(after) = script.suspend_after_ms {
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(after));
+                super::suspending();
+            });
+        }
+        let starts = script.polish_starts.clone();
         let polished = script.polished.clone();
         let polish_delay = Duration::from_millis(script.polish_delay_ms);
         let polish_start = Duration::from_millis(script.polish_start_ms);
@@ -1563,13 +1794,23 @@ mod script {
         Ok(Backend {
             capture,
             load: Box::new(move || load(script)),
-            polish: Arc::new(FixedSource(polished, polish_delay, polish_start)),
+            polish: Arc::new(FixedSource(polished, polish_delay, polish_start, starts)),
             devices,
             gpu,
             gpu_mib,
             gpu_shared,
             keep_warm_unit: Duration::from_secs(1),
+            pressure: scripted_pressure,
+            watch_every: Duration::from_millis(100),
         })
+    }
+
+    /// The file whose presence stands for a locked session or low memory.
+    static PRESSURE: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+    fn scripted_pressure() -> Option<&'static str> {
+        let file = PRESSURE.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+        file.exists().then_some("the script says to leave")
     }
 
     fn load(script: Script) -> Result<Engines, EngineError> {
@@ -1701,7 +1942,7 @@ mod script {
     }
 
     /// The script's polisher: its answer, after its delay.
-    struct FixedSource(Option<String>, Duration, Duration);
+    struct FixedSource(Option<String>, Duration, Duration, Option<PathBuf>);
 
     impl PolishSource for FixedSource {
         fn available(&self) -> bool {
@@ -1709,6 +1950,14 @@ mod script {
         }
 
         fn start(&self) -> Result<Box<dyn Polisher>, EngineError> {
+            if let Some(file) = &self.3 {
+                use std::io::Write;
+                let mut f = std::fs::OpenOptions::new().create(true).append(true).open(file).map_err(|e| EngineError {
+                    failure: VoiceFailure::Other,
+                    message: e.to_string(),
+                })?;
+                let _ = writeln!(f, "start");
+            }
             std::thread::sleep(self.2);
             let fixed = FixedPolisher::new(Ok(self.0.clone().unwrap_or_default()));
             Ok(Box::new(Slow(fixed, self.1)))

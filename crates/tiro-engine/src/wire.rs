@@ -15,6 +15,9 @@ pub enum Command {
     /// Load the models (and the project's vocabulary) ahead of the first utterance.
     Prepare {
         project: Option<PathBuf>,
+        /// Start the polish server too: the dictations that follow will be polished.
+        #[serde(default)]
+        polish: bool,
     },
     Start {
         utterance: u64,

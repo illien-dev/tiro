@@ -511,6 +511,11 @@ impl Pipeline {
         self.format = format;
     }
 
+    /// The process of the polisher in place, when it has one.
+    pub fn polisher_pid(&self) -> Option<u32> {
+        self.polisher.as_ref().and_then(|p| p.pid())
+    }
+
     /// Puts `polisher` in place for the next final pass and returns the one there was.
     pub fn set_polisher(
         &mut self,
