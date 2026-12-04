@@ -55,9 +55,10 @@ Type: filesandordirs; Name: "{app}\runtime"
 Source: "..\target\package\Tiro\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
-; The same value NSH's launch-at-login writes, so the app's own switch shows it on. An update
-; leaves it as the owner has it: they may have turned it off in the app since.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "dev.tiro.app"; ValueData: """{app}\Tiro.exe"""; Tasks: startup; Check: not Updating; Flags: uninsdeletevalue
+; NSH's launch-at-login value, so the app's own switch shows it on, with --login: that start
+; alone stays in the tray (crates/tiro/src/login.rs). An update leaves it as the owner has it:
+; they may have turned it off in the app since.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "dev.tiro.app"; ValueData: """{app}\Tiro.exe"" --login"; Tasks: startup; Check: not Updating; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{autoprograms}\Tiro"; Filename: "{app}\Tiro.exe"; IconFilename: "{app}\tiro.ico"; AppUserModelID: "dev.tiro.app"
@@ -65,8 +66,8 @@ Name: "{autodesktop}\Tiro"; Filename: "{app}\Tiro.exe"; IconFilename: "{app}\tir
 
 [Run]
 Filename: "{app}\Tiro.exe"; Description: "{cm:LaunchProgram,Tiro}"; Flags: nowait postinstall skipifsilent
-; An update is silent, so the entry above is skipped: this one opens Tiro again.
-Filename: "{app}\Tiro.exe"; Flags: nowait; Check: Updating
+; An update is silent, so the entry above is skipped: this one opens Tiro again, in the tray.
+Filename: "{app}\Tiro.exe"; Parameters: "--login"; Flags: nowait; Check: Updating
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /IM tiro-engine.exe /F & taskkill /IM llama-server.exe /F"; Flags: runhidden; RunOnceId: "StopEngine"

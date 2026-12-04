@@ -574,6 +574,7 @@ fn set_login(app: &App, on: bool) {
         if let Err(e) = set_launch_at_login(on).await {
             eprintln!("tiro: launch at login: {e}");
         }
+        crate::login::mark();
         login.set(launch_at_login().await);
     });
 }

@@ -11,6 +11,7 @@ pub mod history;
 pub mod installer;
 pub mod insert;
 pub mod lang;
+pub mod login;
 pub mod paths;
 pub mod settings;
 pub mod setup;
@@ -68,9 +69,11 @@ pub fn App() -> impl IntoElement {
         }
     });
 
-    // The dashboard opens at the first run, while the voice models are missing, and when the
-    // owner opens Tiro again (a second launch, the Dock); a start at login stays in the tray.
-    let first = !store.settings.with_untracked(|s| s.first_run_done)
+    // The dashboard opens at every start but the one at login, which stays in the tray unless
+    // the first run is not done or the voice models are missing.
+    login::mark();
+    let first = !login::started_at_login()
+        || !store.settings.with_untracked(|s| s.first_run_done)
         || !store.speech_installed.get_untracked()
         // The owner turned the start as administrator on in the settings: back to them.
         || elevate::restarted();
@@ -87,6 +90,7 @@ pub fn App() -> impl IntoElement {
                 Some("--cancel") => app::cancel(&cli),
                 Some("--paste-last") => app::paste_last(&cli),
                 Some("--edit") => app::edit_selection(&cli),
+                Some(login::ARG) => {}
                 _ => store.dashboard.set(true),
             }
         }
