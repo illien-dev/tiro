@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/illien-dev/tiro/compare/v0.6.0...v0.6.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* make the installer's highlighted button and current step legible ([#17](https://github.com/illien-dev/tiro/issues/17)) ([5cc586f](https://github.com/illien-dev/tiro/commit/5cc586fa0e3c19000faceb9813b42e8c16e495f6))
+
 ## [0.6.0](https://github.com/illien-dev/tiro/compare/v0.5.0...v0.6.0) (2026-12-03)
 
 
