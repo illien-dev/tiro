@@ -196,11 +196,11 @@ fn side(f: Flow) -> impl IntoElement {
                                     .items_center()
                                     .justify_center()
                                     .border_2()
-                                    .border_color(move || if on() || done() { theme().primary } else { theme().muted_foreground })
-                                    .bg(move || if done() { theme().primary } else { tok("clear") })
+                                    .border_color(move || if on() || done() { theme().background } else { theme().muted_foreground })
+                                    .bg(move || if done() { theme().background } else { tok("clear") })
                                     .transition_colors()
                                     .duration(motion::BASE)
-                                    .child(icon(icons::CHECK, 13.0, move || if done() { theme().primary_foreground } else { tok("clear") })),
+                                    .child(icon(icons::CHECK, 13.0, move || if done() { theme().foreground } else { tok("clear") })),
                             )
                             .child(
                                 text(name)
