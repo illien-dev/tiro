@@ -586,14 +586,18 @@ fn live_text(store: Store) -> impl IntoElement {
     let lines = signal(1_u32);
     let shift = animated_value(0.0);
     let clip = element_ref();
+    // The lines the card's shadow is cast for: the card's, once it has come to rest there.
+    let cast = signal(1_u32);
     effect(move || {
         let n = lines.get();
         let to = -((n.saturating_sub(LINES)) as f32) * LINE_H;
         if still {
             shift.set(to);
+            cast.set(n);
         } else {
             clip.animate_layout(LayoutTransition::new(LayoutCurve::EaseOut, motion::SCROLL));
             Animation::timing(&shift, to, Timing::new(motion::SCROLL, bezier())).start();
+            set_timeout(std::time::Duration::from_millis(motion::SCROLL as u64 + 60), move || cast.set(n));
         }
     });
     let word = move |w: ReadSignal<Word>, _| {
@@ -649,6 +653,18 @@ fn live_text(store: Store) -> impl IntoElement {
         .transition_opacity()
         .duration(motion::BASE)
         .pointer_events(PointerEvents::None);
+    // The card's shadow, on a box of its own that takes the card's height once the card rests
+    // at it: NSH draws a shadow anew, and keeps it, for every height of its box, and the card
+    // glides through a hundred of them as a line comes in (60 MB of shadows after a few).
+    let shadow = view()
+        .absolute()
+        .left(px(-1.0))
+        .right(px(-1.0))
+        .bottom(px(-1.0))
+        .h(move || px(cast.get().min(LINES) as f32 * LINE_H + 2.0 * CARD_PAD_Y + 2.0))
+        .rounded(px(14.0))
+        .shadow_lg()
+        .pointer_events(PointerEvents::None);
     view()
         .w(px(CARD_W))
         .px(px(CARD_PAD_X))
@@ -657,7 +673,7 @@ fn live_text(store: Store) -> impl IntoElement {
         .bg(move || tok("widget"))
         .border_1()
         .border_color(move || tok("widget-border"))
-        .shadow_lg()
+        .child(shadow)
         .child(
             view()
                 .element_ref(&clip)
