@@ -10,7 +10,7 @@ use crate::setup;
 use crate::update;
 use crate::settings::{CAPS_LOCK, DEFAULT_SHORTCUT, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
 use crate::ui::widgets::{
-    MONO, Dots, Variant, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
+    MONO, Dots, Variant, bezier, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
     segmented, status_dot, toggle, tok,
 };
 use nsh_base::{button, input, theme};
@@ -43,6 +43,8 @@ pub fn dashboard(app: App) -> impl IntoElement {
     app::list_devices(&app);
     app::check_models(&app);
     app::ask_gpu(&app);
+    // The day may have turned since the last dictation: the home opens on today.
+    app::refresh_history(&app);
     let login = store.launch_at_login;
     spawn(async move { login.set(launch_at_login().await) });
     // Without the voice models nothing dictates: the window asks for them before anything
@@ -419,20 +421,99 @@ fn title(kicker: &'static str, name: &'static str) -> impl IntoElement {
     )
 }
 
+/// The home: the shortcut to press, the sandbox, today's dictations and, beside them, what
+/// today adds up to, what the voice does and the shortcuts. Opens on the owner's day.
 fn home(app: App, section: Signal<Section>) -> impl IntoElement {
     let store = app.store;
+    let keys = store.settings.with_untracked(|s| key_label(s.dictate_keys()));
     view()
-        .gap(px(18.0))
-        .child(rise(60.0, stage(app.clone())))
+        .gap(px(22.0))
         .child(rise(
-            120.0,
-            text(tr("Lo que puedes hacer con la voz"))
-                .text_size(px(17.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme().foreground),
+            40.0,
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(12.0))
+                .child(
+                    text(tr("Sigue dictando con"))
+                        .text_size(px(28.0))
+                        .font_weight(FontWeight::BOLD)
+                        .letter_spacing(px(-0.6))
+                        .text_color(move || theme().foreground),
+                )
+                .child(tapping(
+                    view()
+                        .flex_row()
+                        .gap(px(6.0))
+                        .child(keys.split('+').map(|k| big_cap(k.to_string())).collect::<Vec<_>>()),
+                )),
         ))
-        .child(rise(160.0, skills(store, section)))
-        .child(rise(220.0, shortcuts(store)))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_start()
+                .gap(px(18.0))
+                .child(
+                    view()
+                        .flex_grow(1.0)
+                        .basis(px(400.0))
+                        .min_w(px(0.0))
+                        .gap(px(22.0))
+                        .child(rise(80.0, stage(app.clone())))
+                        .child(rise(140.0, today_list(store, section))),
+                )
+                .child(
+                    view()
+                        .flex_grow(1.0)
+                        .basis(px(240.0))
+                        .max_w(px(300.0))
+                        .gap(px(14.0))
+                        .child(rise(110.0, numbers(store)))
+                        .child(rise(170.0, skills(store, section)))
+                        .child(rise(230.0, shortcuts(store))),
+                ),
+        )
+}
+
+/// How many times the heading's keys are pressed as the home appears.
+const TAPS: u32 = 3;
+
+/// A key of the shortcut, large, on the brand's light: the heading's call to press it.
+fn big_cap(k: String) -> impl IntoElement {
+    view()
+        .px(px(12.0))
+        .py(px(4.0))
+        .rounded(px(10.0))
+        .border_1()
+        .border_color(move || theme().primary_foreground)
+        .bg(move || theme().primary)
+        .child(text(k).font_family(MONO).text_size(px(20.0)).font_weight(FontWeight::BOLD).text_color(move || theme().primary_foreground))
+}
+
+/// `child`, pressed twice as the shortcut is, three times as the home appears and then still:
+/// a loop forever would keep the window drawing (still too when the system asks for reduced
+/// motion).
+fn tapping(child: impl IntoElement) -> View {
+    let y = animated_value(0.0);
+    if !reduce_motion() {
+        spawn(async move {
+            next_frame().await;
+            let down = Timing::new(90.0, Easing::EaseIn).frame_rate(motion::AMBIENT_HZ);
+            let up = Timing::new(140.0, bezier()).frame_rate(motion::AMBIENT_HZ);
+            Animation::sequence([
+                Animation::delay(900.0),
+                Animation::timing(&y, 3.0, down),
+                Animation::timing(&y, 0.0, up),
+                Animation::timing(&y, 3.0, down),
+                Animation::timing(&y, 0.0, up),
+            ])
+            .looped(Some(TAPS))
+            .start();
+        });
+    }
+    view().bind_translate_y(&y).child(child)
 }
 
 /// A shortcut as keys to press, one cap each.
@@ -453,7 +534,7 @@ fn keycaps(keys: &str) -> View {
     )
 }
 
-/// What to do first, and the sandbox: it dictates as the shortcut will (bars, final pass,
+/// The sandbox, in the widget's look: it dictates as the shortcut will (bars, final pass,
 /// polish) and shows the text here instead of inserting it.
 fn stage(app: App) -> impl IntoElement {
     let store = app.store;
@@ -461,65 +542,68 @@ fn stage(app: App) -> impl IntoElement {
     let (a, b) = (app.clone(), app.clone());
     let busy = move || store.sandbox.get() && store.phase.get() != Phase::Idle;
     let listening = move || store.sandbox.get() && store.phase.get() == Phase::Recording;
-    let (keys, hold) = store.settings.with_untracked(|s| (key_label(s.dictate_keys()), s.hold));
+    let hold = store.settings.with_untracked(|s| s.hold);
     view()
         .flex_row()
         .flex_wrap()
-        .gap(px(18.0))
-        .p(px(22.0))
+        .items_center()
+        .gap(px(22.0))
+        .p(px(24.0))
         .rounded(px(22.0))
+        .bg(move || tok("widget"))
         .border_1()
-        .border_color(move || theme().border)
-        .bg(move || theme().card)
+        .border_color(move || tok("widget-border"))
         .child(
             view()
-                .flex_1()
-                .min_w(px(280.0))
+                .flex_grow(1.0)
+                .basis(px(260.0))
                 .gap(px(12.0))
                 .child(
                     view()
                         .flex_row()
                         .items_center()
                         .gap(px(6.0))
-                        .child(when(listening, || rec_dot(false)))
-                        .child(label(move || match (store.phase.get(), store.sandbox.get()) {
-                            (Phase::Recording, true) => tr("ESCUCHANDO"),
-                            (Phase::Finishing, true) => tr("PROCESANDO"),
-                            _ => tr("MICRÓFONO LISTO"),
-                        })),
+                        .child(when(listening, || rec_dot(true)))
+                        .child(
+                            text(move || match (store.phase.get(), store.sandbox.get()) {
+                                (Phase::Recording, true) => tr("ESCUCHANDO"),
+                                (Phase::Finishing, true) => tr("PROCESANDO"),
+                                _ => tr("MICRÓFONO LISTO"),
+                            })
+                            .font_family(MONO)
+                            .text_size(px(11.0))
+                            .text_color(move || tok("widget-muted")),
+                        ),
                 )
                 .child(
                     text(tr("Pulsa el atajo y habla. Tiro escribe donde esté el cursor."))
-                        .text_size(px(23.0))
-                        .line_height(px(28.0))
+                        .text_size(px(22.0))
+                        .line_height(px(27.0))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
+                        .text_color(move || tok("widget-fg")),
                 )
                 .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(px(8.0))
-                        .child(keycaps(&keys))
-                        .child(note(if CAPS_LOCK {
-                            tr("dos veces para empezar y una para terminar, o mantenlo pulsado")
-                        } else if hold {
-                            tr("una vez para empezar y otra para terminar, o mantenlo pulsado")
-                        } else {
-                            tr("una vez para empezar y otra para terminar")
-                        })),
+                    text(if CAPS_LOCK {
+                        tr("dos veces para empezar y una para terminar, o mantenlo pulsado")
+                    } else if hold {
+                        tr("una vez para empezar y otra para terminar, o mantenlo pulsado")
+                    } else {
+                        tr("una vez para empezar y otra para terminar")
+                    })
+                    .text_size(px(13.0))
+                    .line_height(px(19.0))
+                    .text_color(move || tok("widget-muted")),
                 )
                 .child(when(
                     move || !store.sandbox_text.with(|t| t.is_empty()),
                     move || {
                         rise(
                             0.0,
-                            view().p(px(12.0)).rounded(px(14.0)).bg(move || theme().muted).child(
+                            view().p(px(12.0)).rounded(px(14.0)).bg(move || tok("widget-button")).child(
                                 text(move || store.sandbox_text.get())
                                     .text_size(px(14.0))
                                     .line_height(px(21.0))
-                                    .text_color(move || theme().foreground),
+                                    .text_color(move || tok("widget-fg")),
                             ),
                         )
                     },
@@ -529,7 +613,7 @@ fn stage(app: App) -> impl IntoElement {
                         .flex_row()
                         .flex_wrap()
                         .items_center()
-                        .gap(px(8.0))
+                        .gap(px(10.0))
                         .child(btn(
                             move || if listening() { tr("Terminar") } else { tr("Probar aquí") },
                             Variant::Primary,
@@ -538,22 +622,211 @@ fn stage(app: App) -> impl IntoElement {
                         ))
                         .child(when(busy, move || {
                             let b = b.clone();
-                            btn(tr("Cancelar"), Variant::Ghost, false, move || app::cancel(&b))
-                        })),
-                )
-                .child(note(tr("Probar aquí no inserta en ninguna parte: una tecla dicha aparece entre corchetes."))),
+                            widget_btn(tr("Cancelar"), move || app::cancel(&b))
+                        }))
+                        .child(
+                            text(tr("Probar aquí no inserta en ninguna parte: una tecla dicha aparece entre corchetes."))
+                                .flex_1()
+                                .min_w(px(160.0))
+                                .text_size(px(12.0))
+                                .line_height(px(17.0))
+                                .text_color(move || tok("widget-muted")),
+                        ),
+                ),
         )
         .child(
             view()
-                .flex_1()
-                .min_w(px(220.0))
-                .min_h(px(120.0))
-                .rounded(px(16.0))
+                .flex_grow(1.0)
+                .basis(px(200.0))
+                .min_h(px(110.0))
                 .items_center()
                 .justify_center()
-                .bg(move || theme().background)
-                .child(dot_matrix(bars, 7, 5.0, 5.0, || Dots::App)),
+                .child(dot_matrix(bars, 7, 5.0, 5.0, || Dots::Widget)),
         )
+}
+
+/// A quiet button on the widget's dark (or light) ground.
+fn widget_btn(label: &'static str, on_press: impl Fn() + 'static) -> impl IntoElement {
+    button()
+        .on_press(on_press)
+        .cursor_pointer()
+        .h(px(40.0))
+        .px(px(16.0))
+        .items_center()
+        .justify_center()
+        .rounded(px(20.0))
+        .bg(move || tok("widget-button"))
+        .transition_all()
+        .duration(motion::FAST)
+        .hover(|s| s.bg(tok("widget-button-hover")))
+        .active(|s| s.scale(0.96))
+        .focus_visible(|s| s.outline(px(2.0)).outline_color(tok("widget-fg")).outline_offset(px(2.0)))
+        .child(text(label).text_size(px(13.5)).font_weight(FontWeight::MEDIUM).text_color(move || tok("widget-fg")))
+}
+
+/// Today's dictations, the newest first, each with its time, where it went and a copy.
+fn today_list(store: Store, section: Signal<Section>) -> impl IntoElement {
+    let empty = move || store.today.with(|d| d.list.is_empty());
+    view()
+        .gap(px(10.0))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(12.0))
+                .child(
+                    text(tr("DICTADOS DE HOY"))
+                        .font_family(MONO)
+                        .text_size(px(11.5))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(move || theme().foreground),
+                )
+                .child(view().flex_1())
+                .child(btn(tr("Ver todo el historial"), Variant::Ghost, false, move || section.set(Section::History))),
+        )
+        .child(when(empty, move || {
+            view()
+                .p(px(18.0))
+                .rounded(px(18.0))
+                .border_1()
+                .border_color(move || theme().border)
+                .bg(move || theme().card)
+                .child(note(tr("Aún no has dictado hoy. Pulsa el atajo en cualquier aplicación y aparecerá aquí.")))
+        }))
+        .child(when(
+            move || !empty(),
+            move || {
+                view()
+                    .rounded(px(18.0))
+                    .border_1()
+                    .border_color(move || theme().border)
+                    .bg(move || theme().card)
+                    .overflow_hidden()
+                    .child(each(
+                        move || store.today.with(|d| d.list.iter().take(TODAY_ROWS).cloned().collect::<Vec<_>>()),
+                        |d: &Dictation| d.id,
+                        |d, i| today_row(d.get_untracked(), i),
+                    ))
+            },
+        ))
+}
+
+/// The most of today's dictations the home lists; the history has the rest.
+const TODAY_ROWS: usize = 30;
+
+fn today_row(d: Dictation, i: ReadSignal<usize>) -> impl IntoElement {
+    let text_now = d.text().to_string();
+    let dropped = d.cancelled;
+    let at = crate::history::clock(d.at, crate::history::utc_offset_ms());
+    view()
+        .flex_row()
+        .items_start()
+        .gap(px(16.0))
+        .px(px(18.0))
+        .py(px(13.0))
+        .border_t_1()
+        .border_color(move || if i.get() == 0 { tok("clear") } else { theme().border })
+        .transition_colors()
+        .duration(motion::FAST)
+        .hover(|s| s.bg(theme().muted))
+        .child(
+            view()
+                .w(px(84.0))
+                .pt(px(2.0))
+                .gap(px(4.0))
+                .child(text(at).font_family(MONO).text_size(px(12.0)).text_color(move || theme().foreground))
+                .child(label(outcome(&d))),
+        )
+        .child(
+            text(text_now.clone())
+                .flex_1()
+                .min_w(px(0.0))
+                .text_size(px(14.0))
+                .line_height(px(21.0))
+                .text_color(move || if dropped { theme().muted_foreground } else { theme().foreground }),
+        )
+        .child(btn(tr("Copiar"), Variant::Ghost, false, move || {
+            crate::insert::copy(&text_now);
+        }))
+}
+
+/// What today adds up to: words, their pace and the days in a row, with this week's days.
+fn numbers(store: Store) -> impl IntoElement {
+    let big = |n: Box<dyn Fn() -> String>, what: Box<dyn Fn() -> &'static str>| {
+        view()
+            .flex_row()
+            .items_end()
+            .gap(px(8.0))
+            .child(
+                text(move || n())
+                    .text_size(px(28.0))
+                    .line_height(px(30.0))
+                    .font_weight(FontWeight::BOLD)
+                    .letter_spacing(px(-0.8))
+                    .text_color(move || theme().foreground),
+            )
+            .child(text(move || what()).text_size(px(13.0)).pb(px(3.0)).text_color(move || theme().muted_foreground))
+    };
+    let letters: Vec<char> = tr("LMXJVSD").chars().collect();
+    let week = (0..7usize)
+        .map(|i| {
+            let letters = letters.clone();
+            let lit = move || store.today.with(|d| d.week[i]);
+            let day = move || {
+                let w = store.today.with(|d| d.weekday) as usize;
+                letters.get((w + 1 + i) % 7).copied().unwrap_or(' ').to_string()
+            };
+            view()
+                .flex_1()
+                .items_center()
+                .gap(px(5.0))
+                .child(
+                    view()
+                        .w_full()
+                        .h(px(20.0))
+                        .rounded(px(7.0))
+                        .border_1()
+                        .border_color(move || if lit() { theme().primary } else { theme().input })
+                        .bg(move || if lit() { theme().primary } else { tok("clear") })
+                        .transition_colors()
+                        .duration(motion::BASE),
+                )
+                .child(text(day).font_family(MONO).text_size(px(10.0)).text_color(move || theme().muted_foreground))
+        })
+        .collect::<Vec<_>>();
+    view()
+        .gap(px(12.0))
+        .p(px(20.0))
+        .rounded(px(20.0))
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().card)
+        .child(big(
+            Box::new(move || store.today.with(|d| grouped(d.words))),
+            Box::new(|| tr("palabras hoy")),
+        ))
+        .child(big(
+            Box::new(move || store.today.with(|d| if d.wpm == 0 { "—".to_string() } else { d.wpm.to_string() })),
+            Box::new(|| tr("palabras por minuto")),
+        ))
+        .child(big(
+            Box::new(move || store.today.with(|d| d.streak.to_string())),
+            Box::new(move || if store.today.with(|d| d.streak) == 1 { tr("día seguido") } else { tr("días seguidos") }),
+        ))
+        .child(view().flex_row().gap(px(6.0)).pt(px(4.0)).child(week))
+}
+
+/// `1284` as `1 284`, the thousands apart.
+fn grouped(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push('\u{202f}');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// How many lines of a list the owner wrote, as a state: `3 TEXTOS`, or `none`.
@@ -569,184 +842,122 @@ fn on_off(on: bool) -> (String, bool) {
     (if on { tr("ACTIVA") } else { tr("APAGADA") }.to_string(), on)
 }
 
-/// One thing the voice does: what is said, what gets written, how to do it and whether it
-/// is on. Pressing it opens the section that sets it up.
+/// One thing the voice does: its name, whether it is on, and an example of what is said.
+/// Pressing it opens the section that sets it up.
 fn skill(
     name: &'static str,
     said: &'static str,
-    wrote: &'static str,
-    how: impl IntoElement,
     state: impl Fn() -> (String, bool) + Copy + 'static,
     open: impl Fn() + 'static,
 ) -> impl IntoElement {
     button()
         .on_press(open)
         .cursor_pointer()
-        .flex_1()
-        .min_w(px(180.0))
-        .rounded(px(18.0))
-        .border_1()
-        .border_color(move || theme().border)
-        .bg(move || theme().card)
-        .transition_colors()
-        .duration(motion::BASE)
-        .hover(|s| s.border_color(theme().muted_foreground))
-        .focus_visible(|s| s.outline(px(2.0)).outline_color(theme().ring).outline_offset(px(2.0)))
+        .rounded(px(12.0))
+        .transition_all()
+        .duration(motion::FAST)
+        .hover(|s| s.bg(theme().muted).translate_x(px(2.0)))
+        .active(|s| s.scale(0.98))
+        .focus_visible(|s| s.outline(px(2.0)).outline_color(theme().ring))
         .child(
             view()
                 .w_full()
-                .p(px(16.0))
-                .gap(px(8.0))
+                .px(px(12.0))
+                .py(px(9.0))
+                .gap(px(3.0))
                 .child(
                     view()
                         .flex_row()
                         .items_center()
                         .gap(px(8.0))
-                        .child(
-                            text(name)
-                                .text_size(px(14.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || theme().foreground),
-                        )
-                        .child(view().flex_1())
+                        .child(text(name).flex_1().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(move || theme().foreground))
                         .child(
                             view()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(6.0))
-                                .pl(px(7.0))
-                                .pr(px(9.0))
-                                .py(px(3.0))
-                                .rounded(px(10.0))
+                                .px(px(7.0))
+                                .py(px(2.0))
+                                .rounded(px(7.0))
                                 .border_1()
                                 .border_color(move || if state().1 { theme().primary } else { theme().input })
                                 .bg(move || if state().1 { theme().primary } else { tok("clear") })
-                                .child(view().w(px(6.0)).h(px(6.0)).rounded(px(3.0)).bg(move || {
-                                    if state().1 { theme().primary_foreground } else { theme().input }
-                                }))
                                 .child(
                                     text(move || state().0)
                                         .font_family(MONO)
-                                        .text_size(px(10.5))
+                                        .text_size(px(10.0))
                                         .font_weight(FontWeight::BOLD)
-                                        .text_color(move || {
-                                            if state().1 { theme().primary_foreground } else { theme().muted_foreground }
-                                        }),
+                                        .text_color(move || if state().1 { theme().primary_foreground } else { theme().muted_foreground }),
                                 ),
                         ),
                 )
-                .child(
-                    text(said)
-                        .font_family(MONO)
-                        .text_size(px(11.5))
-                        .line_height(px(17.0))
-                        .text_color(move || theme().muted_foreground),
-                )
-                .child(text(wrote).text_size(px(13.0)).line_height(px(19.0)).text_color(move || theme().foreground))
-                .child(how),
+                .child(text(said).text_size(px(12.0)).line_height(px(17.0)).text_color(move || theme().muted_foreground)),
         )
 }
 
 /// What Tiro does with the voice, each with an example and the way to its settings.
 fn skills(store: Store, section: Signal<Section>) -> impl IntoElement {
     let go = move |s: Section| move || section.set(s);
-    let line = || view().flex_row().flex_wrap().gap(px(12.0));
-    let keys = store.settings.with_untracked(|s| key_label(s.dictate_keys()));
     view()
-        .gap(px(12.0))
-        .child(
-            line()
-                .child(skill(
-                    tr("Pulido"),
-                    tr("Dices: «eh entonces nos vemos el el martes a las diez»"),
-                    tr("Escribe: Entonces nos vemos el martes a las 10."),
-                    keycaps(&keys),
-                    move || match (store.settings.with(|s| s.polish != Polish::Off), store.polish_installed.get()) {
-                        (false, _) => on_off(false),
-                        (true, true) => on_off(true),
-                        (true, false) => (tr("FALTA EL MODELO").to_string(), false),
-                    },
-                    go(Section::Settings),
-                ))
-                .child(skill(
-                    tr("Teclas dichas"),
-                    tr("Dices: «ya subí los cambios, pulsa enter»"),
-                    tr("Escribe: Ya subí los cambios. Y lo envía."),
-                    note(tr("«pulsa enter», «nuevo párrafo», «fin del dictado»")),
-                    move || on_off(store.settings.with(|s| s.voice_keys)),
-                    go(Section::Words),
-                )),
-        )
-        .child(
-            line()
-                .child(skill(
-                    tr("Diccionario"),
-                    tr("Oye: «el repo de enes hache»"),
-                    tr("Escribe: El repo de NSH."),
-                    note(tr("Tus nombres y siglas")),
-                    move || store.settings.with(|s| count(&s.dictionary, tr("PALABRA"), tr("PALABRAS"), tr("VACÍO"))),
-                    go(Section::Words),
-                ))
-                .child(skill(
-                    tr("Textos guardados"),
-                    tr("Dices: «mi firma»"),
-                    tr("Escribe: el texto completo que guardaste con ese nombre."),
-                    note(tr("Una frase escribe un bloque")),
-                    move || store.settings.with(|s| count(&s.snippets, tr("TEXTO"), tr("TEXTOS"), tr("NINGUNO"))),
-                    go(Section::Words),
-                ))
-                .child(skill(
-                    tr("Por aplicación"),
-                    tr("Regla: «Code: sin pulir, enter»"),
-                    tr("En Code dicta tal cual y envía; en el resto, pule."),
-                    note(tr("Cada programa, a su modo")),
-                    move || store.settings.with(|s| count(&s.apps, tr("REGLA"), tr("REGLAS"), tr("SIN REGLAS"))),
-                    go(Section::Settings),
-                )),
-        )
+        .p(px(8.0))
+        .rounded(px(20.0))
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().card)
+        .child(view().px(px(12.0)).pt(px(10.0)).pb(px(4.0)).child(label(tr("LO QUE HACE TU VOZ"))))
+        .child(skill(
+            tr("Pulido"),
+            tr("Dices: «eh entonces nos vemos el el martes a las diez»"),
+            move || match (store.settings.with(|s| s.polish != Polish::Off), store.polish_installed.get()) {
+                (false, _) => on_off(false),
+                (true, true) => on_off(true),
+                (true, false) => (tr("FALTA EL MODELO").to_string(), false),
+            },
+            go(Section::Settings),
+        ))
+        .child(skill(
+            tr("Teclas dichas"),
+            tr("Dices: «ya subí los cambios, pulsa enter»"),
+            move || on_off(store.settings.with(|s| s.voice_keys)),
+            go(Section::Words),
+        ))
+        .child(skill(
+            tr("Diccionario"),
+            tr("Oye: «el repo de enes hache»"),
+            move || store.settings.with(|s| count(&s.dictionary, tr("PALABRA"), tr("PALABRAS"), tr("VACÍO"))),
+            go(Section::Words),
+        ))
+        .child(skill(
+            tr("Textos guardados"),
+            tr("Dices: «mi firma»"),
+            move || store.settings.with(|s| count(&s.snippets, tr("TEXTO"), tr("TEXTOS"), tr("NINGUNO"))),
+            go(Section::Words),
+        ))
+        .child(skill(
+            tr("Por aplicación"),
+            tr("Regla: «Code: sin pulir, enter»"),
+            move || store.settings.with(|s| count(&s.apps, tr("REGLA"), tr("REGLAS"), tr("SIN REGLAS"))),
+            go(Section::Settings),
+        ))
 }
 
-/// The shortcuts that are on, always in sight: the bar's name in its own block, then a cell
-/// for each one, its name over its keys.
+/// The shortcuts that are on, always in sight: each one's name beside its keys.
 fn shortcuts(store: Store) -> impl IntoElement {
-    let cell = |keys: &str, what: &'static str| {
+    let line = |what: &'static str, keys: &str| {
         view()
-            .flex_1()
-            .min_w(px(150.0))
-            .gap(px(7.0))
-            .px(px(18.0))
-            .py(px(12.0))
-            .border_l_1()
-            .border_color(move || theme().border)
-            .child(
-                text(what)
-                    .text_size(px(13.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(move || theme().foreground),
-            )
+            .flex_row()
+            .items_center()
+            .gap(px(10.0))
+            .child(text(what).flex_1().text_size(px(13.0)).text_color(move || theme().foreground))
             .child(keycaps(keys))
     };
     let (keys, paste) = store.settings.with_untracked(|s| (key_label(s.dictate_keys()), s.paste_last));
     view()
-        .flex_row()
-        .flex_wrap()
-        .rounded(px(16.0))
-        .border_1()
-        .border_color(move || theme().border)
-        .bg(move || theme().card)
-        .overflow_hidden()
-        .child(
-            view().justify_center().px(px(18.0)).py(px(14.0)).bg(move || theme().secondary).child(
-                text(tr("ATAJOS"))
-                    .font_family(MONO)
-                    .text_size(px(11.0))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(move || theme().muted_foreground),
-            ),
-        )
-        .child(cell(&keys, tr("Dictar")))
-        .child(cell("Esc", tr("Terminar")))
-        .when(paste, |v| v.child(cell(&key_label(PASTE_LAST_KEYS), tr("Pegar el último"))))
+        .gap(px(10.0))
+        .p(px(18.0))
+        .rounded(px(20.0))
+        .bg(move || theme().secondary)
+        .child(label(tr("ATAJOS")))
+        .child(line(tr("Dictar"), &keys))
+        .child(line(tr("Terminar"), "Esc"))
+        .when(paste, |v| v.child(line(tr("Pegar el último"), &key_label(PASTE_LAST_KEYS))))
 }
 
 fn outcome(d: &Dictation) -> &'static str {
