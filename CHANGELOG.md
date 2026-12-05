@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/illien-dev/tiro/compare/v0.11.0...v0.12.0) (2026-12-05)
+
+
+### Features
+
+* dictate with caps lock ([#46](https://github.com/illien-dev/tiro/issues/46)) ([fa79494](https://github.com/illien-dev/tiro/commit/fa7949452d06a909ca5288fd62687ede1ff21788))
+
 ## [0.11.0](https://github.com/illien-dev/tiro/compare/v0.10.1...v0.11.0) (2026-12-05)
 
 
