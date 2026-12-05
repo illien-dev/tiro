@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/illien-dev/tiro/compare/v0.10.0...v0.10.1) (2026-12-05)
+
+
+### Performance
+
+* leave two CPUs to other programs while dictating ([#43](https://github.com/illien-dev/tiro/issues/43)) ([cadca26](https://github.com/illien-dev/tiro/commit/cadca262f01aabf453d243bc59f85deabff41737))
+
 ## [0.10.0](https://github.com/illien-dev/tiro/compare/v0.9.1...v0.10.0) (2026-12-05)
 
 
