@@ -94,10 +94,14 @@ fn clean(item: &str) -> String {
     chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
-/// The releases newer than `from` up to `to` (both `major.minor.patch`), newest first.
+/// The releases newer than `from` up to `to` (both `major.minor.patch`), newest first. With
+/// `from` unknown, only `to` itself: not every version there ever was.
 pub fn between<'a>(releases: &'a [Release], from: &str, to: &str) -> Vec<&'a Release> {
     let (from, to) = (key(from), key(to));
-    releases.iter().filter(|r| key(&r.version).is_some_and(|v| from.is_none_or(|f| v > f) && to.is_none_or(|t| v <= t))).collect()
+    releases
+        .iter()
+        .filter(|r| key(&r.version).is_some_and(|v| Some(v) <= to && from.map_or(Some(v) == to, |f| v > f)))
+        .collect()
 }
 
 fn key(version: &str) -> Option<(u64, u64, u64)> {
@@ -139,7 +143,8 @@ mod tests {
         let all = [r("0.10.0"), r("0.7.2"), r("0.7.1"), r("0.6.2")];
         let got: Vec<&str> = between(&all, "0.6.2", "0.7.2").iter().map(|r| r.version.as_str()).collect();
         assert_eq!(got, ["0.7.2", "0.7.1"]);
-        assert_eq!(between(&all, "", "0.7.1").len(), 2, "no known start: everything up to the end");
+        let only: Vec<&str> = between(&all, "", "0.7.1").iter().map(|r| r.version.as_str()).collect();
+        assert_eq!(only, ["0.7.1"], "no known start: the version reached alone");
     }
 
     #[test]

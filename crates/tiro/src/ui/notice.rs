@@ -79,12 +79,26 @@ pub fn notice(app: App) -> impl IntoElement {
             window.set_bounds(f);
         }
     });
-    // Unanswered, it goes until tomorrow; a menu open is an answer under way.
+    // Each time it comes it starts over; unanswered, it goes until tomorrow (a menu open is an
+    // answer under way). A timer of an earlier showing does nothing.
+    let shown = signal(0u32);
     let a = app.clone();
-    set_timeout(UNANSWERED, move || {
-        if state.get_untracked() == State::Idle && !store.installing.get_untracked() && store.prompt.get_untracked() {
-            update::snooze(&a, DAY);
+    effect(move || {
+        if !store.prompt.get() {
+            return;
         }
+        untracked(|| {
+            state.set(State::Idle);
+            let this = shown.get() + 1;
+            shown.set(this);
+            let a = a.clone();
+            set_timeout(UNANSWERED, move || {
+                let waiting = shown.get_untracked() == this && state.get_untracked() == State::Idle;
+                if waiting && !store.installing.get_untracked() && store.prompt.get_untracked() {
+                    update::snooze(&a, DAY);
+                }
+            });
+        });
     });
     let version = move || {
         store.update.with(|u| match u {
@@ -165,8 +179,10 @@ pub fn notice(app: App) -> impl IntoElement {
                     .gap(px(8.0))
                     .child(primary(move || update::button(&st), {
                         let a = a.clone();
+                        // Not offered again before tomorrow, whatever the button does: a page
+                        // opened, or a restart that waits for a dictation to end.
                         move || {
-                            a.store.prompt.set(false);
+                            update::snooze(&a, DAY);
                             update::act(&a)
                         }
                     }))
