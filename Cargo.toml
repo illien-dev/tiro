@@ -14,3 +14,18 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# The interface's own code is a third of Tiro.exe and little of what a frame costs (Direct2D
+# and the GPU draw it), so it is built for size. The engine, and what the models run on, are
+# not among these packages: they stay at 3.
+[profile.release.package.tiro]
+opt-level = "z"
+
+[profile.release.package.nsh-core]
+opt-level = "z"
+
+[profile.release.package.nsh-base]
+opt-level = "z"
+
+[profile.release.package.nsh-platform-windows]
+opt-level = "z"
