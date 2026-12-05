@@ -148,18 +148,7 @@ fn sidebar(section: Signal<Section>, app: App) -> impl IntoElement {
                 .px(px(8.0))
                 .pb(px(16.0))
                 .child(mark)
-                .child(
-                    view()
-                        .gap(px(1.0))
-                        .child(text("Tiro").text_size(px(19.0)).font_weight(FontWeight::BOLD).text_color(move || theme().foreground))
-                        // The version always in sight: the owner knows which one runs.
-                        .child(
-                            text(concat!("v", env!("CARGO_PKG_VERSION")))
-                                .font_family(MONO)
-                                .text_size(px(11.0))
-                                .text_color(move || theme().muted_foreground),
-                        ),
-                ),
+                .child(text("Tiro").text_size(px(19.0)).font_weight(FontWeight::BOLD).text_color(move || theme().foreground)),
         )
         .child(item(Section::Home, tr("Dictar"), tr("Habla y prueba cada función")))
         .child(item(Section::History, tr("Historial"), tr("Lo que ya dictaste")))
@@ -210,7 +199,36 @@ fn sidebar(section: Signal<Section>, app: App) -> impl IntoElement {
                     } else {
                         tr("Pule: Gemma 4 E4B")
                     }
-                })),
+                }))
+                // A model missing: the way to the section that brings it down and shows how far.
+                .child(when(
+                    move || {
+                        !(store.speech_installed.get() && store.polish_installed.get()) && section.get() != Section::Models
+                    },
+                    move || {
+                        btn(
+                            move || {
+                                SharedString::from(if store.download.with(Option::is_some) {
+                                    tr("Ver la descarga")
+                                } else {
+                                    tr("Descargar modelos")
+                                })
+                            },
+                            Variant::Primary,
+                            true,
+                            move || section.set(Section::Models),
+                        )
+                    },
+                )),
+        )
+        // The version in sight: the owner knows which one runs.
+        .child(
+            text(concat!("Tiro v", env!("CARGO_PKG_VERSION")))
+                .font_family(MONO)
+                .text_size(px(11.0))
+                .px(px(12.0))
+                .pt(px(4.0))
+                .text_color(move || theme().muted_foreground),
         )
 }
 
