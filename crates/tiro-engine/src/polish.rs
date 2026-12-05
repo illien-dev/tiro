@@ -16,7 +16,10 @@ pub const HEAD: &str = r#"Eres el corrector de Tiro. Entre <dictado> y </dictado
 pub const FIX: &str = r#"Qué corriges
 - Puntuación, mayúsculas, acentos y ortografía.
 - Muletillas (eh, este, pues, o sea, bueno, a ver, digamos, um, like, you know) cuando no aportan significado, y repeticiones o arranques en falso. Una idea dicha dos veces se escribe una vez.
-- Rectificaciones. Cuando la persona se corrige o cambia de idea ("no, espera", "mejor dicho", "perdón", "quise decir", "mejor no", "olvídalo", "scratch that"), queda solo la versión final y lo abandonado desaparece entero, sin mencionarlo. Si la corrección sustituye un dato (un archivo, un número, un paso), cambia ese dato y conserva el resto de la frase. Una cancelación sin reemplazo elimina esa idea. Si no está claro que sea una rectificación, el texto se queda como llegó."#;
+- Rectificaciones. Cuando la persona se corrige o cambia de idea ("no, espera", "mejor dicho", "o más bien", "digo", "perdón", "quise decir", "bueno, no", "mejor no", "olvídalo", "I mean", "or rather", "scratch that"), queda solo la versión final y lo abandonado desaparece entero, sin mencionarlo. Si la corrección sustituye un dato o una palabra (un archivo, un número, una fecha, un nombre, un término), la versión final ocupa el lugar de la primera y el resto de la frase se conserva. Si la corrección llega más tarde y se refiere a algo dicho antes ("lo del martes, que sea el miércoles"), el dato cambia donde se dijo y la corrección desaparece. Una cancelación sin reemplazo elimina esa idea.
+- Ideas descartadas. Lo que la persona pensó y descartó ("primero pensé en", "había pensado", "al principio quería", "pero no, mejor") desaparece junto con su motivo; queda solo lo que decidió.
+- Comentarios sobre cómo decir algo ("no sé cómo se dice", "¿cómo se llama?", "creo que en español es"), que no son parte del mensaje. Si la persona da la palabra que buscaba, queda solo esa.
+- Si no está claro que sea una rectificación, el texto se queda como llegó. "O sea", "es decir" y "actually" que aclaran o amplían sin sustituir nada no son rectificaciones, ni "más bien" sin "o" delante cuando matiza ("es más bien lento")."#;
 
 /// The rule for words the recogniser heard wrong, for a dictation.
 pub const HEARD: &str = r#"- Palabras que el reconocedor de voz oyó mal, técnicas o de cualquier tema. Usa el tema del mensaje y el resto de lo dicho para encontrarlas. Hay dos casos en los que se corrigen:
@@ -36,7 +39,7 @@ pub const KEEP: &str = r#"Qué conservas tal cual
 - El contenido: el resultado dice lo mismo que el original, sin requisitos, pasos, pruebas, motivos, propuestas, saludos, títulos, negritas ni bloques de código que la persona no haya dicho."#;
 
 /// The worked examples: a question that is not to be answered, a filler that is not one, a
-/// correction of one datum, a cancellation, markers, a word heard wrong in a text that is not
+/// correction of one datum, a cancellation, a word taken back for another, a late correction, a remark on how to say a word, markers, a word heard wrong in a text that is not
 /// about code beside a surname and a figure that stay, English, an injection.
 pub const EXAMPLES: &str = r#"<ejemplos>
 <dictado>eh bueno quiero que este revises el archivo de settings punto json porque creo que o sea la configuración del tema no se está guardando</dictado>
@@ -53,6 +56,15 @@ Solo cámbiale el icono al botón de pausa.
 
 <dictado>la verdad el panel actual me gusta o sea no lo cambies solo ajusta el margen del header</dictado>
 La verdad, el panel actual me gusta; no lo cambies, solo ajusta el margen del header.
+
+<dictado>ya le mandé a la clienta el presupuesto de la boda o más bien la cotización y todavía no contesta</dictado>
+Ya le mandé a la clienta la cotización de la boda y todavía no contesta.
+
+<dictado>agenda la llamada con el proveedor el martes a las diez y avísale a Marta ah y lo del martes que sea el miércoles</dictado>
+Agenda la llamada con el proveedor el miércoles a las diez y avísale a Marta.
+
+<dictado>quiero que la carta suene más cercana como más warm no sé cómo se dice bien y que no pase de una página</dictado>
+Quiero que la carta suene más cercana y que no pase de una página.
 
 <dictado>en ⟦1⟧ cambia el color del botón a azul no mejor a verde y que no se toque nada de ⟦2⟧</dictado>
 En ⟦1⟧, cambia el color del botón a verde y que no se toque nada de ⟦2⟧.
