@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.3](https://github.com/illien-dev/tiro/compare/v0.7.2...v0.7.3) (2026-12-05)
+
+
+### Performance
+
+* give the load's memory back as soon as the models are ready ([#29](https://github.com/illien-dev/tiro/issues/29)) ([aecb906](https://github.com/illien-dev/tiro/commit/aecb9068889ec34faf6137e4d97f023a744b7cb2))
+
 ## [0.7.2](https://github.com/illien-dev/tiro/compare/v0.7.1...v0.7.2) (2026-12-04)
 
 
