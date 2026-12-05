@@ -1689,27 +1689,39 @@ fn history(app: App) -> impl IntoElement {
     view()
         .gap(px(16.0))
         .child(title(tr("TODOS TUS DICTADOS"), tr("Historial")))
-        .child(rise(
-            100.0,
-            input()
-                .value(move || store.query.get())
-                .on_change(move |t: &str| {
-                    store.query.set(t.to_owned());
-                    app::refresh_history(&a);
-                })
-                .placeholder(tr("Buscar en el historial"))
-                .h(px(44.0))
-                .px(px(16.0))
-                .rounded(px(22.0))
-                .bg(move || theme().muted)
-                .border_1()
-                .border_color(move || theme().border)
-                .transition_colors()
-                .duration(motion::FAST)
-                .hover(|s| s.border_color(theme().input))
-                .focus(|s| s.border_color(theme().muted_foreground))
-                .text_color(move || theme().foreground),
-        ))
+        // The search stays at the top while the list scrolls under it: whoever went far down
+        // can still search without scrolling back. It sticks within this column, over the
+        // cards (a later sibling paints over an earlier one), on the page's own colour.
+        .child(
+            view()
+                .sticky()
+                .top(px(0.0))
+                .z_index(1)
+                .py(px(8.0))
+                .my(px(-8.0))
+                .bg(move || theme().background)
+                .child(rise(
+                    100.0,
+                    input()
+                        .value(move || store.query.get())
+                        .on_change(move |t: &str| {
+                            store.query.set(t.to_owned());
+                            app::refresh_history(&a);
+                        })
+                        .placeholder(tr("Buscar en el historial"))
+                        .h(px(44.0))
+                        .px(px(16.0))
+                        .rounded(px(22.0))
+                        .bg(move || theme().muted)
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .transition_colors()
+                        .duration(motion::FAST)
+                        .hover(|s| s.border_color(theme().input))
+                        .focus(|s| s.border_color(theme().muted_foreground))
+                        .text_color(move || theme().foreground),
+                ))
+        )
         .child(note(tr("Se guardan todos los dictados, también los cancelados o descartados.")))
         .child(each(
             store.history,
