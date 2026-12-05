@@ -135,7 +135,21 @@ pub fn terminal_keys(exe: Option<&str>, class: Option<&str>) -> Option<PasteKeys
     }
 }
 
+/// Caps Lock dictates (Windows): two taps, or held ([`crate::caps`]). `shortcut` is the
+/// dictation's keys elsewhere.
+pub const CAPS_LOCK: bool = cfg!(windows);
+
 impl Settings {
+    /// The keys that dictate, as [`crate::ui::widgets::key_label`] reads them.
+    pub fn dictate_keys(&self) -> &str {
+        if CAPS_LOCK { "capslock" } else { &self.shortcut }
+    }
+
+    /// The keys that dictate without the polish: Caps Lock with Shift, or [`Self::raw_keys`].
+    pub fn raw_dictate_keys(&self) -> String {
+        if CAPS_LOCK { "shift+capslock".into() } else { self.raw_keys() }
+    }
+
     /// The shortcut that dictates without the polish: the main one with Shift (with Alt when
     /// it has Shift already).
     pub fn raw_keys(&self) -> String {

@@ -431,6 +431,7 @@ pub fn key_label(keys: &str) -> String {
             "cmd" => "⌘".to_string(),
             "shift" => "Shift".to_string(),
             "space" => crate::lang::tr("Espacio").to_string(),
+            "capslock" => crate::lang::tr("Bloq Mayús").to_string(),
             other if other.len() == 1 => other.to_uppercase(),
             other => other.to_string(),
         })

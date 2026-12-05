@@ -1,13 +1,18 @@
 //! The floating widget, in the look the app is not wearing (dark on a light app, light on a
-//! dark one: the `widget-*` tokens of `theme.json`), so it stands out on any desktop: a small pill with Tiro's mark, the voice as a matrix of dots
-//! that follows the microphone now (no history scrolling by), the time, and the stop button.
-//! While the text is made it says so in the pill, where the dots were, and the pill keeps its
-//! width: a long polish says what it does, a line at a time ([`phrases`]). Once the text is
-//! in, a check says where it went; a failure shows under the pill. Over the pill,
-//! when the settings want it, the text heard so far: three lines at most, gliding up as more
-//! comes.
+//! dark one: the `widget-*` tokens of `theme.json`), so it stands out on any desktop.
+//!
+//! At rest it is a small bar at the bottom of the screen: Tiro is ready. Under the pointer it
+//! grows into a microphone, with the keys that dictate beside it, and pressed it dictates.
+//! While dictating it is a pill: the × that drops the dictation, the voice as a matrix of
+//! dots that follows the microphone now (no history scrolling by), and the check that ends
+//! it. Escape (or the ×) asks first, in the pill's place; once dropped, the widget says so
+//! for a moment, with a button that takes it back. While the text is made the pill says so,
+//! where the dots were, and keeps its width: a long polish says what it does, a line at a
+//! time ([`phrases`]). Once the text is in, a check says where it went; a failure shows over
+//! the pill. Over the pill, when the settings want it, the text heard so far: three lines at
+//! most, gliding up as more comes.
 
-use crate::lang::{tr, trf};
+use crate::lang::tr;
 use crate::app::{self, App};
 use crate::dictation::Phase;
 use crate::app::Store;
@@ -21,17 +26,18 @@ use nsh_core::desktop::WindowFrame;
 use nsh_core::element::desktop::{current_window, displays};
 use nsh_core::{LayoutCurve, LayoutTransition};
 use nsh_core::prelude::*;
-use std::time::Duration;
 use tiro_engine::types::VoiceState;
 
 pub const WIDTH: f32 = 380.0;
-/// The pill, one line over it and room under it for its glow; the stop button's tooltip is a
-/// popup of its own.
+/// The pill, one line over it and room under it for its glow; the buttons' tooltips are
+/// popups of their own.
 pub const HEIGHT: f32 = 84.0;
 const PILL_H: f32 = 32.0;
-/// The pill keeps one width from the first word to the text pasted: the mark, the voice's 21
-/// columns of dots, the time and the stop button, with a little room for a wider font.
-const PILL_W: f32 = 216.0;
+/// The pill keeps one width from the first word to the text pasted: the ×, the voice's 21
+/// columns of dots and the check, with a little room for a wider font.
+const PILL_W: f32 = 176.0;
+/// The pill's round buttons.
+const BUTTON: f32 = 24.0;
 /// The live text: its lines, how many show at most, and the card around them.
 const LINE_H: f32 = 20.0;
 const LINES: u32 = 3;
@@ -40,16 +46,27 @@ const CARD_PAD_X: f32 = 14.0;
 const CARD_PAD_Y: f32 = 9.0;
 /// The window with room for the live text over the pill: its lines, its card and the gap.
 pub const TALL: f32 = HEIGHT + LINES as f32 * LINE_H + 2.0 * CARD_PAD_Y + 2.0 + 6.0;
+/// The window at rest: no wider than the microphone the bar grows into, so it takes no
+/// presses meant for what is beside it.
+pub const REST_W: f32 = 64.0;
+pub const REST_H: f32 = 48.0;
+/// The bar at rest, and the microphone it grows into under the pointer.
+const BAR_W: f32 = 38.0;
+const BAR_H: f32 = 8.0;
+const MIC_W: f32 = 48.0;
+const MIC_H: f32 = 28.0;
+/// Room under the pill (or the bar) for its glow.
+const UNDER: f32 = 16.0;
 
-/// Where the widget's window goes when it is `height` tall: centred near the bottom of the
-/// primary display.
-pub fn frame(height: f32) -> Option<WindowFrame> {
+/// Where the widget's window goes when it is `width` by `height`: centred near the bottom of
+/// the primary display.
+pub fn frame(width: f32, height: f32) -> Option<WindowFrame> {
     let b = displays().into_iter().find(|d| d.primary)?.visible_bounds;
     let y = b.origin.y + b.size.height - px(height) - px(8.0);
     Some(WindowFrame {
-        x: Some(b.origin.x + (b.size.width - px(WIDTH)) / 2.0),
+        x: Some(b.origin.x + (b.size.width - px(width)) / 2.0),
         y: Some(y),
-        width: Some(px(WIDTH)),
+        width: Some(px(width)),
         height: Some(px(height)),
         animated: None,
     })
@@ -59,18 +76,253 @@ const MARK: f32 = 20.0;
 
 pub fn overlay(app: App) -> impl IntoElement {
     let store = app.store;
-    // The window is only as tall as the live text needs: the room over the pill would take
-    // the presses meant for what is under it.
+    // The window is only as big as what it shows needs: the room around it would take the
+    // presses meant for what is under it.
     let shows_text = move || store.settings.with(|s| s.live_text);
+    // Nothing going on: the bar that says Tiro is ready.
+    let resting = move || {
+        store.phase.get() == Phase::Idle
+            && !store.dropped.get()
+            && store.notice.with(|n| n.is_none())
+            && store.done.get().is_none()
+    };
     let window = current_window();
     effect(move || {
-        if let Some(f) = frame(if shows_text() { TALL } else { HEIGHT }) {
+        let (w, h) = if resting() {
+            (REST_W, REST_H)
+        } else {
+            (WIDTH, if shows_text() { TALL } else { HEIGHT })
+        };
+        if let Some(f) = frame(w, h) {
             window.set_bounds(f);
         }
     });
+    let (a, b) = (app.clone(), app);
+    view()
+        .child(when(resting, move || rest(a.clone())))
+        .child(when(move || !resting(), move || working(b.clone())))
+}
+
+/// The widget at rest: a small bar that grows into a microphone under the pointer, the keys
+/// that dictate beside it; pressed, it dictates.
+fn rest(app: App) -> impl IntoElement {
+    let store = app.store;
+    let over = signal(false);
+    let keys = move || store.settings.with(|s| key_label(s.dictate_keys()));
+    let tip = tooltip().delay(150.0).child(
+        view()
+            .flex_row()
+            .items_center()
+            .gap(px(5.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .rounded(px(14.0))
+            .bg(move || tok("widget"))
+            .border_1()
+            .border_color(move || tok("widget-border"))
+            .child(text(tr("Dictar")).text_size(px(12.0)).text_color(move || tok("widget-muted")))
+            .child(
+                text(keys)
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || tok("widget-fg")),
+            ),
+    );
+    let bar = button()
+        .on_press(move || app::toggle(&app, false))
+        .accessibility_label(tr("Dictar"))
+        .cursor_pointer()
+        .w(move || px(if over.get() { MIC_W } else { BAR_W }))
+        .h(move || px(if over.get() { MIC_H } else { BAR_H }))
+        .rounded(px(MIC_H / 2.0))
+        .items_center()
+        .justify_center()
+        .bg(move || if over.get() { tok("widget") } else { tok("widget").opacity(0.55) })
+        .border_1()
+        .border_color(move || tok("widget-border"))
+        .transition_all()
+        .duration(motion::FAST)
+        .ease_out()
+        .child(when(move || over.get(), || icon(icons::MIC, 15.0, || tok("widget-fg"))));
+    view()
+        .w(px(REST_W))
+        .h(px(REST_H))
+        .items_center()
+        .justify_end()
+        .pb(px(UNDER + (PILL_H - MIC_H) / 2.0))
+        .child(
+            // The microphone's room catches the pointer, so the bar grows before it is reached.
+            view()
+                .w(px(MIC_W))
+                .h(px(MIC_H))
+                .items_center()
+                .justify_center()
+                .on_mouse_enter(move |_: &MouseEvent| over.set(true))
+                .on_mouse_leave(move |_: &MouseEvent| over.set(false))
+                .tooltip(tip)
+                .child(bar),
+        )
+}
+
+/// A round button of the pill: `path` drawn in it, `label` said, `tip` shown over it.
+fn round(
+    path: &'static str,
+    label: &'static str,
+    tip: impl Fn() -> String + 'static,
+    press: impl Fn() + 'static,
+) -> impl IntoElement {
+    view()
+        .tooltip(
+            tooltip().delay(250.0).child(
+                view()
+                    .px(px(10.0))
+                    .py(px(5.0))
+                    .rounded(px(8.0))
+                    .bg(move || tok("widget"))
+                    .border_1()
+                    .border_color(move || tok("widget-border"))
+                    .child(text(tip).font_family(MONO).text_size(px(11.0)).text_color(move || tok("widget-muted"))),
+            ),
+        )
+        .child(
+            button()
+                .on_press(press)
+                .accessibility_label(label)
+                .cursor_pointer()
+                .w(px(BUTTON))
+                .h(px(BUTTON))
+                .rounded(px(BUTTON / 2.0))
+                .hit_slop(4.0)
+                .items_center()
+                .justify_center()
+                .bg(move || tok("widget-button"))
+                .transition_all()
+                .duration(motion::FAST)
+                .ease_out()
+                .hover(|s| s.bg(tok("widget-button-hover")).scale(1.08))
+                .active(|s| s.scale(0.92))
+                .child(icon(path, 12.0, || tok("widget-fg"))),
+        )
+}
+
+/// A pill the size of the dictation's, for a question or a word after it: `words`, then
+/// its buttons.
+fn bubble(words: &'static str, buttons: impl IntoElement) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(10.0))
+        .h(px(PILL_H))
+        .pl(px(14.0))
+        .pr(px(4.0))
+        .rounded(px(PILL_H / 2.0))
+        .bg(move || tok("widget"))
+        .border_1()
+        .border_color(move || tok("widget-border"))
+        .shadow_lg()
+        .child(text(words).text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(move || tok("widget-fg")))
+        .child(view().flex_row().gap(px(4.0)).child(buttons))
+}
+
+/// A button of a [`bubble`]: words on a quiet wash.
+fn chip(label: &'static str, keys: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
+    button()
+        .on_press(press)
+        .accessibility_label(label)
+        .cursor_pointer()
+        .flex_row()
+        .items_center()
+        .gap(px(6.0))
+        .h(px(PILL_H - 8.0))
+        .px(px(10.0))
+        .rounded(px((PILL_H - 8.0) / 2.0))
+        .bg(move || tok("widget-button"))
+        .transition_all()
+        .duration(motion::FAST)
+        .ease_out()
+        .hover(|s| s.bg(tok("widget-button-hover")))
+        .active(|s| s.scale(0.96))
+        .child(text(label).text_size(px(12.0)).text_color(move || tok("widget-fg")))
+        .child(when(move || !keys.is_empty(), move || {
+            text(keys).font_family(MONO).text_size(px(10.5)).text_color(move || tok("widget-muted"))
+        }))
+}
+
+/// The widget while something goes on: the dictation's pill (or the question that drops it,
+/// or the word that it was dropped), the text heard over it, a notice.
+fn working(app: App) -> impl IntoElement {
+    let store = app.store;
+    let shows_text = move || store.settings.with(|s| s.live_text);
+    let asking = move || store.asking.get();
+    let dropped = move || store.dropped.get();
+    // At the bottom of the screen the widget stands on its bottom.
+    let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
+    view()
+        .w(px(WIDTH))
+        .h(move || px(if shows_text() { TALL } else { HEIGHT }))
+        .items_center()
+        .gap(px(6.0))
+        .pb(px(UNDER))
+        .child(view().flex_1())
+        .child(when(
+            move || store.notice.with(|n| n.is_some()),
+            move || {
+                rise(
+                    0.0,
+                    view()
+                        .px(px(12.0))
+                        .py(px(5.0))
+                        .rounded(px(10.0))
+                        .bg(move || tok("widget"))
+                        .border_1()
+                        .border_color(move || tok("widget-border"))
+                        .child(
+                            text(move || store.notice.get().unwrap_or_default())
+                                .font_family(MONO)
+                                .text_size(px(11.5))
+                                .text_color(move || tok("widget-fg")),
+                        ),
+                )
+            },
+        ))
+        .child(when(
+            move || !dropped() && store.live.with(|(settled, open)| !settled.is_empty() || !open.is_empty()),
+            move || rise(0.0, live_text(store)),
+        ))
+        .child(when(asking, move || {
+            let (keep, drop) = (a1.clone(), a2.clone());
+            arrive(
+                motion::WORD,
+                motion::WORD_RISE,
+                0.0,
+                bubble(
+                    tr("¿Descartar el dictado?"),
+                    view()
+                        .flex_row()
+                        .gap(px(4.0))
+                        .child(chip(tr("Seguir"), "", move || app::keep_dictating(&keep)))
+                        .child(chip(tr("Descartar"), "Esc", move || app::drop_dictation(&drop))),
+                ),
+            )
+        }))
+        .child(when(dropped, move || {
+            let undo = a3.clone();
+            arrive(
+                motion::WORD,
+                motion::WORD_RISE,
+                0.0,
+                bubble(tr("Dictado cancelado"), chip(tr("Deshacer"), "", move || app::undo_drop(&undo))),
+            )
+        }))
+        .child(when(move || !asking() && !dropped(), move || rise(0.0, float(pill(a4.clone())))))
+}
+
+/// The dictation's pill and the light round it.
+fn pill(app: App) -> impl IntoElement {
+    let store = app.store;
     let bars = crate::ui::bars::animated(store);
     let recording = move || store.phase.get() == Phase::Recording;
-    // What the pill says instead of the time: the models loading, the text being made.
+    // What the pill says instead of the voice: the models loading, the text being made.
     let doing = move || -> Option<&'static str> {
         match (store.phase.get(), store.engine_state.get()) {
             (Phase::Recording, Some(VoiceState::Preparing)) => Some(tr("Cargando modelos…")),
@@ -111,24 +363,8 @@ pub fn overlay(app: App) -> impl IntoElement {
     let rotating = move || line.with(|l| l.is_some());
     // Where the text went, for a moment after it is in.
     let finished = move || if store.phase.get() == Phase::Idle { store.done.get() } else { None };
-    let seconds = signal(0_u64);
-    let a = app.clone();
-    set_interval(Duration::from_millis(500), move || {
-        if a.store.phase.get_untracked() == Phase::Recording {
-            let s = a.elapsed_ms() / 1000;
-            if seconds.get_untracked() != s {
-                seconds.set(s);
-            }
-        }
-    });
-    let clock = move || {
-        let s = seconds.get();
-        format!("{:02}:{:02}", s / 60, s % 60)
-    };
-    let hint = move || {
-        let keys = store.settings.with(|s| key_label(&s.shortcut));
-        trf("Esc o {} para terminar", &[&keys])
-    };
+    let keys = move || store.settings.with(|s| key_label(s.dictate_keys()));
+    let (drop, end) = (app.clone(), app.clone());
 
     let pill = view()
         .flex_row()
@@ -136,18 +372,22 @@ pub fn overlay(app: App) -> impl IntoElement {
         .gap(px(10.0))
         .w(px(PILL_W))
         .h(px(PILL_H))
-        .pl(px((PILL_H - MARK) / 2.0))
+        .pl(move || px(if recording() { 4.0 } else { (PILL_H - MARK) / 2.0 }))
         .pr(move || if recording() { px(4.0) } else { px(14.0) })
         .rounded(px(PILL_H / 2.0))
         .bg(move || tok("widget"))
         .border_1()
         .border_color(move || tok("widget-border"))
         .shadow_lg()
-        // Always there, so the pill says whose it is.
-        .child(widget_mark(MARK))
+        // Tiro's mark while the text is made and after; while dictating, the × that drops it.
+        .child(when(move || !recording(), || widget_mark(MARK)))
+        .child(when(recording, move || {
+            let drop = drop.clone();
+            round(icons::CLOSE, tr("Descartar"), || tr("Descartar · Esc").to_string(), move || app::ask_drop(&drop))
+        }))
         // The voice while there is one; once it ends, what is being done takes its place.
         .child(when(move || doing().is_none() && finished().is_none(), move || {
-            dot_matrix(bars, 5, 2.5, 2.0, || Dots::Widget)
+            view().flex_1().items_center().child(dot_matrix(bars, 5, 2.5, 2.0, || Dots::Widget))
         }))
         .child(when(
             move || doing().is_some() && !rotating(),
@@ -203,62 +443,10 @@ pub fn overlay(app: App) -> impl IntoElement {
                 .flex_1()
             },
         ))
-        .child(when(
-            move || recording() && doing().is_none(),
-            move || {
-                text(clock)
-                    .font_family(MONO)
-                    .text_size(px(11.0))
-                    .text_color(move || tok("widget-muted"))
-                    .flex_1()
-            },
-        ))
+        // The check that ends it: its text goes on to be made.
         .child(when(recording, move || {
-            let a = app.clone();
-            // The keys that also end it, shown while the pointer rests on the button.
-            view()
-                .tooltip(
-                    tooltip().delay(250.0).child(
-                        view()
-                            .px(px(10.0))
-                            .py(px(5.0))
-                            .rounded(px(8.0))
-                            .bg(move || tok("widget"))
-                            .border_1()
-                            .border_color(move || tok("widget-border"))
-                            .child(
-                                text(move || hint())
-                                    .font_family(MONO)
-                                    .text_size(px(11.0))
-                                    .text_color(move || tok("widget-muted")),
-                            ),
-                    ),
-                )
-                .child(
-                    button()
-                        .on_press(move || app::stop(&a))
-                        .accessibility_label(tr("Terminar"))
-                        .cursor_pointer()
-                        .w(px(24.0))
-                        .h(px(24.0))
-                        .rounded(px(12.0))
-                        .hit_slop(4.0)
-                        .items_center()
-                        .justify_center()
-                        .bg(move || tok("widget-button"))
-                        .transition_all()
-                        .duration(motion::FAST)
-                        .ease_out()
-                        .hover(|s| s.bg(tok("widget-button-hover")).scale(1.08))
-                        .active(|s| s.scale(0.92))
-                        .child(
-                            view()
-                                .w(px(7.0))
-                                .h(px(7.0))
-                                .rounded(px(1.75))
-                                .bg(move || tok("widget-fg")),
-                        ),
-                )
+            let end = end.clone();
+            round(icons::CHECK, tr("Terminar"), move || crate::lang::trf("Terminar · {}", &[&keys()]), move || app::stop(&end))
         }));
 
     // The light that runs round the pill's edge, drawn over its border and outside it, where
@@ -273,7 +461,7 @@ pub fn overlay(app: App) -> impl IntoElement {
             None
         }
     });
-    let pill = view()
+    view()
         .on_layout(move |b: &Bounds<Points>| {
             let s = (b.size.width.0, b.size.height.0);
             if size.get_untracked() != s {
@@ -281,42 +469,7 @@ pub fn overlay(app: App) -> impl IntoElement {
             }
         })
         .child(pill)
-        .child(light);
-
-    // At the bottom of the screen the widget stands on its bottom.
-    view()
-        .w(px(WIDTH))
-        .h(move || px(if shows_text() { TALL } else { HEIGHT }))
-        .items_center()
-        .gap(px(6.0))
-        .pb(px(16.0))
-        .child(view().flex_1())
-        .child(when(
-            move || store.notice.with(|n| n.is_some()),
-            move || {
-                rise(
-                    0.0,
-                    view()
-                        .px(px(12.0))
-                        .py(px(5.0))
-                        .rounded(px(10.0))
-                        .bg(move || tok("widget"))
-                        .border_1()
-                        .border_color(move || tok("widget-border"))
-                        .child(
-                            text(move || store.notice.get().unwrap_or_default())
-                                .font_family(MONO)
-                                .text_size(px(11.5))
-                                .text_color(move || tok("widget-fg")),
-                        ),
-                )
-            },
-        ))
-        .child(when(
-            move || store.live.with(|(settled, open)| !settled.is_empty() || !open.is_empty()),
-            move || rise(0.0, live_text(store)),
-        ))
-        .child(rise(0.0, float(pill)))
+        .child(light)
 }
 
 /// A word of the live text: its place among the words heard, and whether it is settled.
