@@ -807,20 +807,9 @@ fn the_audio_is_kept_only_when_the_final_pass_fails() {
 }
 
 #[test]
-fn a_dictated_change_gives_the_model_s_text_or_none() {
-    let flag = std::sync::atomic::AtomicBool::new(true);
-    let never = || false;
-    let mut p = FixedPolisher::new(Ok("<texto>Nos vemos el jueves.</texto>".into()));
-    let out = tiro_engine::pipeline::edit_guarded(&mut p, "Nos vemos el martes.", "cambia martes por jueves", &flag, &never);
-    assert_eq!(out.as_deref(), Some("Nos vemos el jueves."));
-    let mut same = FixedPolisher::new(Ok("Nos vemos el martes.".into()));
-    assert_eq!(tiro_engine::pipeline::edit_guarded(&mut same, "Nos vemos el martes.", "nada", &flag, &never), None);
-}
-
-#[test]
 fn each_question_says_which_part_of_its_instructions_every_text_shares() {
     use tiro_engine::improve::Tier;
-    use tiro_engine::polish::{system_fixed, EDIT};
+    use tiro_engine::polish::system_fixed;
     let flag = AtomicBool::new(false);
     let mut polisher = FixedPolisher::new(Ok("Revisa el archivo de configuración.".into()));
     let calls = polisher.calls();
@@ -833,13 +822,10 @@ fn each_question_says_which_part_of_its_instructions_every_text_shares() {
         &flag,
         &|| false,
     );
-    tiro_engine::pipeline::edit_guarded(&mut polisher, "Nos vemos el martes.", "cambia martes por jueves", &flag, &|| false);
     let calls = calls.lock().unwrap();
     // A dictation: the instructions and the form; the language comes after them.
     assert_eq!(calls[0].system[..calls[0].fixed], system_fixed(Tier::Short, false, true));
     assert!(calls[0].system[calls[0].fixed..].starts_with("El mensaje está en"));
-    // A change: nothing in its instructions depends on the text.
-    assert_eq!(&calls[1].system[..calls[1].fixed], EDIT);
 }
 
 #[test]

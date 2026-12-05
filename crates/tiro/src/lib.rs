@@ -1,5 +1,5 @@
 //! Tiro: local dictation. The root declares the app's windows (the dashboard, which is the
-//! first run until that is finished, the floating bars, the review), the tray and the
+//! first run until that is finished, the floating bars), the tray and the
 //! shortcut; `app` holds what they share.
 
 pub mod app;
@@ -50,7 +50,7 @@ const TRAY_ICON: &str = concat!(
 
 /// Where the widget floats: centred near the bottom of the primary display, at rest.
 fn overlay_position() -> WindowPosition {
-    match ui::overlay::frame(ui::overlay::REST_W, ui::overlay::REST_H, false) {
+    match ui::overlay::frame(ui::overlay::REST_W, ui::overlay::REST_H) {
         Some(f) => WindowPosition::At(point(f.x.unwrap_or_default(), f.y.unwrap_or_default())),
         None => WindowPosition::Center,
     }
@@ -93,7 +93,6 @@ pub fn App() -> impl IntoElement {
                 Some("--toggle") => app::toggle(&cli, false),
                 Some("--cancel") => app::cancel(&cli),
                 Some("--paste-last") => app::paste_last(&cli),
-                Some("--edit") => app::edit_selection(&cli),
                 Some(login::ARG) => {}
                 _ => store.dashboard.set(true),
             }
@@ -142,10 +141,7 @@ pub fn App() -> impl IntoElement {
     notice_attrs.activate = Some(false);
     let n = app.clone();
 
-    let mut review_attrs = WindowAttributes::default();
-    review_attrs.close_on_blur = Some(false);
-    review_attrs.activate = Some(true);
-    let (d, r1, r2, o) = (app.clone(), app.clone(), app.clone(), app.clone());
+    let (d, o) = (app.clone(), app.clone());
     // The overlay takes clicks (its buttons) but never the focus, so the app the text goes to
     // keeps it.
     let mut overlay_attrs = WindowAttributes::default();
@@ -187,8 +183,6 @@ pub fn App() -> impl IntoElement {
                         && store.shortcut_ok.get() != Some(false);
                     (ready && !(dictating && sandbox))
                         || (dictating && !sandbox)
-                        // The change heard over a review, while it is made.
-                        || store.editing.get()
                         || ((store.notice.with(|n| n.is_some()) || store.done.get().is_some())
                             && !store.dashboard.get())
                 })
@@ -212,26 +206,6 @@ pub fn App() -> impl IntoElement {
                 .content(move || {
                     let n = n.clone();
                     ui::in_language(store, move || ui::notice::notice(n.clone()))
-                }),
-        )
-        .child(
-            window()
-                .id("review")
-                .kind(WindowKind::Popup)
-                .title("Tiro")
-                .default_size(size(px(ui::review::WIDTH), px(ui::review::HEIGHT)))
-                .default_position(WindowPosition::Center)
-                .attributes(review_attrs)
-                .open(move || store.phase.get() == Phase::Review || store.editing.get())
-                .on_open_change(move |e| {
-                    let reviewing = r1.store.phase.get_untracked() == Phase::Review || r1.store.editing.get_untracked();
-                    if !e.open && reviewing {
-                        app::review(&r1, app::Review::Discard);
-                    }
-                })
-                .content(move || {
-                    let r2 = r2.clone();
-                    ui::in_language(store, move || ui::review::review(r2.clone()))
                 }),
         )
 }

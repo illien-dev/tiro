@@ -64,8 +64,6 @@ pub struct Settings {
     pub prepare_on_open: bool,
     /// The first run (`ui::setup`) was finished.
     pub first_run_done: bool,
-    /// Show the text for a confirmation before inserting it; off: insert it at once.
-    pub confirm: bool,
     /// Holding the shortcut dictates until it is released; a short press still toggles.
     pub hold: bool,
     /// Seconds of silence after speech that end the dictation by themselves; 0 never.
@@ -84,22 +82,17 @@ pub struct Settings {
     pub dictionary: String,
     /// Texts by a spoken trigger, one per line: `disparador => texto` (`\n` is a line break).
     pub snippets: String,
-    /// Words the owner put right in the review, as (heard, written), offered for the
-    /// dictionary.
-    pub suggestions: Vec<(String, String)>,
     /// A short sound when a dictation starts and when it stops.
     pub sounds: bool,
     /// Mute the speakers while dictating.
     pub mute: bool,
     /// Days a dictation stays in the history; 0 keeps them all.
     pub keep_days: u32,
-    /// A program of the owner's that every text goes through before it is shown: the text
-    /// on its input, the text to use on its output.
+    /// A program of the owner's that every text goes through before it is inserted: the
+    /// text on its input, the text to use on its output.
     pub hook: String,
     /// What changes for one app, one per line: `Code: sin pulir, enter`.
     pub apps: String,
-    /// A shortcut that changes by voice the text selected in the app in front.
-    pub edit_shortcut: bool,
     /// Light or dark. The floating widget wears the other one, to stand out on both.
     pub look: Look,
     /// The text heard so far, up to three lines over the floating widget while dictating.
@@ -172,9 +165,9 @@ impl Settings {
     /// These settings as they are for the app whose program is `exe` and whose window's
     /// class is `class`. A terminal Tiro knows ([`terminal_keys`]) brings its paste keys;
     /// then the app's line of `apps` names what differs (`sin pulir`, `limpio`,
-    /// `con formato`, `enter`, `sin enter`, `revisar`, `sin revisar`, `terminal`,
-    /// `sin terminal`, `ctrl+v`, `ctrl+shift+v`, `shift+insert`; in English `raw`, `clean`,
-    /// `formatted`, `no enter`, `review`, `no review`, `no terminal`).
+    /// `con formato`, `enter`, `sin enter`, `terminal`, `sin terminal`, `ctrl+v`,
+    /// `ctrl+shift+v`, `shift+insert`; in English `raw`, `clean`, `formatted`, `no enter`,
+    /// `no terminal`).
     pub fn for_app(&self, exe: Option<&str>, class: Option<&str>) -> Settings {
         let mut s = self.clone();
         if let Some(keys) = terminal_keys(exe, class) {
@@ -191,8 +184,6 @@ impl Settings {
                     "con formato" | "formato" | "formatted" => s.polish = Polish::Format,
                     "enter" => s.auto_submit = true,
                     "sin enter" | "no enter" => s.auto_submit = false,
-                    "revisar" | "review" => s.confirm = true,
-                    "sin revisar" | "no review" => s.confirm = false,
                     "terminal" => s.terminal = true,
                     "sin terminal" | "no terminal" => s.terminal = false,
                     "ctrl+v" => s.paste_keys = PasteKeys::CtrlV,
@@ -205,13 +196,6 @@ impl Settings {
         s
     }
 }
-
-/// The shortcut that changes the selected text by voice.
-pub const EDIT_KEYS: &str = if cfg!(target_os = "macos") {
-    "ctrl+alt+cmd+e"
-} else {
-    "ctrl+alt+shift+e"
-};
 
 /// The shortcut that pastes the last dictation again.
 pub const PASTE_LAST_KEYS: &str = if cfg!(target_os = "macos") {
@@ -245,7 +229,6 @@ impl Default for Settings {
             polish_keep_warm_min: 5,
             prepare_on_open: true,
             first_run_done: false,
-            confirm: true,
             hold: true,
             auto_stop_s: 0,
             raw_shortcut: true,
@@ -255,13 +238,11 @@ impl Default for Settings {
             paste_keys: PasteKeys::CtrlV,
             dictionary: String::new(),
             snippets: String::new(),
-            suggestions: Vec::new(),
             sounds: false,
             mute: false,
             keep_days: 0,
             hook: String::new(),
             apps: String::new(),
-            edit_shortcut: true,
             look: Look::System,
             live_text: true,
             best_quality: false,

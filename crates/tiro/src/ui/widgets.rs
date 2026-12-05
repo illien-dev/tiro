@@ -301,12 +301,11 @@ pub fn rec_dot(widget: bool) -> impl IntoElement {
 /// column's edge comes in by its opacity, so a column grows without steps. One canvas,
 /// drawn again when the levels move. In silence a slow wave of light runs along the centre
 /// row, natively. On the floating widget the dots take the widget's colours, the other
-/// look's; while a change is dictated, the lit ones take the colour of editing.
+/// look's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dots {
     App,
     Widget,
-    Edit,
 }
 
 /// The matrix of dots above, in the colours `look` names.
@@ -339,7 +338,6 @@ pub fn dot_matrix(
         let (on, dim, off) = match look() {
             Dots::App => (color(tok("dot-on")), color(tok("dot-dim")), color(tok("dot-off"))),
             Dots::Widget => (color(tok("widget-dot-on")), color(tok("widget-dot-dim")), color(tok("widget-dot-off"))),
-            Dots::Edit => (color(tok("widget-edit")), color(tok("widget-edit-dim")), color(tok("widget-dot-off"))),
         };
         let mut p = Painter::new();
         for col in 0..cols {
@@ -456,7 +454,6 @@ pub mod icons {
     /// An arrow turning back, and one going on: undo and redo.
     pub const UNDO: &str = "M8 8h7.5a4.5 4.5 0 0 1 0 9H11M11 5L8 8l3 3";
     pub const REDO: &str = "M16 8H8.5a4.5 4.5 0 0 0 0 9H13M13 5l3 3-3 3";
-    pub const PENCIL: &str = "M15.5 4.5l4 4L8 20H4v-4z";
 }
 
 /// A shortcut written small in a key cap, beside what it does (`Ctrl ↵`). On the primary

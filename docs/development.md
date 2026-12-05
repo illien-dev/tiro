@@ -63,7 +63,7 @@ Antivirus programs such as Kaspersky ask the owner, each time `tiro-engine.exe` 
 ## Structure
 
 - `crates/tiro-engine`: the process that listens to the microphone, transcribes with transcribe.cpp and cleans up with `llama-server`. It talks to the app over stdin and stdout, one JSON object per line, and closes itself after a few minutes without use to free the memory of the models.
-- `crates/tiro`: the app, written in Rust with [NSH](https://nsh.dev). It runs the tray, the shortcut, the floating indicator, the review, the dashboard, the history (`history.jsonl`) and the settings (`settings.json`).
+- `crates/tiro`: the app, written in Rust with [NSH](https://nsh.dev). It runs the tray, the shortcut, the floating indicator, the dashboard, the history (`history.jsonl`) and the settings (`settings.json`).
 - `docs/superpowers/specs` and `docs/superpowers/plans`: the design and the plans.
 - `docs/reports`: the model tests the choices rest on.
 

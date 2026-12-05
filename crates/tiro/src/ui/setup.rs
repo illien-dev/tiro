@@ -580,7 +580,7 @@ fn shortcut(app: App) -> impl IntoElement {
                             .bg(move || theme().muted)
                             .child(text("Esc").font_family(MONO).text_size(px(12.0)).text_color(move || theme().foreground)),
                     )
-                    .child(note(tr("termina el dictado; con el texto en revisión, lo descarta."))),
+                    .child(note(tr("termina el dictado."))),
             ),
         foot(store.setup, view(), onward(store.setup)),
     )
@@ -632,7 +632,7 @@ fn tag(shape: &'static str, name: &'static str, lit: bool) -> impl IntoElement {
 
 fn words(app: App) -> impl IntoElement {
     let store = app.store;
-    let (a, b, c, d) = (app.clone(), app.clone(), app.clone(), app.clone());
+    let (a, c, d) = (app.clone(), app.clone(), app.clone());
     let polish = computed(move || store.settings.with(|s| s.polish));
     let mode = move |p: Polish, name: &'static str, about: &'static str| {
         let a = a.clone();
@@ -741,12 +741,6 @@ fn words(app: App) -> impl IntoElement {
                 "«Tal cual» no descarga el modelo de pulido: {} menos. Se puede cambiar después, también por aplicación.",
                 &[&setup::gb(setup::size(VoicePart::Polish))],
             )))
-            .child(check(
-                tr("Enseñarme el texto antes de insertarlo"),
-                tr("Ctrl+Enter lo inserta, Esc lo descarta. Sin esto, se pega al terminar."),
-                move || store.settings.with(|s| s.confirm),
-                move || app::change_settings(&b, |s| s.confirm = !s.confirm),
-            ))
             .child(live_text(d))
             // Asked only of an account that can: an administrator's, not running as one.
             .when(crate::elevate::can_elevate(), |v| {

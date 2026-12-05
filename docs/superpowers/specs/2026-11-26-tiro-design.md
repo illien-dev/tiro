@@ -161,7 +161,7 @@ CI matrix details.
   already a dependency.
 - **Review keys are global** while the review shows (`Ctrl/Cmd+Enter` insert, `Esc`
   discard): the review window floats without taking the keyboard from the target app, so
-  the paste lands where the owner was typing.
+  the paste lands where the owner was typing. Superseded: there is no review, see below.
 - **Alt is masked when the shortcut fires:** releasing Alt after Ctrl+Alt sends the app in
   front (Notepad, browsers) to its menu bar and the paste is lost. Releasing and pressing
   Ctrl again while Alt is down cancels that (measured with UI Automation on Notepad); neutral
@@ -170,6 +170,7 @@ CI matrix details.
 - **Escape ends the dictation** (its text goes on to the review or the insertion) and
   discards during the review; the overlay has a stop button (it takes clicks, never the
   focus) whose tooltip names the keys (Esc and the shortcut set). A setting turns the review off to insert at once.
+  Superseded: the text is always inserted at once, see below.
 - **Insert waits for the target:** the review closing lets the system activate another
   window; the paste goes only after the target is back in front, else the text is copied.
   The review shows where the text will go.
@@ -225,7 +226,7 @@ except the last item; the spoken text rules are pure and tested (`voice.rs`, `te
   back only if its sequence number shows nobody copied since; the paste waits for the
   modifiers to be released; the desktop and the taskbar are no target (the text is copied).
 - **Review:** a button swaps the polished text and the one as heard; the history copies
-  either.
+  either. Superseded: the review is gone, the history still copies either.
 - **Driven from outside:** `tiro --toggle`, `--cancel` and `--paste-last` reach the running
   app through the second-launch message, for a pedal or a mouse button.
 - **Engine:** a dictation with no speech whose every sample stayed under -80 dBFS ends with
@@ -243,7 +244,7 @@ The rest of the list that fits the scope. The dictionary no longer goes to the e
   guard compares the answer with the text, since a change is what was asked: the review shows
   it and "Deshacer cambio" brings the text back. The session leaves `Review` while the change
   is dictated; `store.editing` keeps the review window open. Measured on this machine with
-  Gemma 4 E4B warm: about 0.2 s per change.
+  Gemma 4 E4B warm: about 0.2 s per change. Superseded: removed with the review, see below.
 - **The selection of another app** (`Ctrl+Alt+Shift+E`, `tiro --edit`): the selection is
   copied, opens in the review, the dictation that follows is the change, and Insert pastes
   over the selection.
@@ -339,8 +340,10 @@ Measured in `docs/reports/2026-12-cpu-speed.md`, on four laptop-like cores: a di
 - **A stop while the polish server starts** no longer holds the final pass: it runs, its text
   is sent, and the polish follows when the server is up (`Pipeline::stop_awaiting_polisher`).
 - **Threads**: the CPUs the process may use (its affinity counted), 16 at most, for the
-  final pass and the polish; 8 at most for the live stream. More threads than CPUs made the
-  final pass ten times slower.
+  polish; for the final pass two CPUs fewer (one fewer under eight CPUs, none under four),
+  and 8 at most of those for the live stream. More threads than CPUs made the final pass
+  ten times slower, and so did another program at work on a CPU the speech models counted
+  on: the CPUs left are for it.
 - **Runtimes**: transcribe.cpp 0.5.2 (the models are mapped from their files: 1.6 GB less of
   the worker's own memory) and llama.cpp b12904 (it reads a prompt 65 % faster on a CPU).
   `tools/fetch-runtimes` writes `runtime/pins`; `dev-install` and `package` fetch and copy
@@ -485,3 +488,22 @@ breaks in a real terminal (the cut is tested, the paste is not).
 
 Pasting is keys to whatever the program inside shows: a Codex that asks at its start whether
 to update takes the text's Enter as "yes" (it happened while measuring).
+
+## No review (2026-12-05)
+
+The owner found the review not worth its place: the floating widget is the only window a
+dictation shows, and the text is pasted as soon as it ends. Gone with the review:
+
+- **The review window** (`ui/review.rs`), its keys (`Ctrl/Cmd+Enter`, `Ctrl+Shift+C`,
+  `Ctrl+Z`/`Ctrl+Shift+Z`), the swap to the text as heard, and `Phase::Review`: a dictation
+  goes from `Finishing` to `Idle`. Escape is held only while recording.
+- **Changes dictated over a text:** `voice::edit`, the played change (`ui/change.rs`,
+  `voice::changes`), `Changes`, the selection shortcut (`Ctrl+Alt+Shift+E`, `tiro --edit`),
+  and in the engine `Polish { instruction }`, `pipeline::edit_guarded` and `polish::EDIT`.
+  `Polish` itself stays, for a text said elsewhere.
+- **Words learnt from the review** (`voice::correction`, `settings.suggestions`).
+- **Settings:** `confirm`, `edit_shortcut` and `suggestions` are no longer read; the words
+  `revisar`, `sin revisar`, `review` and `no review` in a per-app line are ignored.
+
+The owner's program still has its say: the text is pasted when it answers (at most 5 s), into
+the window and with the settings the dictation started with, even if another begins meanwhile.

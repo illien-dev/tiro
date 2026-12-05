@@ -131,7 +131,7 @@ fn state(s: VoiceState) -> Msg {
 }
 
 #[test]
-fn a_dictation_goes_from_the_shortcut_to_the_review() {
+fn a_dictation_goes_from_the_shortcut_to_its_text() {
     let mut s = Session::default();
     let start = s.toggle(Polish::Format, false).unwrap();
     assert!(matches!(start, Command::Start { polish: true, format: true, utterance: 1, .. }));
@@ -152,9 +152,7 @@ fn a_dictation_goes_from_the_shortcut_to_the_review() {
             polished: Some("Hola, ¿qué tal?".into())
         })
     );
-    assert_eq!(s.phase, Phase::Review);
-    assert_eq!(s.toggle(Polish::Format, false), None);
-    s.reviewed();
+    // The text goes in at once: the next press starts another dictation.
     assert_eq!(s.phase, Phase::Idle);
 }
 
@@ -181,7 +179,7 @@ fn a_microphone_that_sends_nothing_is_said_so() {
 }
 
 #[test]
-fn nothing_said_ends_without_a_review() {
+fn nothing_said_ends_without_a_text() {
     let mut s = Session::default();
     s.toggle(Polish::Clean, false);
     s.toggle(Polish::Clean, false);
@@ -242,7 +240,7 @@ fn the_live_text_keeps_what_may_still_change_apart() {
 }
 
 #[test]
-fn the_sandbox_never_reviews() {
+fn the_sandbox_ends_idle_too() {
     let mut s = Session::default();
     s.toggle(Polish::Clean, true);
     s.toggle(Polish::Clean, true);
@@ -357,7 +355,6 @@ fn the_client_talks_to_the_engine_and_starts_it_again_after_it_exits() {
             }),
             "round {round}"
         );
-        session.reviewed();
         // The engine ends (its keep-warm time ran out): the next dictation starts it again.
         engine.shutdown();
     }
@@ -652,28 +649,6 @@ fn a_download_stopped_keeps_showing_how_far_it_got() {
     // Another part coming is the news.
     assert_eq!(tiro::setup::coming(at(Polish, 0, 0), at(Speech, 600, 1300)), at(Polish, 0, 0));
     assert_eq!(tiro::setup::coming(None, None), None);
-}
-
-#[test]
-fn the_changes_to_a_review_go_back_and_forth_and_a_new_one_drops_what_was_ahead() {
-    use tiro::dictation::Changes;
-    let mut c = Changes::default();
-    assert!(!c.can_undo() && !c.can_redo());
-    assert_eq!(c.undo("a".into()), None);
-    c.made("a".into());
-    c.made("b".into());
-    // Shown now: "c". Back twice, forward once.
-    assert_eq!(c.undo("c".into()).as_deref(), Some("b"));
-    assert_eq!(c.undo("b".into()).as_deref(), Some("a"));
-    assert!(!c.can_undo() && c.can_redo());
-    assert_eq!(c.redo("a".into()).as_deref(), Some("b"));
-    assert!(c.can_undo() && c.can_redo());
-    // A new change from "b" (typed by hand meanwhile: "b2") drops "c".
-    c.made("b2".into());
-    assert!(!c.can_redo());
-    assert_eq!(c.undo("d".into()).as_deref(), Some("b2"));
-    c.clear();
-    assert!(!c.can_undo() && !c.can_redo());
 }
 
 #[test]

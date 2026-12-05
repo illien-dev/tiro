@@ -91,11 +91,10 @@ fn the_steps_follow_one_another_and_keep_each_choice() -> Result<(), String> {
     assert!(app.shows("Tachado: lo que Tiro quita."));
     app.press("label:Con formato")?;
     app.wait_for("1. El plazo.")?;
-    app.press("label:Enseñarme el texto antes de insertarlo")?;
     app.press("Atrás")?;
     app.wait_for("El atajo para dictar")?;
     let s = settings(&home);
-    assert!(s.mute && s.hold == tiro::settings::CAPS_LOCK && !s.confirm);
+    assert!(s.mute && s.hold == tiro::settings::CAPS_LOCK);
     let shortcut = tiro::settings::SHORTCUTS[if tiro::settings::CAPS_LOCK { 0 } else { 1 }];
     assert_eq!((s.shortcut.as_str(), s.polish), (shortcut, tiro::settings::Polish::Format));
     assert!(!s.first_run_done);
