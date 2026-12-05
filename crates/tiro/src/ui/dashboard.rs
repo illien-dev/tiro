@@ -8,7 +8,7 @@ use crate::dictation::Phase;
 use crate::history::Dictation;
 use crate::setup;
 use crate::update;
-use crate::settings::{DEFAULT_SHORTCUT, EDIT_KEYS, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
+use crate::settings::{CAPS_LOCK, DEFAULT_SHORTCUT, EDIT_KEYS, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
 use crate::ui::widgets::{
     MONO, Dots, Variant, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
     segmented, status_dot, toggle, tok,
@@ -289,7 +289,7 @@ fn stage(app: App) -> impl IntoElement {
     let (a, b) = (app.clone(), app.clone());
     let busy = move || store.sandbox.get() && store.phase.get() != Phase::Idle;
     let listening = move || store.sandbox.get() && store.phase.get() == Phase::Recording;
-    let (keys, hold) = store.settings.with_untracked(|s| (key_label(&s.shortcut), s.hold));
+    let (keys, hold) = store.settings.with_untracked(|s| (key_label(s.dictate_keys()), s.hold));
     view()
         .flex_row()
         .flex_wrap()
@@ -330,7 +330,9 @@ fn stage(app: App) -> impl IntoElement {
                         .items_center()
                         .gap(px(8.0))
                         .child(keycaps(&keys))
-                        .child(note(if hold {
+                        .child(note(if CAPS_LOCK {
+                            tr("dos veces para empezar y una para terminar, o mantenlo pulsado")
+                        } else if hold {
                             tr("una vez para empezar y otra para terminar, o mantenlo pulsado")
                         } else {
                             tr("una vez para empezar y otra para terminar")
@@ -477,7 +479,7 @@ fn skill(
 fn skills(store: Store, section: Signal<Section>) -> impl IntoElement {
     let go = move |s: Section| move || section.set(s);
     let line = || view().flex_row().flex_wrap().gap(px(12.0));
-    let keys = store.settings.with_untracked(|s| key_label(&s.shortcut));
+    let keys = store.settings.with_untracked(|s| key_label(s.dictate_keys()));
     view()
         .gap(px(12.0))
         .child(
@@ -560,7 +562,7 @@ fn shortcuts(store: Store) -> impl IntoElement {
             )
             .child(keycaps(keys))
     };
-    let (keys, paste, edit) = store.settings.with_untracked(|s| (key_label(&s.shortcut), s.paste_last, s.edit_shortcut));
+    let (keys, paste, edit) = store.settings.with_untracked(|s| (key_label(s.dictate_keys()), s.paste_last, s.edit_shortcut));
     view()
         .flex_row()
         .flex_wrap()
@@ -1372,13 +1374,23 @@ fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
                 tr("Dictado"),
                 view()
                     .gap(px(14.0))
-                    .child(row(
-                        tr("Atajo"),
-                        tr("Pulsa una vez para empezar y otra para terminar, o mantenlo pulsado mientras hablas."),
-                        segmented(shortcuts, current_shortcut, move |k: &'static str| {
-                            app::change_settings(&a1, |s| s.shortcut = k.to_string())
-                        }),
-                    ))
+                    .child(when(|| CAPS_LOCK, move || {
+                        row(
+                            tr("Atajo"),
+                            tr("Toca dos veces para empezar y una para terminar, o mantenlo pulsado mientras hablas. Las mayúsculas no cambian."),
+                            label(move || store.settings.with(|s| key_label(s.dictate_keys()))),
+                        )
+                    }))
+                    .child(when(|| !CAPS_LOCK, move || {
+                        let (a1, shortcuts) = (a1.clone(), shortcuts.clone());
+                        row(
+                            tr("Atajo"),
+                            tr("Pulsa una vez para empezar y otra para terminar, o mantenlo pulsado mientras hablas."),
+                            segmented(shortcuts, current_shortcut, move |k: &'static str| {
+                                app::change_settings(&a1, |s| s.shortcut = k.to_string())
+                            }),
+                        )
+                    }))
                     .child(when(move || store.shortcut_ok.get() == Some(false), || {
                         note(tr("Ese atajo ya lo usa otra aplicación; elige otro."))
                     }))
@@ -1398,13 +1410,16 @@ fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
                             app::change_settings(&a7, |s| s.confirm = !s.confirm)
                         }),
                     ))
-                    .child(row(
-                        tr("Mantener para hablar"),
-                        tr("Mantén el atajo pulsado y suéltalo al terminar. Un toque corto sigue empezando y terminando."),
-                        toggle(move || store.settings.with(|s| s.hold), move || {
-                            app::change_settings(&b1, |s| s.hold = !s.hold)
-                        }),
-                    ))
+                    .child(when(|| !CAPS_LOCK, move || {
+                        let b1 = b1.clone();
+                        row(
+                            tr("Mantener para hablar"),
+                            tr("Mantén el atajo pulsado y suéltalo al terminar. Un toque corto sigue empezando y terminando."),
+                            toggle(move || store.settings.with(|s| s.hold), move || {
+                                app::change_settings(&b1, |s| s.hold = !s.hold)
+                            }),
+                        )
+                    }))
                     .child(row(
                         tr("Terminar al callar"),
                         tr("El dictado termina solo tras ese silencio, sin pulsar nada."),
@@ -1421,7 +1436,7 @@ fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
                             .flex_row()
                             .items_center()
                             .gap(px(10.0))
-                            .child(label(move || store.settings.with(|s| key_label(&s.raw_keys()))))
+                            .child(label(move || store.settings.with(|s| key_label(&s.raw_dictate_keys()))))
                             .child(toggle(move || store.settings.with(|s| s.raw_shortcut), move || {
                                 app::change_settings(&b3, |s| s.raw_shortcut = !s.raw_shortcut)
                             })),

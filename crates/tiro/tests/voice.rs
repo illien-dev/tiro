@@ -244,6 +244,9 @@ fn the_raw_shortcut_is_the_main_one_with_one_more_modifier() {
     assert_eq!(s.raw_keys(), "ctrl+alt+shift+space");
     s.shortcut = "ctrl+shift+f12".into();
     assert_eq!(s.raw_keys(), "ctrl+shift+alt+f12");
+    // Where Caps Lock dictates, Shift with it dictates without the polish.
+    let raw = if tiro::settings::CAPS_LOCK { "shift+capslock" } else { "ctrl+shift+alt+f12" };
+    assert_eq!(s.raw_dictate_keys(), raw);
 }
 
 fn joined(pieces: &[tiro::voice::Piece]) -> String {

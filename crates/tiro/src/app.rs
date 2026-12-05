@@ -8,7 +8,8 @@ use crate::engine::{Engine, Launch, Msg};
 use crate::history::{Dictation, History};
 use crate::insert::{self, Inserted, Key, Target};
 use crate::paths;
-use crate::settings::{Look, Polish, Settings, EDIT_KEYS, PASTE_LAST_KEYS};
+use crate::caps::{self, Caps};
+use crate::settings::{Look, Polish, Settings, CAPS_LOCK, EDIT_KEYS, PASTE_LAST_KEYS};
 use crate::setup::{self, Step};
 use crate::sound::{self, Cue};
 use crate::voice::{self, Said};
@@ -133,6 +134,10 @@ pub struct Store {
     pub prompt: Signal<bool>,
     /// The restart into a newer version is under way: Tiro is closing.
     pub installing: Signal<bool>,
+    /// Escape was pressed once while dictating: the widget asks whether to drop it.
+    pub asking: Signal<bool>,
+    /// A dictation was just dropped: the widget says so, with a button that takes it back.
+    pub dropped: Signal<bool>,
 }
 
 /// The download going on: its process, to end it, and whether it was ended on purpose.
@@ -193,16 +198,15 @@ pub struct Core {
     pub(crate) watch: crate::update::Watch,
     /// The lines the widget shows while a long polish runs, in the order they come.
     pub(crate) deck: RefCell<crate::ui::phrases::Deck>,
+    /// Caps Lock's taps and holds ([`crate::caps`]).
+    caps: RefCell<Caps>,
+    /// The dictation going on was dropped: its text is still made, to be taken back.
+    dropping: Cell<bool>,
+    /// The text of the dropped dictation, kept while it can still be taken back.
+    dropped: RefCell<Option<Outcome>>,
 }
 
 pub type App = Rc<Core>;
-
-impl Core {
-    /// How long the dictation going on has lasted.
-    pub fn elapsed_ms(&self) -> u64 {
-        now_ms().saturating_sub(self.started_at.get())
-    }
-}
 
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -277,6 +281,8 @@ pub fn start() -> App {
         releases: signal(Vec::new()),
         prompt: signal(false),
         installing: signal(false),
+        asking: signal(false),
+        dropped: signal(false),
     };
     let app = Rc::new(Core {
         store,
@@ -304,6 +310,9 @@ pub fn start() -> App {
         meter_seq: Cell::new(0),
         watch: Default::default(),
         deck: Default::default(),
+        caps: Default::default(),
+        dropping: Cell::new(false),
+        dropped: RefCell::new(None),
     });
     check_models(&app);
     prune(&app);
@@ -627,6 +636,7 @@ fn handle(app: &App, msg: Msg) {
             return;
         }
         Msg::Event(Event::Level { .. }) => return,
+        Msg::Caps { down, shift } => return on_caps(app, *down, *shift),
         Msg::Meter(id, bands) => {
             let ours = app.meter.borrow().as_ref().is_some_and(|(m, _)| m == id);
             if ours && s.phase.get_untracked() == Phase::Idle {
@@ -732,7 +742,11 @@ fn handle(app: &App, msg: Msg) {
             && voice::ends_dictation(&session.live())
     };
     if let Some(outcome) = outcome {
-        finish(app, outcome);
+        if app.dropping.get() {
+            keep_dropped(app, outcome);
+        } else {
+            finish(app, outcome);
+        }
     }
     if said_stop {
         // "Fin del dictado": the shortcut's second press, said.
@@ -1193,15 +1207,108 @@ pub(crate) fn flash(app: &App, text: &str) {
     });
 }
 
-/// Escape: ends the dictation (as the shortcut does, so its text goes on to be inserted, or
-/// the change dictated over a review applied), or discards the text under review, unless a
-/// change to it is still being made or shown.
+/// Escape: while dictating, asks first whether to drop the dictation and drops it when
+/// pressed again; a change dictated over a review it applies, as the shortcut does. During
+/// the review it discards the text under review, unless a change to it is still being made
+/// or shown.
 fn escape(app: &App) {
-    match app.store.phase.get_untracked() {
-        Phase::Recording => toggle(app, false),
+    let s = &app.store;
+    match s.phase.get_untracked() {
+        Phase::Recording if app.edit.borrow().is_some() => toggle(app, false),
+        Phase::Recording if s.asking.get_untracked() => drop_dictation(app),
+        Phase::Recording => s.asking.set(true),
         Phase::Review if !locked(app) => review(app, Review::Discard),
         _ => {}
     }
+}
+
+/// The widget's ×: asks whether to drop the dictation, as Escape does.
+pub fn ask_drop(app: &App) {
+    if app.store.phase.get_untracked() == Phase::Recording {
+        app.store.asking.set(true);
+    }
+}
+
+/// The question's "keep dictating".
+pub fn keep_dictating(app: &App) {
+    app.store.asking.set(false);
+}
+
+/// How long the dropped dictation can be taken back.
+const UNDO_FOR: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Drops the dictation going on. Its text is still made, without a sound, and kept for a
+/// few seconds in case the owner takes it back ([`undo_drop`]); then it goes to the history,
+/// marked as cancelled. In the first run's box it is dropped at once.
+pub fn drop_dictation(app: &App) {
+    let s = &app.store;
+    s.asking.set(false);
+    if s.phase.get_untracked() != Phase::Recording {
+        return;
+    }
+    if s.sandbox.get_untracked() {
+        return cancel(app);
+    }
+    app.dropping.set(true);
+    s.dropped.set(true);
+    let command = app.session.borrow_mut().toggle(Polish::Off, false);
+    if let Some(command) = command {
+        let _ = app.engine.borrow_mut().send(&command);
+    }
+    sync_phase(app);
+    let a = app.clone();
+    later(app, UNDO_FOR, move || {
+        if !a.store.dropped.get_untracked() {
+            return;
+        }
+        a.store.dropped.set(false);
+        if let Some(outcome) = a.dropped.borrow_mut().take() {
+            a.dropping.set(false);
+            forget(&a, outcome);
+        }
+    });
+}
+
+/// The text of a dropped dictation is made: kept while it can be taken back, to the history
+/// after.
+fn keep_dropped(app: &App, outcome: Outcome) {
+    app.session.borrow_mut().reviewed();
+    if app.store.dropped.get_untracked() && matches!(outcome, Outcome::Ready { .. }) {
+        *app.dropped.borrow_mut() = Some(outcome);
+    } else {
+        app.dropping.set(false);
+        forget(app, outcome);
+    }
+}
+
+/// A dropped dictation's text goes to the history, marked as cancelled, and nowhere else.
+fn forget(app: &App, outcome: Outcome) {
+    app.target.take();
+    match outcome {
+        Outcome::Ready { heard, polished } => {
+            save(app, heard, polished, true);
+        }
+        Outcome::Failed { partial, .. } if !partial.is_empty() => {
+            save(app, partial, None, true);
+        }
+        _ => {}
+    }
+}
+
+/// "Deshacer": the dropped dictation goes on as if it had been ended: its text is inserted,
+/// or shown for review, as soon as it is made.
+pub fn undo_drop(app: &App) {
+    let s = &app.store;
+    if !s.dropped.get_untracked() {
+        return;
+    }
+    s.dropped.set(false);
+    app.dropping.set(false);
+    if let Some(outcome) = app.dropped.borrow_mut().take() {
+        app.session.borrow_mut().open_review();
+        finish(app, outcome);
+    }
+    sync_phase(app);
 }
 
 /// The overlay's stop button: as the shortcut.
@@ -1249,6 +1356,9 @@ fn sync_phase(app: &App) {
     if s.live.with_untracked(|l| *l != live) {
         s.live.set(live);
     }
+    if phase != Phase::Recording && s.asking.get_untracked() {
+        s.asking.set(false);
+    }
     if was != phase {
         s.phase.set(phase);
         if phase != Phase::Recording {
@@ -1256,7 +1366,7 @@ fn sync_phase(app: &App) {
         }
         if was == Phase::Recording {
             sound::unmute();
-            if phase == Phase::Finishing && app.active.borrow().sounds {
+            if phase == Phase::Finishing && app.active.borrow().sounds && !app.dropping.get() {
                 sound::play(Cue::Stop);
             }
         }
@@ -1453,18 +1563,23 @@ pub fn register_shortcut(app: &App) {
         unregister_global_shortcut(&keys);
     }
     let st = app.store.settings.get_untracked();
+    let ok = app.store.shortcut_ok;
+    if CAPS_LOCK {
+        ok.set(Some(caps::enable(sender(app), true)));
+    }
     let dictates = |keys: String, raw: bool| {
         let a = app.clone();
         let held = keys.clone();
         app.shortcuts.borrow_mut().push(keys.clone());
         register_global_shortcut(&keys, move || pressed(&a, &held, raw))
     };
-    let taken = dictates(st.shortcut.clone(), false);
-    let ok = app.store.shortcut_ok;
-    ok.set(None);
-    spawn(async move { ok.set(Some(taken.await)) });
-    if st.raw_shortcut && !st.raw_keys().is_empty() {
-        let _ = dictates(st.raw_keys(), true);
+    if !CAPS_LOCK {
+        let taken = dictates(st.shortcut.clone(), false);
+        ok.set(None);
+        spawn(async move { ok.set(Some(taken.await)) });
+        if st.raw_shortcut && !st.raw_keys().is_empty() {
+            let _ = dictates(st.raw_keys(), true);
+        }
     }
     if st.paste_last {
         let a = app.clone();
@@ -1505,6 +1620,46 @@ fn pressed(app: &App, keys: &str, raw: bool) {
     if was_idle && recording && app.store.settings.with_untracked(|s| s.hold) {
         app.holding.set(true);
         watch_release(app.clone(), keys.to_string(), now_ms());
+    }
+}
+
+/// Caps Lock went down or up ([`crate::caps`]).
+fn on_caps(app: &App, down: bool, shift: bool) {
+    let recording = app.store.phase.get_untracked() == Phase::Recording;
+    let out = if down {
+        app.caps.borrow_mut().down(shift, recording)
+    } else {
+        app.caps.borrow_mut().up(recording)
+    };
+    caps_out(app, out);
+}
+
+/// Does what Caps Lock asked for.
+fn caps_out(app: &App, out: caps::Out) {
+    let s = &app.store;
+    match out {
+        caps::Out::Nothing => {}
+        caps::Out::Tap => caps::tap(),
+        caps::Out::Wait(seq, ms) => {
+            let a = app.clone();
+            later(app, std::time::Duration::from_millis(ms), move || {
+                let out = a.caps.borrow_mut().expire(seq);
+                caps_out(&a, out);
+            });
+        }
+        caps::Out::Start { raw, hold } => {
+            let raw = raw && s.settings.with_untracked(|st| st.raw_shortcut);
+            // In the first run's last step the text goes to its box, not to a window.
+            let sandbox = s.trying.get_untracked() && s.dashboard.get_untracked();
+            dictate(app, sandbox, raw);
+            if hold && s.phase.get_untracked() == Phase::Recording {
+                app.holding.set(true);
+            }
+        }
+        caps::Out::Stop => {
+            app.holding.set(false);
+            stop(app);
+        }
     }
 }
 

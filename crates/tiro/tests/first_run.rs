@@ -76,10 +76,15 @@ fn the_steps_follow_one_another_and_keep_each_choice() -> Result<(), String> {
     app.press("label:Silenciar los altavoces mientras dicto")?;
     app.press("Continuar")?;
     app.wait_for("El atajo para dictar")?;
-    assert!(app.shows("Espacio") && !app.shows("Shift"));
-    app.press("Cambiar")?;
-    app.wait_for("Shift")?;
-    app.press("label:Mantenerlo pulsado también dicta")?;
+    if tiro::settings::CAPS_LOCK {
+        // Caps Lock dictates: there is nothing to change, and holding it always dictates.
+        assert!(app.shows("Bloq Mayús") && !app.shows("Cambiar"));
+    } else {
+        assert!(app.shows("Espacio") && !app.shows("Shift"));
+        app.press("Cambiar")?;
+        app.wait_for("Shift")?;
+        app.press("label:Mantenerlo pulsado también dicta")?;
+    }
     app.press("Continuar")?;
     app.wait_for("¿Qué hace Tiro con lo que dices?")?;
     // Clean is the default: what Tiro takes out is struck through.
@@ -90,8 +95,9 @@ fn the_steps_follow_one_another_and_keep_each_choice() -> Result<(), String> {
     app.press("Atrás")?;
     app.wait_for("El atajo para dictar")?;
     let s = settings(&home);
-    assert!(s.mute && !s.hold && !s.confirm);
-    assert_eq!((s.shortcut.as_str(), s.polish), (tiro::settings::SHORTCUTS[1], tiro::settings::Polish::Format));
+    assert!(s.mute && s.hold == tiro::settings::CAPS_LOCK && !s.confirm);
+    let shortcut = tiro::settings::SHORTCUTS[if tiro::settings::CAPS_LOCK { 0 } else { 1 }];
+    assert_eq!((s.shortcut.as_str(), s.polish), (shortcut, tiro::settings::Polish::Format));
     assert!(!s.first_run_done);
     Ok(())
 }

@@ -663,7 +663,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         // The floating indicator, the review and the tray.
         "Cargando modelos…" => "Loading models…",
         "Puliendo…" => "Polishing…",
-        "Esc o {} para terminar" => "Esc or {} to finish",
         "SIN PULIR" => "UNPOLISHED",
         "LIMPIO" => "CLEAN",
         "CON FORMATO" => "FORMATTED",
@@ -850,6 +849,17 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Instalando la versión nueva" => "Installing the new version",
         "No hace falta hacer nada. Tus ajustes, tu vocabulario y tus modelos se quedan." => "Nothing to do. Your settings, your vocabulary and your models stay.",
         "No se pudo instalar la versión nueva. La que tenías sigue aquí." => "The new version could not be installed. The one you had is still here.",
+        // Caps Lock, and the widget at rest and while dictating.
+        "Bloq Mayús" => "Caps Lock",
+        "¿Descartar el dictado?" => "Discard the dictation?",
+        "Seguir" => "Keep going",
+        "Dictado cancelado" => "Dictation cancelled",
+        "Descartar · Esc" => "Discard · Esc",
+        "Terminar · {}" => "Finish · {}",
+        "dos veces para empezar y una para terminar, o mantenlo pulsado" => "twice to start and once to finish, or hold it down",
+        "Toca dos veces para empezar y una para terminar, o mantenlo pulsado mientras hablas. Las mayúsculas no cambian." => "Tap twice to start and once to finish, or hold it down while you speak. Capitals stay as they were.",
+        "Funciona desde cualquier ventana. Tócalo dos veces para empezar y una para terminar, o mantenlo pulsado mientras hablas. Las mayúsculas no cambian." => "Works from any window. Tap it twice to start and once to finish, or hold it down while you speak. Capitals stay as they were.",
+        "dos veces y di una frase. Tócalo una vez para terminar." => "twice and say a sentence. Tap it once to finish.",
         _ => es,
     }
 }

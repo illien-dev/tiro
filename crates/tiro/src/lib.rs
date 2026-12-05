@@ -3,6 +3,7 @@
 //! shortcut; `app` holds what they share.
 
 pub mod app;
+pub mod caps;
 pub mod dictation;
 pub mod elevate;
 pub mod engine;
@@ -47,9 +48,9 @@ const TRAY_ICON: &str = concat!(
     include_str!("../assets/tray.svg")
 );
 
-/// Where the bars float: centred near the bottom of the primary display.
+/// Where the widget floats: centred near the bottom of the primary display, at rest.
 fn overlay_position() -> WindowPosition {
-    match ui::overlay::frame(ui::overlay::HEIGHT, false) {
+    match ui::overlay::frame(ui::overlay::REST_W, ui::overlay::REST_H, false) {
         Some(f) => WindowPosition::At(point(f.x.unwrap_or_default(), f.y.unwrap_or_default())),
         None => WindowPosition::Center,
     }
@@ -145,8 +146,8 @@ pub fn App() -> impl IntoElement {
     review_attrs.close_on_blur = Some(false);
     review_attrs.activate = Some(true);
     let (d, r1, r2, o) = (app.clone(), app.clone(), app.clone(), app.clone());
-    // The overlay takes clicks (its stop button) but never the focus, so the app the text
-    // goes to keeps it.
+    // The overlay takes clicks (its buttons) but never the focus, so the app the text goes to
+    // keeps it.
     let mut overlay_attrs = WindowAttributes::default();
     overlay_attrs.pointer_events = Some(nsh_core::desktop::WindowPointerEvents::Auto);
     overlay_attrs.focusable = Some(false);
@@ -174,12 +175,18 @@ pub fn App() -> impl IntoElement {
             window()
                 .id("overlay")
                 .kind(WindowKind::Overlay)
-                .default_size(size(px(ui::overlay::WIDTH), px(ui::overlay::HEIGHT)))
+                .default_size(size(px(ui::overlay::REST_W), px(ui::overlay::REST_H)))
                 .default_position(overlay_position())
                 .open(move || {
                     let phase = store.phase.get();
                     let sandbox = store.sandbox.get();
-                    (matches!(phase, Phase::Recording | Phase::Finishing) && !sandbox)
+                    let dictating = matches!(phase, Phase::Recording | Phase::Finishing);
+                    // At rest, always there once Tiro can dictate: it says Tiro is ready.
+                    let ready = store.speech_installed.get()
+                        && store.settings.with(|s| s.first_run_done)
+                        && store.shortcut_ok.get() != Some(false);
+                    (ready && !(dictating && sandbox))
+                        || (dictating && !sandbox)
                         // The change heard over a review, while it is made.
                         || store.editing.get()
                         || ((store.notice.with(|n| n.is_some()) || store.done.get().is_some())

@@ -6,7 +6,7 @@
 use crate::lang::{Lang, SPOKEN, tr, trf};
 use crate::app::{self, App, Store};
 use crate::dictation::Phase;
-use crate::settings::{Look, Polish};
+use crate::settings::{CAPS_LOCK, Look, Polish};
 use crate::setup::{self, Step};
 use crate::ui::widgets::{
     MONO, Dots, big_keys, check, dot_matrix, icon, icons, key_label, label, mark, PAGE_W, meter_bar, motion, note, pick, spinner,
@@ -510,7 +510,11 @@ fn shortcut(app: App) -> impl IntoElement {
     page(
         Step::Shortcut,
         tr("El atajo para dictar"),
-        tr("Funciona desde cualquier ventana. Púlsalo una vez para empezar y otra para terminar."),
+        if CAPS_LOCK {
+            tr("Funciona desde cualquier ventana. Tócalo dos veces para empezar y una para terminar, o mantenlo pulsado mientras hablas. Las mayúsculas no cambian.")
+        } else {
+            tr("Funciona desde cualquier ventana. Púlsalo una vez para empezar y otra para terminar.")
+        },
         view()
             .max_w(px(580.0))
             .gap(px(16.0))
@@ -526,20 +530,26 @@ fn shortcut(app: App) -> impl IntoElement {
                     .border_1()
                     .border_color(move || theme().border)
                     .bg(move || theme().card)
-                    .child(view().flex_1().min_w(px(240.0)).child(big_keys(move || store.settings.with(|s| key_label(&s.shortcut)))))
-                    .child(go(tr("Cambiar"), false, || true, move || {
-                        app::change_settings(&a, |s| s.shortcut = setup::next_shortcut(&s.shortcut).to_string())
+                    .child(view().flex_1().min_w(px(240.0)).child(big_keys(move || store.settings.with(|s| key_label(s.dictate_keys())))))
+                    .child(when(|| !CAPS_LOCK, move || {
+                        let a = a.clone();
+                        go(tr("Cambiar"), false, || true, move || {
+                            app::change_settings(&a, |s| s.shortcut = setup::next_shortcut(&s.shortcut).to_string())
+                        })
                     })),
             )
             .child(when(move || store.shortcut_ok.get() == Some(false), || {
                 text(tr("Ese atajo ya lo usa otra aplicación: cámbialo.")).text_size(px(13.0)).text_color(move || tok("warn"))
             }))
-            .child(check(
-                tr("Mantenerlo pulsado también dicta"),
-                tr("Hablas mientras lo sostienes y sueltas para terminar."),
-                move || store.settings.with(|s| s.hold),
-                move || app::change_settings(&b, |s| s.hold = !s.hold),
-            ))
+            .child(when(|| !CAPS_LOCK, move || {
+                let b = b.clone();
+                check(
+                    tr("Mantenerlo pulsado también dicta"),
+                    tr("Hablas mientras lo sostienes y sueltas para terminar."),
+                    move || store.settings.with(|s| s.hold),
+                    move || app::change_settings(&b, |s| s.hold = !s.hold),
+                )
+            }))
             .child(field(
                 tr("Terminar solo tras un silencio"),
                 pick(
@@ -1257,8 +1267,12 @@ fn ready(app: App) -> impl IntoElement {
                     .items_center()
                     .gap(px(8.0))
                     .child(note(tr("Pulsa")))
-                    .child(big_keys(move || store.settings.with(|s| key_label(&s.shortcut))))
-                    .child(note(tr("y di una frase. Vuelve a pulsarlo para terminar."))),
+                    .child(big_keys(move || store.settings.with(|s| key_label(s.dictate_keys()))))
+                    .child(note(if CAPS_LOCK {
+                        tr("dos veces y di una frase. Tócalo una vez para terminar.")
+                    } else {
+                        tr("y di una frase. Vuelve a pulsarlo para terminar.")
+                    })),
             )
             .child(field(
                 tr("Tu primer dictado"),

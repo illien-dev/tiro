@@ -62,7 +62,7 @@ pub fn review(app: App) -> impl IntoElement {
     });
     let playing = move || frame.with(|f| f.is_some());
 
-    let voice_keys = move || store.settings.with(|s| key_label(&s.shortcut));
+    let voice_keys = move || store.settings.with(|s| key_label(s.dictate_keys()));
     let header = view()
         .flex_row()
         .items_center()

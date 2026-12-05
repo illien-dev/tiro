@@ -19,6 +19,8 @@ pub enum Msg {
     /// The microphone test of that number ended by itself: the microphone did not open, or
     /// was lost.
     MeterEnded(u64),
+    /// Caps Lock went down or up, taken by the hook ([`crate::caps`]); `shift` was held.
+    Caps { down: bool, shift: bool },
 }
 
 /// How to start the engine.
