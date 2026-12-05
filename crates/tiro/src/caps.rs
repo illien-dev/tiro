@@ -130,7 +130,10 @@ mod sys {
     static TX: OnceLock<Sender<Msg>> = OnceLock::new();
     /// Caps Lock dictates: off, the hook lets every key by.
     pub static ON: AtomicBool = AtomicBool::new(false);
-    /// A Caps Lock that went down with Ctrl, Alt or Win is the system's, up to its release.
+    /// Caps Lock is down: the keyboard's repeats are the same press.
+    static HELD: AtomicBool = AtomicBool::new(false);
+    /// The press down now went down with Ctrl, Alt or Win: it is the system's, up to its
+    /// release, whatever is held while it repeats.
     static PASSING: AtomicBool = AtomicBool::new(false);
 
     fn down(vk: u16) -> bool {
@@ -148,14 +151,14 @@ mod sys {
                 let msg = wparam as u32;
                 let pressed = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
                 let released = msg == WM_KEYUP || msg == WM_SYSKEYUP;
-                if pressed && [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].into_iter().any(down) {
-                    PASSING.store(true, Ordering::Relaxed);
+                if pressed && !HELD.swap(true, Ordering::Relaxed) {
+                    let chord = [VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN].into_iter().any(down);
+                    PASSING.store(chord, Ordering::Relaxed);
                 }
-                if PASSING.load(Ordering::Relaxed) {
-                    if released {
-                        PASSING.store(false, Ordering::Relaxed);
-                    }
-                } else if pressed || released {
+                if released {
+                    HELD.store(false, Ordering::Relaxed);
+                }
+                if !PASSING.load(Ordering::Relaxed) && (pressed || released) {
                     if let Some(tx) = TX.get() {
                         let _ = tx.send(Msg::Caps { down: pressed, shift: down(VK_SHIFT) });
                     }

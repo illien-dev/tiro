@@ -204,6 +204,8 @@ pub struct Core {
     dropping: Cell<bool>,
     /// The text of the dropped dictation, kept while it can still be taken back.
     dropped: RefCell<Option<Outcome>>,
+    /// Counts the drops, so the wait of one is not taken for another's.
+    drop_seq: Cell<u64>,
 }
 
 pub type App = Rc<Core>;
@@ -313,6 +315,7 @@ pub fn start() -> App {
         caps: Default::default(),
         dropping: Cell::new(false),
         dropped: RefCell::new(None),
+        drop_seq: Cell::new(0),
     });
     check_models(&app);
     prune(&app);
@@ -593,6 +596,8 @@ fn dictate(app: &App, sandbox: bool, raw: bool) {
     let command = app.session.borrow_mut().toggle(polish, sandbox);
     let Some(command) = command else { return };
     if matches!(command, tiro_engine::wire::Command::Start { .. }) {
+        // A new dictation: the one dropped before can no longer be taken back.
+        settle_drop(app);
         app.started_at.set(now_ms());
         app.spoke.set(false);
         s.notice.set(None);
@@ -1251,6 +1256,8 @@ pub fn drop_dictation(app: &App) {
     }
     app.dropping.set(true);
     s.dropped.set(true);
+    let seq = app.drop_seq.get() + 1;
+    app.drop_seq.set(seq);
     let command = app.session.borrow_mut().toggle(Polish::Off, false);
     if let Some(command) = command {
         let _ = app.engine.borrow_mut().send(&command);
@@ -1258,25 +1265,32 @@ pub fn drop_dictation(app: &App) {
     sync_phase(app);
     let a = app.clone();
     later(app, UNDO_FOR, move || {
-        if !a.store.dropped.get_untracked() {
-            return;
-        }
-        a.store.dropped.set(false);
-        if let Some(outcome) = a.dropped.borrow_mut().take() {
-            a.dropping.set(false);
-            forget(&a, outcome);
+        if a.drop_seq.get() == seq {
+            settle_drop(&a);
         }
     });
+}
+
+/// The dropped dictation can no longer be taken back: its text, if made, goes to the
+/// history; if not, it goes there once it is.
+fn settle_drop(app: &App) {
+    if app.store.dropped.get_untracked() {
+        app.store.dropped.set(false);
+    }
+    let parked = app.dropped.borrow_mut().take();
+    if let Some(outcome) = parked {
+        forget(app, outcome);
+    }
 }
 
 /// The text of a dropped dictation is made: kept while it can be taken back, to the history
 /// after.
 fn keep_dropped(app: &App, outcome: Outcome) {
     app.session.borrow_mut().reviewed();
+    app.dropping.set(false);
     if app.store.dropped.get_untracked() && matches!(outcome, Outcome::Ready { .. }) {
         *app.dropped.borrow_mut() = Some(outcome);
     } else {
-        app.dropping.set(false);
         forget(app, outcome);
     }
 }
