@@ -755,7 +755,6 @@ fn a_text_said_elsewhere_is_polished_behind_the_dictations_guard() {
         request: 1,
         text: "um hello there big world".into(),
         project: None,
-        instruction: None,
         typed: false,
     });
     assert_eq!(polished(&mut w, 1).as_deref(), Some(answer));
@@ -764,7 +763,6 @@ fn a_text_said_elsewhere_is_polished_behind_the_dictations_guard() {
         request: 2,
         text: "can you check why the build is failing on windows".into(),
         project: None,
-        instruction: None,
         typed: false,
     });
     assert_eq!(polished(&mut w, 2), None);
@@ -777,7 +775,6 @@ fn a_text_said_elsewhere_stands_without_a_polish_model() {
         request: 7,
         text: "hello world".into(),
         project: None,
-        instruction: None,
         typed: false,
     });
     assert_eq!(polished(&mut w, 7), None);
@@ -798,7 +795,6 @@ fn the_pcs_next_dictation_does_not_wait_behind_a_phones_polish() {
             request,
             text: text.into(),
             project: None,
-            instruction: None,
             typed: false,
         });
     }
@@ -836,7 +832,6 @@ fn a_text_said_elsewhere_waits_for_the_dictation_and_does_not_cut_its_polish() {
         request: 1,
         text: text.into(),
         project: None,
-        instruction: None,
         typed: false,
     });
     w.send(Command::Stop);

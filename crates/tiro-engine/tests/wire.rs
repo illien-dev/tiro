@@ -34,7 +34,6 @@ fn a_polish_and_its_answer_round_trip() {
             text: "hola".into(),
             project: None,
             typed: false,
-            instruction: None,
         }
     );
     // A text written by hand says so.

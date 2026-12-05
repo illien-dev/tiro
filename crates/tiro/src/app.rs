@@ -2,13 +2,13 @@
 //! here runs on NSH's engine thread; blocking work goes to `blocking`.
 
 use crate::lang::{tr, trf};
-use crate::dictation::{Changes, Outcome, Phase, Session};
+use crate::dictation::{Outcome, Phase, Session};
 use crate::elevate;
 use crate::engine::{Engine, Launch, Msg};
 use crate::history::{Dictation, History};
 use crate::insert::{self, Inserted, Key, Target};
 use crate::paths;
-use crate::settings::{Look, Polish, Settings, EDIT_KEYS, PASTE_LAST_KEYS};
+use crate::settings::{Look, Polish, Settings, PASTE_LAST_KEYS};
 use crate::setup::{self, Step};
 use crate::sound::{self, Cue};
 use crate::voice::{self, Said};
@@ -66,25 +66,8 @@ pub struct Store {
     /// What the widget shows of the text heard, settled and still changing: empty unless a
     /// dictation runs and the settings want it shown.
     pub live: Signal<(String, String)>,
-    /// The text in the review window, editable.
-    pub review: Signal<String>,
-    /// The review's other text: the one without the polish, or the polished one while the
-    /// first is shown. `None` when the polish changed nothing, and after a dictated change.
-    pub review_other: Signal<Option<String>>,
-    /// What the review's button to the other text says: "Sin pulir", "Pulido".
-    pub review_swap: Signal<&'static str>,
-    /// A change to the text under review is being dictated or made.
-    pub editing: Signal<bool>,
-    /// A change dictated over the text under review, before and after, while the review shows
-    /// where it fell; `None` once shown.
-    pub change: Signal<Option<(String, String)>>,
-    /// Whether a dictated change can be undone, or one undone made again.
-    pub can_undo: Signal<bool>,
-    pub can_redo: Signal<bool>,
     /// The history entry whose kept audio is being transcribed again.
     pub retrying: Signal<Option<u64>>,
-    /// The key pressed after inserting the text under review.
-    pub review_then: Signal<Option<Key>>,
     /// A short message under the bars (a failure), cleared after a while.
     pub notice: Signal<Option<String>>,
     /// Where the last text went, said in the pill with a check for a moment after it.
@@ -105,7 +88,7 @@ pub struct Store {
     pub shortcut_ok: Signal<Option<bool>>,
     pub launch_at_login: Signal<bool>,
     pub devices: Signal<Vec<String>>,
-    /// Where the text will go: the target window's title, for the review to show.
+    /// Where the text will go: the target window's title, for the dictation's terms.
     pub target_name: Signal<Option<String>>,
     /// The first run's step; the first run shows until the settings say it was finished.
     pub setup: Signal<Step>,
@@ -142,14 +125,6 @@ struct Installer {
     stopped: Arc<AtomicBool>,
 }
 
-/// A change dictated over the text under review.
-struct Edit {
-    /// The text it changes.
-    base: String,
-    /// The request the model was sent, once what was dictated is known.
-    request: Option<u64>,
-}
-
 /// What is not a signal: the engine, the session and the history.
 pub struct Core {
     pub store: Store,
@@ -158,11 +133,7 @@ pub struct Core {
     history: RefCell<History>,
     target: Cell<Option<Target>>,
     started_at: Cell<u64>,
-    /// The history entry the review shows.
-    reviewing: Cell<Option<u64>>,
-    /// The changes dictated over the text under review, to undo and redo.
-    changes: RefCell<Changes>,
-    /// The keys held for the dictation or the review going on ([`sync_phase`]).
+    /// The keys held for the dictation going on ([`sync_phase`]).
     registered: RefCell<Vec<&'static str>>,
     /// The shortcuts registered from the settings: to dictate, to dictate raw, to paste again.
     shortcuts: RefCell<Vec<String>>,
@@ -174,12 +145,8 @@ pub struct Core {
     /// The settings of the dictation going on: the owner's, as they are for the app the
     /// text goes to ([`Settings::for_app`]).
     active: RefCell<Settings>,
-    edit: RefCell<Option<Edit>>,
-    edit_seq: Cell<u64>,
-    /// The text as the review first showed it, to learn from what the owner changes.
-    shown: RefCell<String>,
-    /// The app root's owner: work started from a window that closes with it (the review's
-    /// Insert) runs under it, or it would be cancelled with the window.
+    /// The app root's owner: work started from a window that closes with it runs under it,
+    /// or it would be cancelled with the window.
     root: Owner,
     installer: RefCell<Option<Installer>>,
     /// The first run's downloads follow one another: when a part is done the next one starts.
@@ -239,15 +206,7 @@ pub fn start() -> App {
         sandbox: signal(false),
         bands: signal([0.0; BANDS]),
         live: signal((String::new(), String::new())),
-        review: signal(String::new()),
-        review_other: signal(None),
-        review_swap: signal("Sin pulir"),
-        editing: signal(false),
-        change: signal(None),
-        can_undo: signal(false),
-        can_redo: signal(false),
         retrying: signal(None),
-        review_then: signal(None),
         notice: signal(None),
         done: signal(None),
         sandbox_text: signal(String::new()),
@@ -285,17 +244,12 @@ pub fn start() -> App {
         history: RefCell::new(history),
         target: Cell::new(None),
         started_at: Cell::new(0),
-        reviewing: Cell::new(None),
-        changes: RefCell::new(Changes::default()),
         registered: RefCell::new(Vec::new()),
         shortcuts: RefCell::new(Vec::new()),
         holding: Cell::new(false),
         spoke: Cell::new(false),
         last_voice: Cell::new(0),
         active: RefCell::new(active),
-        edit: RefCell::new(None),
-        edit_seq: Cell::new(0),
-        shown: RefCell::new(String::new()),
         root: Owner::current(),
         installer: RefCell::new(None),
         chain: Cell::new(false),
@@ -544,21 +498,12 @@ pub fn toggle(app: &App, sandbox: bool) {
 fn dictate(app: &App, sandbox: bool, raw: bool) {
     let s = &app.store;
     let phase = app.session.borrow().phase;
-    let editing = app.edit.borrow().is_some();
-    if phase == Phase::Review {
-        // The shortcut over a text under review dictates a change to it.
-        if !editing {
-            start_edit(app);
-        }
-        return;
-    }
     if phase == Phase::Idle && !s.speech_installed.get_untracked() {
         s.dashboard.set(true);
         flash(app, tr("Faltan los modelos de voz: descárgalos en Tiro."));
         return;
     }
-    // A change dictated over a text keeps that text's target and settings.
-    if phase == Phase::Idle && !editing {
+    if phase == Phase::Idle {
         if !sandbox {
             let target = insert::remember();
             app.target.set(target);
@@ -576,7 +521,7 @@ fn dictate(app: &App, sandbox: bool, raw: bool) {
         let st = app.active.borrow();
         (st.polish, st.sounds, st.mute)
     };
-    let polish = if s.polish_installed.get_untracked() && !editing {
+    let polish = if s.polish_installed.get_untracked() {
         polish
     } else {
         Polish::Off
@@ -646,16 +591,7 @@ fn handle(app: &App, msg: Msg) {
             }
             return;
         }
-        Msg::Event(Event::Polished { request, text }) => {
-            let ours = app.edit.borrow().as_ref().is_some_and(|e| e.request == Some(*request));
-            if ours {
-                match text {
-                    Some(text) => apply_edit(app, text.clone()),
-                    None => end_edit(app, Some(tr("Ese cambio no se pudo aplicar."))),
-                }
-            }
-            return;
-        }
+        Msg::Event(Event::Polished { .. }) => return,
         Msg::Event(event @ Event::Update { .. }) => return crate::update::on_event(app, event),
         Msg::Event(Event::Install {
             part,
@@ -718,10 +654,6 @@ fn handle(app: &App, msg: Msg) {
     if !app.engine.borrow().is_current(&msg) {
         return;
     }
-    // The model that was making a change is gone with the engine.
-    if matches!(msg, Msg::Exited(_)) && app.edit.borrow().as_ref().is_some_and(|e| e.request.is_some()) {
-        end_edit(app, Some(tr("El motor de voz se detuvo.")));
-    }
     let outcome = app.session.borrow_mut().on(&msg);
     let said_stop = {
         let session = app.session.borrow();
@@ -782,129 +714,6 @@ fn stop_on_silence(app: &App, heard: &[f32; BANDS]) {
     }
 }
 
-/// The shortcut during the review: the next dictation is a change to the text shown ("hazlo
-/// más corto", "cambia martes por jueves"). The review stays open meanwhile.
-pub fn start_edit(app: &App) {
-    let s = &app.store;
-    if locked(app) || app.session.borrow().phase != Phase::Review {
-        return;
-    }
-    *app.edit.borrow_mut() = Some(Edit { base: s.review.get_untracked(), request: None });
-    s.editing.set(true);
-    app.session.borrow_mut().reviewed();
-    dictate(app, false, true);
-    if app.session.borrow().phase != Phase::Recording {
-        app.session.borrow_mut().open_review();
-        end_edit(app, None);
-        sync_phase(app);
-    }
-}
-
-/// The change was dictated: a simple one is made here, any other by the polish model.
-fn finish_edit(app: &App, outcome: Outcome) {
-    let Some(base) = app.edit.borrow().as_ref().map(|e| e.base.clone()) else { return };
-    let Outcome::Ready { heard, .. } = outcome else {
-        app.session.borrow_mut().open_review();
-        return end_edit(app, Some(tr("No se oyó el cambio.")));
-    };
-    let heard = voice::without_stop(&heard);
-    if let Some(text) = voice::edit(&base, &heard) {
-        return apply_edit(app, text);
-    }
-    if !app.store.polish_installed.get_untracked() {
-        return end_edit(app, Some(tr("Ese cambio necesita el modelo de pulido (Modelos).")));
-    }
-    let request = app.edit_seq.get() + 1;
-    app.edit_seq.set(request);
-    if let Some(edit) = app.edit.borrow_mut().as_mut() {
-        edit.request = Some(request);
-    }
-    let command = tiro_engine::wire::Command::Polish {
-        request,
-        text: base,
-        project: None,
-        typed: false,
-        instruction: Some(heard),
-    };
-    if app.engine.borrow_mut().send(&command).is_err() {
-        end_edit(app, Some(tr("No se pudo iniciar el motor de voz (tiro-engine).")));
-    }
-}
-
-/// Shows the changed text, and where it changed; the one before stays a press away (undo).
-fn apply_edit(app: &App, text: String) {
-    let s = &app.store;
-    let base = app.edit.borrow().as_ref().map(|e| e.base.clone());
-    if let Some(base) = base {
-        app.changes.borrow_mut().made(base.clone());
-        // The polish's other text no longer matches the one shown: undo takes its place.
-        s.review_other.set(None);
-        // What the owner types after this is compared with the changed text.
-        app.shown.borrow_mut().clone_from(&text);
-        s.change.set(Some((base, text.clone())));
-        s.review.set(text);
-    }
-    end_edit(app, None);
-    changed(app);
-}
-
-/// Steps back to the text before the last dictated change (`back`), or forward to the one
-/// undone last.
-pub fn step_change(app: &App, back: bool) {
-    if locked(app) || app.store.phase.get_untracked() != Phase::Review {
-        return;
-    }
-    let s = &app.store;
-    let shown = s.review.get_untracked();
-    let next = {
-        let mut changes = app.changes.borrow_mut();
-        if back { changes.undo(shown) } else { changes.redo(shown) }
-    };
-    if let Some(text) = next {
-        app.shown.borrow_mut().clone_from(&text);
-        s.review.set(text);
-        changed(app);
-    }
-}
-
-/// The undo and redo arrows, and their keys, follow the changes.
-fn changed(app: &App) {
-    let (back, ahead) = {
-        let c = app.changes.borrow();
-        (c.can_undo(), c.can_redo())
-    };
-    app.store.can_undo.set(back);
-    app.store.can_redo.set(ahead);
-    sync_phase(app);
-}
-
-/// A change is being dictated, made or shown: the review takes no other order meanwhile.
-pub fn locked(app: &App) -> bool {
-    app.edit.borrow().is_some() || app.store.change.with_untracked(|c| c.is_some())
-}
-
-fn end_edit(app: &App, notice: Option<&str>) {
-    app.edit.borrow_mut().take();
-    app.store.editing.set(false);
-    if let Some(notice) = notice {
-        flash(app, notice);
-    }
-}
-
-/// Puts `text` in the review: what will be inserted, its other form and the key after it.
-fn show(app: &App, id: Option<u64>, text: String, other: Option<String>, then: Option<Key>) {
-    let s = &app.store;
-    app.reviewing.set(id);
-    app.shown.borrow_mut().clone_from(&text);
-    s.review.set(text);
-    s.review_other.set(other);
-    s.review_swap.set("Sin pulir");
-    s.review_then.set(then);
-    s.change.set(None);
-    app.changes.borrow_mut().clear();
-    changed(app);
-}
-
 /// `st` as it is for the app `target` is: its program and its window's class say whether it
 /// is a terminal Tiro knows, and its line of the settings what differs in it.
 fn for_target(st: &Settings, target: Option<Target>) -> Settings {
@@ -926,38 +735,6 @@ fn tell(app: &App, done: Inserted) {
         ),
         Inserted::Failed => flash(app, tr("No se pudo copiar el texto.")),
     }
-}
-
-/// The shortcut that changes by voice the text selected in the app in front: the selection
-/// opens in the review and the dictation that follows is the change; Insert writes the
-/// result over the selection.
-pub fn edit_selection(app: &App) {
-    if app.session.borrow().phase != Phase::Idle {
-        return;
-    }
-    let target = insert::remember();
-    // The selection is taken with Ctrl+C, which in a terminal interrupts what runs there.
-    if app.store.settings.with_untracked(|st| for_target(st, target)).terminal {
-        return flash(app, tr("En una terminal no se puede cambiar la selección por voz."));
-    }
-    let a = app.clone();
-    app.root.run(move || spawn(async move {
-        let selected = blocking(move || insert::selection(target)).await.ok().flatten();
-        let Some(text) = selected else {
-            return flash(&a, tr("Selecciona primero el texto que quieres cambiar."));
-        };
-        if a.session.borrow().phase != Phase::Idle {
-            return;
-        }
-        let s = &a.store;
-        a.target.set(target);
-        s.target_name.set(target.and_then(insert::describe));
-        *a.active.borrow_mut() = s.settings.with_untracked(|st| for_target(st, target));
-        show(&a, None, text, None, None);
-        a.session.borrow_mut().open_review();
-        sync_phase(&a);
-        start_edit(&a);
-    }));
 }
 
 /// Moves the audio the engine kept of a dictation whose text could not be made beside the
@@ -1007,35 +784,7 @@ pub fn retry(app: &App, id: u64) {
     }));
 }
 
-/// A word the owner put right in the review is offered for the dictionary.
-fn learn(app: &App, used: &str) {
-    let found = voice::correction(&app.shown.borrow(), used);
-    if let Some(pair) = found {
-        change_settings(app, |st| {
-            if !st.suggestions.contains(&pair) {
-                st.suggestions.push(pair);
-                if st.suggestions.len() > 8 {
-                    st.suggestions.remove(0);
-                }
-            }
-        });
-    }
-}
-
-/// Takes a suggestion off the list, into the dictionary when `add`.
-pub fn settle_suggestion(app: &App, pair: &(String, String), add: bool) {
-    change_settings(app, |st| {
-        st.suggestions.retain(|p| p != pair);
-        if add {
-            st.dictionary = voice::teach(&st.dictionary, &pair.1, &pair.0);
-        }
-    });
-}
-
 fn finish(app: &App, outcome: Outcome) {
-    if app.edit.borrow().is_some() {
-        return finish_edit(app, outcome);
-    }
     let s = &app.store;
     let sandbox = s.sandbox.get_untracked();
     match outcome {
@@ -1046,13 +795,11 @@ fn finish(app: &App, outcome: Outcome) {
                 // Ctrl+Z, Ctrl+Y and Ctrl+A are other orders to what runs in a terminal.
                 Said::Order(key) if st.terminal && matches!(key, Key::Undo | Key::Redo | Key::SelectAll) => {
                     save(app, heard, None, false);
-                    app.session.borrow_mut().reviewed();
                     app.target.take();
                     flash(app, tr("Esa orden no se usa en una terminal."));
                 }
                 Said::Order(key) => {
                     save(app, heard, None, false);
-                    app.session.borrow_mut().reviewed();
                     let target = app.target.take();
                     let a = app.clone();
                     app.root.run(move || spawn(async move {
@@ -1064,21 +811,19 @@ fn finish(app: &App, outcome: Outcome) {
                         }
                     }));
                 }
-                Said::Text { text, then, .. } if sandbox => s.sandbox_text.set(match then {
+                Said::Text { text, then } if sandbox => s.sandbox_text.set(match then {
                     Some(key) => format!("{text} [{}]", key.name()),
                     None => text,
                 }),
-                Said::Text { text, raw, then } => {
+                Said::Text { text, then } => {
                     let id = save(app, heard, polished, false);
-                    show(app, Some(id), text.clone(), raw, then.or(st.auto_submit.then_some(Key::Enter)));
+                    let then = then.or(st.auto_submit.then_some(Key::Enter));
+                    let target = app.target.take();
                     let hook = st.hook.trim().to_string();
                     if hook.is_empty() {
-                        if !st.confirm {
-                            review(app, Review::Insert);
-                        }
-                        return;
+                        return put(app, id, text, target, then, &st);
                     }
-                    // The owner's program has its say; the text waits in the review meanwhile.
+                    // The owner's program has its say first; what it gives back is written.
                     let a = app.clone();
                     app.root.run(move || spawn(async move {
                         let input = text.clone();
@@ -1089,16 +834,7 @@ fn finish(app: &App, outcome: Outcome) {
                         .await
                         .ok()
                         .flatten();
-                        if a.reviewing.get() != Some(id) || a.store.review.with_untracked(|r| *r != text) {
-                            return;
-                        }
-                        if let Some(out) = out {
-                            a.shown.borrow_mut().clone_from(&out);
-                            a.store.review.set(out);
-                        }
-                        if !st.confirm {
-                            review(&a, Review::Insert);
-                        }
+                        put(&a, id, out.unwrap_or(text), target, then, &st);
                     }));
                 }
             }
@@ -1193,14 +929,10 @@ pub(crate) fn flash(app: &App, text: &str) {
     });
 }
 
-/// Escape: ends the dictation (as the shortcut does, so its text goes on to be inserted, or
-/// the change dictated over a review applied), or discards the text under review, unless a
-/// change to it is still being made or shown.
+/// Escape: ends the dictation, as the shortcut does, so its text goes on to be inserted.
 fn escape(app: &App) {
-    match app.store.phase.get_untracked() {
-        Phase::Recording => toggle(app, false),
-        Phase::Review if !locked(app) => review(app, Review::Discard),
-        _ => {}
+    if app.store.phase.get_untracked() == Phase::Recording {
+        toggle(app, false);
     }
 }
 
@@ -1211,31 +943,10 @@ pub fn stop(app: &App) {
     }
 }
 
-/// The keys held while they are needed: Escape while recording (stop) and during the review
-/// (discard); during the review Ctrl+Enter (Cmd+Enter) to insert, Ctrl+Shift+C to copy, and
-/// Ctrl+Z and Ctrl+Shift+Z to undo and redo a dictated change while there is one. They are
-/// global because the review window floats without taking the keyboard from the app the
-/// text goes to.
 const ESCAPE_KEYS: &str = "escape";
-const INSERT_KEYS: &str = "mod+enter";
-const COPY_KEYS: &str = "mod+shift+c";
-const UNDO_KEYS: &str = "mod+z";
-const REDO_KEYS: &str = "mod+shift+z";
 
-/// What each held key does.
-fn on_key(app: &App, keys: &str) {
-    match keys {
-        ESCAPE_KEYS => escape(app),
-        INSERT_KEYS => review(app, Review::Insert),
-        COPY_KEYS => review(app, Review::Copy),
-        UNDO_KEYS => step_change(app, true),
-        REDO_KEYS => step_change(app, false),
-        _ => {}
-    }
-}
-
-/// Copies the session's phase into the store, and holds the review's keys only while they
-/// are needed.
+/// Copies the session's phase into the store, and holds Escape while recording: global,
+/// since the widget never takes the keyboard from the app the text goes to.
 fn sync_phase(app: &App) {
     let phase = app.session.borrow().phase;
     let s = &app.store;
@@ -1262,42 +973,18 @@ fn sync_phase(app: &App) {
         }
     }
     let mut wanted = Vec::new();
-    if matches!(phase, Phase::Recording | Phase::Review) {
+    if phase == Phase::Recording {
         wanted.push(ESCAPE_KEYS);
-    }
-    if phase == Phase::Review {
-        wanted.extend([INSERT_KEYS, COPY_KEYS]);
-        // Ctrl+Z is the app's in front unless there is a change to undo.
-        if s.can_undo.get_untracked() {
-            wanted.push(UNDO_KEYS);
-        }
-        if s.can_redo.get_untracked() {
-            wanted.push(REDO_KEYS);
-        }
     }
     let mut held = app.registered.borrow_mut();
     for keys in held.iter().filter(|k| !wanted.contains(k)) {
         unregister_global_shortcut(keys);
     }
     for keys in wanted.iter().filter(|k| !held.contains(k)) {
-        let (a, keys) = (app.clone(), *keys);
-        let _ = register_global_shortcut(keys, move || on_key(&a, keys));
+        let a = app.clone();
+        let _ = register_global_shortcut(keys, move || escape(&a));
     }
     *held = wanted;
-}
-
-/// The review's button to its other text: the one without the polish; and back.
-pub fn swap_raw(app: &App) {
-    let s = &app.store;
-    if locked(app) {
-        return;
-    }
-    if let Some(other) = s.review_other.get_untracked() {
-        s.review_other.set(Some(s.review.get_untracked()));
-        app.shown.borrow_mut().clone_from(&other);
-        s.review.set(other);
-        s.review_swap.update(|label| *label = if *label == "Sin pulir" { "Pulido" } else { "Sin pulir" });
-    }
 }
 
 /// Pastes the last dictation again, where the owner is now: for when it went to the wrong
@@ -1319,71 +1006,22 @@ pub fn paste_last(app: &App) {
     }));
 }
 
-/// What the review window's buttons do.
-pub enum Review {
-    Insert,
-    Copy,
-    Discard,
-}
-
-pub fn review(app: &App, action: Review) {
-    let s = &app.store;
-    // Insert and Copy wait for a change being dictated, made or shown; closing does not.
-    if !matches!(action, Review::Discard) && locked(app) {
-        return;
-    }
-    s.change.set(None);
-    // A change being dictated or made ends with the review.
-    if app.edit.borrow_mut().take().is_some() {
-        s.editing.set(false);
-        let cancelled = app.session.borrow_mut().cancel();
-        if let Some((command, _)) = cancelled {
-            let _ = app.engine.borrow_mut().send(&command);
-        }
-    }
-    let text = s.review.get_untracked();
-    let id = app.reviewing.take();
-    app.session.borrow_mut().reviewed();
-    sync_phase(app);
-    if !matches!(action, Review::Discard) {
-        learn(app, &text);
-    }
-    match action {
-        Review::Discard => {
-            if let Some(id) = id {
-                let _ = app.history.borrow_mut().update(id, |d| d.cancelled = true);
-            }
-        }
-        Review::Copy => {
-            insert::copy(&text);
-            if let Some(id) = id {
-                let _ = app.history.borrow_mut().update(id, |d| d.used = Some(text.clone()));
-            }
-        }
-        Review::Insert => {
-            let target = app.target.take();
-            let a = app.clone();
-            let t = text.clone();
-            let then = s.review_then.get_untracked();
-            let (keys, terminal) = {
-                let st = app.active.borrow();
-                (st.paste_keys, st.terminal)
-            };
-            app.root.run(move || spawn(async move {
-                let done = blocking(move || insert::insert(target, &t, keys, then, terminal)).await;
-                let done = done.unwrap_or(Inserted::Failed);
-                if let Some(id) = id {
-                    let _ = a.history.borrow_mut().update(id, |d| {
-                        d.used = Some(text.clone());
-                        d.inserted = done == Inserted::Pasted;
-                    });
-                }
-                tell(&a, done);
-                refresh_history(&a);
-            }));
-        }
-    }
-    refresh_history(app);
+/// Writes `text` in `target`, the window the dictation started in, presses `then` after it,
+/// and says where it went.
+fn put(app: &App, id: u64, text: String, target: Option<Target>, then: Option<Key>, st: &Settings) {
+    let (keys, terminal) = (st.paste_keys, st.terminal);
+    let a = app.clone();
+    app.root.run(move || spawn(async move {
+        let t = text.clone();
+        let done = blocking(move || insert::insert(target, &t, keys, then, terminal)).await;
+        let done = done.unwrap_or(Inserted::Failed);
+        let _ = a.history.borrow_mut().update(id, |d| {
+            d.used = Some(text.clone());
+            d.inserted = done == Inserted::Pasted;
+        });
+        tell(&a, done);
+        refresh_history(&a);
+    }));
 }
 
 /// Turns the start as administrator on or off ([`crate::elevate`]): Windows asks the owner
@@ -1430,8 +1068,7 @@ pub fn change_settings(app: &App, f: impl FnOnce(&mut Settings)) {
     }
     let shortcuts_changed = next.shortcut != before.shortcut
         || next.raw_shortcut != before.raw_shortcut
-        || next.paste_last != before.paste_last
-        || next.edit_shortcut != before.edit_shortcut;
+        || next.paste_last != before.paste_last;
     let days_changed = next.keep_days != before.keep_days;
     if next.look != before.look {
         wear(next.look);
@@ -1474,14 +1111,6 @@ pub fn register_shortcut(app: &App) {
             paste_last(&a)
         });
     }
-    if st.edit_shortcut {
-        let a = app.clone();
-        app.shortcuts.borrow_mut().push(EDIT_KEYS.into());
-        let _ = register_global_shortcut(EDIT_KEYS, move || {
-            insert::mask_menu_key();
-            edit_selection(&a)
-        });
-    }
 }
 
 /// A shortcut that dictates was pressed. While it stays held past [`HOLD_MS`] the dictation
@@ -1492,12 +1121,7 @@ fn pressed(app: &App, keys: &str, raw: bool) {
     if app.holding.get() {
         return;
     }
-    // It starts a dictation, or over a text under review the dictation of a change to it.
-    let was_idle = match app.session.borrow().phase {
-        Phase::Idle => true,
-        Phase::Review => app.edit.borrow().is_none(),
-        _ => false,
-    };
+    let was_idle = app.session.borrow().phase == Phase::Idle;
     // In the first run's last step the text goes to its box, not to a window.
     let sandbox = app.store.trying.get_untracked() && app.store.dashboard.get_untracked();
     dictate(app, sandbox, raw);

@@ -86,11 +86,10 @@ fn the_steps_follow_one_another_and_keep_each_choice() -> Result<(), String> {
     assert!(app.shows("Tachado: lo que Tiro quita."));
     app.press("label:Con formato")?;
     app.wait_for("1. El plazo.")?;
-    app.press("label:Enseñarme el texto antes de insertarlo")?;
     app.press("Atrás")?;
     app.wait_for("El atajo para dictar")?;
     let s = settings(&home);
-    assert!(s.mute && !s.hold && !s.confirm);
+    assert!(s.mute && !s.hold);
     assert_eq!((s.shortcut.as_str(), s.polish), (tiro::settings::SHORTCUTS[1], tiro::settings::Polish::Format));
     assert!(!s.first_run_done);
     Ok(())

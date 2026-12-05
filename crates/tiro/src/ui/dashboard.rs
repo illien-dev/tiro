@@ -8,7 +8,7 @@ use crate::dictation::Phase;
 use crate::history::Dictation;
 use crate::setup;
 use crate::update;
-use crate::settings::{DEFAULT_SHORTCUT, EDIT_KEYS, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
+use crate::settings::{DEFAULT_SHORTCUT, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
 use crate::ui::widgets::{
     MONO, Dots, Variant, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
     segmented, status_dot, toggle, tok,
@@ -495,14 +495,6 @@ fn skills(store: Store, section: Signal<Section>) -> impl IntoElement {
                     go(Section::Settings),
                 ))
                 .child(skill(
-                    tr("Cambiar por voz"),
-                    tr("Dices: «cambia martes por jueves y hazlo más formal»"),
-                    tr("Escribe: Nos reuniremos el jueves a las 10."),
-                    keycaps(&key_label(EDIT_KEYS)),
-                    move || on_off(store.settings.with(|s| s.edit_shortcut)),
-                    go(Section::Settings),
-                ))
-                .child(skill(
                     tr("Teclas dichas"),
                     tr("Dices: «ya subí los cambios, pulsa enter»"),
                     tr("Escribe: Ya subí los cambios. Y lo envía."),
@@ -560,7 +552,7 @@ fn shortcuts(store: Store) -> impl IntoElement {
             )
             .child(keycaps(keys))
     };
-    let (keys, paste, edit) = store.settings.with_untracked(|s| (key_label(&s.shortcut), s.paste_last, s.edit_shortcut));
+    let (keys, paste) = store.settings.with_untracked(|s| (key_label(&s.shortcut), s.paste_last));
     view()
         .flex_row()
         .flex_wrap()
@@ -579,9 +571,8 @@ fn shortcuts(store: Store) -> impl IntoElement {
             ),
         )
         .child(cell(&keys, tr("Dictar")))
-        .child(cell("Esc", tr("Cancelar")))
+        .child(cell("Esc", tr("Terminar")))
         .when(paste, |v| v.child(cell(&key_label(PASTE_LAST_KEYS), tr("Pegar el último"))))
-        .when(edit, |v| v.child(cell(&key_label(EDIT_KEYS), tr("Cambiar la selección"))))
 }
 
 fn outcome(d: &Dictation) -> &'static str {
@@ -867,43 +858,10 @@ fn area(
 
 /// The owner's words and saved texts.
 fn words(app: App) -> impl IntoElement {
-    let store = app.store;
-    let (a, b, c) = (app.clone(), app.clone(), app.clone());
+    let (a, b) = (app.clone(), app.clone());
     view()
         .gap(px(16.0))
         .child(title(tr("TUS PALABRAS"), tr("Vocabulario")))
-        .child(when(move || store.settings.with(|s| !s.suggestions.is_empty()), move || {
-            let c = c.clone();
-            card(
-                tr("Sugerencias"),
-                view()
-                    .gap(px(6.0))
-                    .child(note(tr("Palabras que corregiste al revisar un dictado. Añádelas y Tiro las escribirá bien la próxima vez.")))
-                    .child(each(
-                        move || store.settings.with(|s| s.suggestions.clone()),
-                        |p: &(String, String)| p.clone(),
-                        move |p, _| {
-                            let pair = p.get_untracked();
-                            let (yes, no) = (c.clone(), c.clone());
-                            let (p1, p2) = (pair.clone(), pair.clone());
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(10.0))
-                                .py(px(4.0))
-                                .child(
-                                    view().flex_1().child(
-                                        text(format!("«{}» → {}", pair.0, pair.1))
-                                            .text_size(px(14.0))
-                                            .text_color(move || theme().foreground),
-                                    ),
-                                )
-                                .child(btn(tr("Añadir"), Variant::Outline, false, move || app::settle_suggestion(&yes, &p1, true)))
-                                .child(btn(tr("Descartar"), Variant::Ghost, false, move || app::settle_suggestion(&no, &p2, false)))
-                        },
-                    )),
-            )
-        }))
         .child(rise(100.0, card(tr("Diccionario"), dictionary(a))))
         .child(rise(160.0, card(tr("Textos guardados"), saved_texts(b))))
         .child(rise(
@@ -913,8 +871,7 @@ fn words(app: App) -> impl IntoElement {
                 view()
                     .gap(px(8.0))
                     .child(note(tr("Al final de un dictado: «pulsa enter» lo envía y «fin del dictado» lo termina. En medio: «punto y aparte» o «nuevo párrafo» abre un párrafo y «salto de línea» una línea.")))
-                    .child(note(tr("Como dictado entero: «pulsa enter», «pulsa tab», «pulsa escape», «pulsa borrar», «deshaz eso», «rehaz eso», «selecciona todo». Se apagan en Ajustes.")))
-                    .child(note(tr("Con el texto en revisión, el atajo dicta un cambio: «cambia martes por jueves», «en mayúsculas», o lo que quieras («hazlo más corto») si tienes el modelo de pulido."))),
+                    .child(note(tr("Como dictado entero: «pulsa enter», «pulsa tab», «pulsa escape», «pulsa borrar», «deshaz eso», «rehaz eso», «selecciona todo». Se apagan en Ajustes."))),
             ),
         ))
 }
@@ -1340,10 +1297,10 @@ fn saved_texts(app: App) -> impl IntoElement {
 
 fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
     let store = app.store;
-    let (a1, a2, a4, a5, a6, a7) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
+    let (a1, a2, a4, a5, a6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (b1, b2, b3, b4, b5, b6, b7, b8) =
         (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
-    let (c1, c2, c3, c4, c5, c6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
+    let (c2, c3, c4, c5, c6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c7, c8, c9, c10) = (app.clone(), app.clone(), app.clone(), app.clone());
     let (u1, u2) = (app.clone(), app.clone());
     let shortcuts: Vec<(&'static str, &'static str)> = if cfg!(target_os = "macos") {
@@ -1392,13 +1349,6 @@ fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
                         ),
                     ))
                     .child(row(
-                        tr("Confirmar antes de insertar"),
-                        tr("Muestra el texto para revisarlo antes de insertarlo. Desactivado: se inserta al terminar."),
-                        toggle(move || store.settings.with(|s| s.confirm), move || {
-                            app::change_settings(&a7, |s| s.confirm = !s.confirm)
-                        }),
-                    ))
-                    .child(row(
                         tr("Mantener para hablar"),
                         tr("Mantén el atajo pulsado y suéltalo al terminar. Un toque corto sigue empezando y terminando."),
                         toggle(move || store.settings.with(|s| s.hold), move || {
@@ -1436,18 +1386,6 @@ fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
                             .child(label(key_label(PASTE_LAST_KEYS)))
                             .child(toggle(move || store.settings.with(|s| s.paste_last), move || {
                                 app::change_settings(&b4, |s| s.paste_last = !s.paste_last)
-                            })),
-                    ))
-                    .child(row(
-                        tr("Cambiar la selección por voz"),
-                        tr("Selecciona texto en cualquier aplicación, pulsa el atajo y di el cambio."),
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(10.0))
-                            .child(label(key_label(EDIT_KEYS)))
-                            .child(toggle(move || store.settings.with(|s| s.edit_shortcut), move || {
-                                app::change_settings(&c1, |s| s.edit_shortcut = !s.edit_shortcut)
                             })),
                     ))
                     .child(row(
@@ -1530,7 +1468,7 @@ fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
                 tr("Por aplicación"),
                 view()
                     .gap(px(12.0))
-                    .child(note(tr("Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, revisar, sin revisar, terminal, sin terminal, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal). «terminal» es para un programa con una terminal dentro: el texto largo entra en trozos, para que Claude Code o Codex lo muestren entero.")))
+                    .child(note(tr("Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, terminal, sin terminal, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal). «terminal» es para un programa con una terminal dentro: el texto largo entra en trozos, para que Claude Code o Codex lo muestren entero.")))
                     .child(area(
                         move || store.settings.with(|s| s.apps.clone()),
                         move |t: &str| app::change_settings(&c4, |s| s.apps = t.to_owned()),

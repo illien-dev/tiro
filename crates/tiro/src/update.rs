@@ -107,13 +107,13 @@ pub fn next(now: &Update, event: &Event, asked: bool) -> Option<Update> {
 }
 
 /// Whether a restart would close nothing the owner has under way.
-pub fn may_restart(phase: Phase, editing: bool, downloading_models: bool) -> bool {
-    phase == Phase::Idle && !editing && !downloading_models
+pub fn may_restart(phase: Phase, downloading_models: bool) -> bool {
+    phase == Phase::Idle && !downloading_models
 }
 
 /// Whether a restart is free to happen now.
 fn idle(store: &Store) -> bool {
-    may_restart(store.phase.get(), store.editing.get(), store.download.with(|d| d.is_some()))
+    may_restart(store.phase.get(), store.download.with(|d| d.is_some()))
 }
 
 /// Where things stand, in the owner's words.
@@ -225,7 +225,7 @@ pub fn start(app: &App) {
     // A notice that waited for a dictation to end comes when it ends.
     let store = app.store;
     effect(move || {
-        if store.phase.get() == Phase::Idle && !store.editing.get() && !store.dashboard.get() {
+        if store.phase.get() == Phase::Idle && !store.dashboard.get() {
             consider(&freed);
         }
     });
@@ -375,7 +375,7 @@ pub fn act(app: &App) {
 }
 
 /// Installs the version that waits and closes Tiro, which the installer opens again. Does
-/// nothing while a dictation, a review or a download of models is under way. On Windows the
+/// nothing while a dictation or a download of models is under way. On Windows the
 /// installer shows how it goes; on macOS, where the swap takes an instant, Tiro shows that it
 /// is closing for a moment before it does.
 pub fn restart(app: &App) {
@@ -534,12 +534,11 @@ mod tests {
 
     #[test]
     fn a_restart_closes_nothing_under_way() {
-        assert!(may_restart(Phase::Idle, false, false));
-        for phase in [Phase::Recording, Phase::Finishing, Phase::Review] {
-            assert!(!may_restart(phase, false, false), "{phase:?}");
+        assert!(may_restart(Phase::Idle, false));
+        for phase in [Phase::Recording, Phase::Finishing] {
+            assert!(!may_restart(phase, false), "{phase:?}");
         }
-        assert!(!may_restart(Phase::Idle, true, false), "a change is being dictated");
-        assert!(!may_restart(Phase::Idle, false, true), "the models are coming down");
+        assert!(!may_restart(Phase::Idle, true), "the models are coming down");
     }
 
     #[test]

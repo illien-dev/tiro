@@ -51,9 +51,8 @@ Cada ejemplo es un resultado real de Tiro. La limpieza es opcional: tus palabras
 
 - **Funciona en cualquier aplicación.** El texto aparece donde estaba el cursor: correo, chat, documentos, el navegador y hasta una terminal.
 - **Ves las palabras mientras hablas.** El texto en vivo sigue tu voz, y una segunda pasada lo ordena al terminar.
-- **Revisas antes de que escriba.** Insertas el texto o lo descartas. Todo queda en un historial, también lo descartado.
+- **Escribe al terminar.** Sin ventana que confirmar: el texto entra en cuanto paras. Todo queda en un historial.
 - **Le enseñas tus palabras.** Añade nombres que debe escribir bien y textos guardados: di «mi correo» y escribe tu dirección.
-- **Corriges hablando.** «Cambia martes por jueves», «hazlo más corto», «ponlo más formal».
 - **Puedes decir las teclas.** Termina un dictado con «pulsa enter» y se envía.
 
 ## Cómo funciona
@@ -91,8 +90,7 @@ Para compilar Tiro desde su código, mira [docs/development.md](docs/development
 
 1. Pon el cursor donde quieres el texto.
 2. Pulsa <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Espacio</kbd> (en Mac, <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>Espacio</kbd>) y habla.
-3. Púlsalo otra vez para terminar. El texto aparece para que lo revises.
-4. Pulsa <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (en Mac, <kbd>Comando</kbd>+<kbd>Retorno</kbd>) para insertarlo o <kbd>Esc</kbd> para descartarlo.
+3. Púlsalo otra vez, o <kbd>Esc</kbd>, para terminar. El texto se escribe donde estaba el cursor.
 
 <details><summary><b>Más atajos</b></summary>
 
@@ -100,13 +98,12 @@ Para compilar Tiro desde su código, mira [docs/development.md](docs/development
 |---|---|---|
 | Dictar sin limpieza | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Espacio</kbd> | <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>Mayúsculas</kbd>+<kbd>Espacio</kbd> |
 | Pegar otra vez el último dictado | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> | <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>V</kbd> |
-| Cambiar por voz el texto seleccionado | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | <kbd>Control</kbd>+<kbd>Opción</kbd>+<kbd>Comando</kbd>+<kbd>E</kbd> |
 
 En Windows también puedes mantener pulsado el atajo principal: hablas mientras lo mantienes y, al soltarlo, termina.
 
 </details>
 
-Puedes cambiar el atajo y saltarte la revisión en Ajustes. Tus palabras, los ajustes por aplicación y todo lo demás están en la [guía](docs/guide.es.md) ([en inglés](docs/guide.md)).
+Puedes cambiar el atajo en Ajustes. Tus palabras, los ajustes por aplicación y todo lo demás están en la [guía](docs/guide.es.md) ([en inglés](docs/guide.md)).
 
 ## Tiro, el dictado de Windows y Wispr Flow
 
