@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/illien-dev/tiro/compare/v0.9.1...v0.10.0) (2026-12-05)
+
+
+### Features
+
+* keep dictations copied and fill the polish wait in the widget ([#41](https://github.com/illien-dev/tiro/issues/41)) ([a2ffbac](https://github.com/illien-dev/tiro/commit/a2ffbac938dacbb0a74ce048e863a3dcb05e06aa))
+
+
+### Bug Fixes
+
+* show the update's progress window ([#40](https://github.com/illien-dev/tiro/issues/40)) ([3dd7190](https://github.com/illien-dev/tiro/commit/3dd7190ce8d4fc550814aec217fca36e2ede427c))
+
 ## [0.9.1](https://github.com/illien-dev/tiro/compare/v0.9.0...v0.9.1) (2026-12-05)
 
 
