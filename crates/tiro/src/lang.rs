@@ -366,6 +366,8 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Otra aplicación usa el atajo" => "Another app uses the shortcut",
         "Listo, todo local" => "Ready, all local",
         "Pulido: sin descargar" => "Polish: not downloaded",
+        "Descargar modelos" => "Download models",
+        "Ver la descarga" => "See the download",
         "Pule: Gemma 4 12B, en la GPU" => "Polishes: Gemma 4 12B, on the GPU",
         "Pule: Gemma 4 E4B" => "Polishes: Gemma 4 E4B",
         "Lo que puedes hacer con la voz" => "What you can do with your voice",
