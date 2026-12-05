@@ -5,6 +5,7 @@ pub mod dashboard;
 pub mod installer;
 pub mod notice;
 pub mod overlay;
+pub mod phrases;
 pub mod review;
 pub mod setup;
 pub mod widgets;

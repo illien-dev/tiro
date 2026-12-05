@@ -87,6 +87,8 @@ pub struct Store {
     pub review_then: Signal<Option<Key>>,
     /// A short message under the bars (a failure), cleared after a while.
     pub notice: Signal<Option<String>>,
+    /// Where the last text went, said in the pill with a check for a moment after it.
+    pub done: Signal<Option<&'static str>>,
     /// The sandbox's last result.
     pub sandbox_text: Signal<String>,
     pub dashboard: Signal<bool>,
@@ -189,6 +191,8 @@ pub struct Core {
     meter_seq: Cell<u64>,
     /// The watch for a newer Tiro.
     pub(crate) watch: crate::update::Watch,
+    /// The lines the widget shows while a long polish runs, in the order they come.
+    pub(crate) deck: RefCell<crate::ui::phrases::Deck>,
 }
 
 pub type App = Rc<Core>;
@@ -245,6 +249,7 @@ pub fn start() -> App {
         retrying: signal(None),
         review_then: signal(None),
         notice: signal(None),
+        done: signal(None),
         sandbox_text: signal(String::new()),
         dashboard: signal(false),
         history: signal(history.search("", 200)),
@@ -298,6 +303,7 @@ pub fn start() -> App {
         meter: RefCell::new(None),
         meter_seq: Cell::new(0),
         watch: Default::default(),
+        deck: Default::default(),
     });
     check_models(&app);
     prune(&app);
@@ -581,6 +587,7 @@ fn dictate(app: &App, sandbox: bool, raw: bool) {
         app.started_at.set(now_ms());
         app.spoke.set(false);
         s.notice.set(None);
+        s.done.set(None);
         s.sandbox.set(sandbox);
         s.engine_state.set(None);
         // Muted speakers would not play the tone.
@@ -904,14 +911,15 @@ fn for_target(st: &Settings, target: Option<Target>) -> Settings {
     st.for_app(target.and_then(insert::exe_name).as_deref(), target.and_then(insert::class_name).as_deref())
 }
 
-/// Says where the text ended up when it was not pasted.
+/// Says where the text ended up: in the pill when it went where it should, under it when
+/// the owner has something to do.
 fn tell(app: &App, done: Inserted) {
     match done {
-        Inserted::Pasted => {}
+        Inserted::Pasted => finished(app, tr("Pegado y copiado")),
         Inserted::Copied if !insert::can_paste() => {
             flash(app, tr("Copiado. Para pegarlo solo, da a Tiro el permiso de Accesibilidad."))
         }
-        Inserted::Copied => flash(app, tr("Copiado: pégalo donde quieras.")),
+        Inserted::Copied => finished(app, tr("Copiado · pégalo")),
         Inserted::Blocked => flash(
             app,
             tr("Copiado: esa ventana se abrió como administrador y Tiro no puede escribir en ella. Pégalo tú."),
@@ -1159,6 +1167,17 @@ pub(crate) fn sender(app: &App) -> std::sync::mpsc::Sender<Msg> {
 pub(crate) fn later(app: &App, delay: std::time::Duration, f: impl FnOnce() + 'static) {
     app.root.run(move || {
         set_timeout(delay, f);
+    });
+}
+
+/// Shows `text` in the pill, with a check, for two seconds.
+fn finished(app: &App, text: &'static str) {
+    let done = app.store.done;
+    done.set(Some(text));
+    set_timeout(std::time::Duration::from_millis(2000), move || {
+        if done.get_untracked() == Some(text) {
+            done.set(None);
+        }
     });
 }
 

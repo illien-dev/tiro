@@ -2,7 +2,8 @@
 //! dark one: the `widget-*` tokens of `theme.json`), so it stands out on any desktop: a small pill with Tiro's mark, the voice as a matrix of dots
 //! that follows the microphone now (no history scrolling by), the time, and the stop button.
 //! While the text is made it says so in the pill, where the dots were, and the pill keeps its
-//! width; a failure shows under it. Over the pill,
+//! width: a long polish says what it does, a line at a time ([`phrases`]). Once the text is
+//! in, a check says where it went; a failure shows under the pill. Over the pill,
 //! when the settings want it, the text heard so far: three lines at most, gliding up as more
 //! comes.
 
@@ -12,6 +13,9 @@ use crate::dictation::Phase;
 use crate::app::Store;
 use crate::ui::widgets::{Dots, MONO, arrive, bezier, dot_matrix, float, icon, icons, motion, rise, tok, widget_mark};
 use crate::ui::widgets::key_label;
+use crate::ui::phrases;
+use std::cell::Cell;
+use std::rc::Rc;
 use nsh_base::{button, tooltip};
 use nsh_core::desktop::WindowFrame;
 use nsh_core::element::desktop::{current_window, displays};
@@ -87,6 +91,38 @@ pub fn overlay(app: App) -> impl IntoElement {
             _ => None,
         }
     };
+    // A long polish (on a CPU) says what it does, a line at a time; one that is soon over
+    // never gets past "Puliendo…". Each start of the polish begins its own run of lines.
+    let polishing = computed(move || {
+        store.phase.get() == Phase::Finishing && store.engine_state.get() == Some(VoiceState::Polishing)
+    });
+    let line = signal(None::<(u32, &'static str)>);
+    let run = Rc::new(Cell::new(0_u32));
+    let a = app.clone();
+    effect(move || {
+        let on = polishing.get();
+        run.set(run.get() + 1);
+        if line.with_untracked(|l| l.is_some()) {
+            line.set(None);
+        }
+        if !on {
+            return;
+        }
+        let (a, run, mine) = (a.clone(), run.clone(), run.get());
+        spawn(async move {
+            timer(phrases::FIRST_AFTER).await;
+            let mut n = 0;
+            while run.get() == mine {
+                n += 1;
+                let i = a.deck.borrow_mut().draw();
+                line.set(Some((n, phrases::phrase(i))));
+                timer(phrases::EVERY).await;
+            }
+        });
+    });
+    let rotating = move || line.with(|l| l.is_some());
+    // Where the text went, for a moment after it is in.
+    let finished = move || if store.phase.get() == Phase::Idle { store.done.get() } else { None };
     let seconds = signal(0_u64);
     let a = app.clone();
     set_interval(Duration::from_millis(500), move || {
@@ -122,12 +158,12 @@ pub fn overlay(app: App) -> impl IntoElement {
         // Always there, so the pill says whose it is.
         .child(widget_mark(MARK))
         // The voice while there is one; once it ends, what is being done takes its place.
-        .child(when(move || doing().is_none(), move || {
+        .child(when(move || doing().is_none() && finished().is_none(), move || {
             dot_matrix(bars, 5, 2.5, 2.0, move || if editing() { Dots::Edit } else { Dots::Widget })
         }))
         .child(when(editing, || icon(icons::PENCIL, PENCIL, || tok("widget-edit"))))
         .child(when(
-            move || doing().is_some(),
+            move || doing().is_some() && !rotating(),
             move || {
                 text(move || doing().unwrap_or_default())
                     .font_family(MONO)
@@ -136,6 +172,48 @@ pub fn overlay(app: App) -> impl IntoElement {
                     .flex_1()
                     .truncate()
                     .when(!reduce_motion(), |t| t.animation(crate::ui::widgets::pulse(1600.0, 0.0)))
+            },
+        ))
+        // Each line comes in as a new one, rising into place.
+        .child(when(rotating, move || {
+            view().flex_1().child(each(
+                move || line.get().into_iter().collect::<Vec<_>>(),
+                |l: &(u32, &'static str)| l.0,
+                move |l: ReadSignal<(u32, &'static str)>, _| {
+                    arrive(
+                        motion::WORD,
+                        motion::WORD_RISE,
+                        0.0,
+                        text(l.with_untracked(|l| l.1))
+                            .font_family(MONO)
+                            .text_size(px(11.0))
+                            .text_color(move || tok("widget-fg"))
+                            .truncate(),
+                    )
+                },
+            ))
+        }))
+        .child(when(
+            move || finished().is_some(),
+            move || {
+                arrive(
+                    motion::WORD,
+                    motion::WORD_RISE,
+                    0.0,
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(icon(icons::CHECK, 13.0, || tok("widget-glow")))
+                        .child(
+                            text(move || finished().unwrap_or_default())
+                                .font_family(MONO)
+                                .text_size(px(11.0))
+                                .text_color(move || tok("widget-fg"))
+                                .truncate(),
+                        ),
+                )
+                .flex_1()
             },
         ))
         .child(when(

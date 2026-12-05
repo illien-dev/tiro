@@ -708,7 +708,8 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "No se oyó nada." => "Nothing was heard.",
         "{} El audio está en el historial." => "{} The audio is in the history.",
         "Aún no hay dictados." => "There are no dictations yet.",
-        "Copiado: pégalo donde quieras." => "Copied: paste it wherever you like.",
+        "Pegado y copiado" => "Pasted and copied",
+        "Copiado · pégalo" => "Copied · paste it",
         "Copiado. Para pegarlo solo, da a Tiro el permiso de Accesibilidad." => {
             "Copied. For Tiro to paste it by itself, give it the Accessibility permission."
         }
