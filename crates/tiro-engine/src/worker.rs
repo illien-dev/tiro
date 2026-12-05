@@ -1352,6 +1352,8 @@ impl Controller {
                 pipeline.keep_audio(self.options.home.join("pending.wav"));
                 self.models = Models::Ready(pipeline);
                 self.out.emit(&Event::Ready);
+                // What only the load touched goes back to the system.
+                crate::system::trim(None);
                 let Some(pending) = self.pending.take() else {
                     if !self.active {
                         self.rest();
