@@ -58,6 +58,10 @@ pub fn mode(args: &[String], payload: bool) -> Option<Mode> {
     })
 }
 
+/// What the update's window needs of NSH: a window of its own, an overlay (`ui::installer`'s
+/// `Updater`). Without it NSH refuses the window and the update runs with nothing on screen.
+pub const UPDATER_CAPABILITIES: &str = r#"{"windows":{"overlay":true}}"#;
+
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
 static UPDATE_ARGS: OnceLock<Vec<String>> = OnceLock::new();
 

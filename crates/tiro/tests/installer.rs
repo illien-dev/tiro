@@ -9,6 +9,20 @@ use std::path::{Path, PathBuf};
 use tiro::installer::{Choices, Mode, Step, files_written, inno_args, mode, valid_dir};
 use tiro::lang::Lang;
 
+#[test]
+fn the_update_may_open_its_window() {
+    use nsh_core::access::{Access, Capabilities};
+    use nsh_core::desktop::{WindowAttributes, WindowKind};
+    let mut attrs = WindowAttributes::default();
+    attrs.focusable = Some(false);
+    attrs.activate = Some(false);
+    // Without a declaration, as the update started before, NSH refuses an overlay.
+    assert!(Access::all().check_window(WindowKind::Overlay, &attrs, 0).is_err());
+    let json = serde_json::from_str(tiro::installer::UPDATER_CAPABILITIES).unwrap();
+    let granted = Access { declared: Capabilities::from_json(&json).unwrap(), granted: None };
+    assert_eq!(granted.check_window(WindowKind::Overlay, &attrs, 0), Ok(()));
+}
+
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|a| a.to_string()).collect()
 }
