@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/illien-dev/tiro/compare/v0.12.2...v0.13.0) (2026-12-05)
+
+
+### Features
+
+* offer the model download from the status card ([#55](https://github.com/illien-dev/tiro/issues/55)) ([02848bf](https://github.com/illien-dev/tiro/commit/02848bf87c988a747dc1d78e3c31a8ac406cfd52))
+
+
+### Bug Fixes
+
+* show the rest hint whole over the microphone ([#54](https://github.com/illien-dev/tiro/issues/54)) ([b320c65](https://github.com/illien-dev/tiro/commit/b320c65cf2d8fa10fb7576c3faffc5077ce04501))
+
 ## [0.12.2](https://github.com/illien-dev/tiro/compare/v0.12.1...v0.12.2) (2026-12-05)
 
 
