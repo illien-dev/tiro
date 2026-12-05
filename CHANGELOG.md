@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/illien-dev/tiro/compare/v0.8.1...v0.9.0) (2026-12-05)
+
+
+### Features
+
+* keep the history search in sight while the list scrolls ([#36](https://github.com/illien-dev/tiro/issues/36)) ([c7eccbb](https://github.com/illien-dev/tiro/commit/c7eccbb617ed7229c7708b628aabc8332075daae))
+
+
+### Performance
+
+* scroll the dashboard about 100 points per wheel notch ([#35](https://github.com/illien-dev/tiro/issues/35)) ([0934a87](https://github.com/illien-dev/tiro/commit/0934a874542324ca61ee0ea63aba0b1771dc9ff7))
+
 ## [0.8.1](https://github.com/illien-dev/tiro/compare/v0.8.0...v0.8.1) (2026-12-05)
 
 
