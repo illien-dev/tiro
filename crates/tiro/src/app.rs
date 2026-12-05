@@ -5,7 +5,7 @@ use crate::lang::{tr, trf};
 use crate::dictation::{Outcome, Phase, Session};
 use crate::elevate;
 use crate::engine::{Engine, Launch, Msg};
-use crate::history::{Dictation, History};
+use crate::history::{Day, Dictation, History};
 use crate::insert::{self, Inserted, Key, Target};
 use crate::paths;
 use crate::caps::{self, Caps};
@@ -78,6 +78,8 @@ pub struct Store {
     pub dashboard: Signal<bool>,
     pub history: Signal<Vec<Dictation>>,
     pub query: Signal<String>,
+    /// The owner's day so far: the dashboard's home opens on it.
+    pub today: Signal<Day>,
     pub speech_installed: Signal<bool>,
     pub polish_installed: Signal<bool>,
     pub quality_installed: Signal<bool>,
@@ -226,6 +228,7 @@ pub fn start() -> App {
         dashboard: signal(false),
         history: signal(history.search("", 200)),
         query: signal(String::new()),
+        today: signal(history.day(now_ms(), crate::history::utc_offset_ms())),
         speech_installed: signal(false),
         polish_installed: signal(false),
         quality_installed: signal(false),
@@ -949,8 +952,9 @@ fn save(app: &App, heard: String, polished: Option<String>, cancelled: bool) -> 
 
 pub fn refresh_history(app: &App) {
     let q = app.store.query.get_untracked();
-    let list = app.history.borrow().search(&q, 200);
-    app.store.history.set(list);
+    let history = app.history.borrow();
+    app.store.history.set(history.search(&q, 200));
+    app.store.today.set(history.day(now_ms(), crate::history::utc_offset_ms()));
 }
 
 /// A sender into the engine's channel, for what another process says (the look for a newer

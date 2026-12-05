@@ -327,7 +327,7 @@ fn without_the_voice_the_window_asks_for_it_before_anything_else() -> Result<(),
     })
     .unwrap();
     app.wait_for("Tiro ya no encuentra su voz en este equipo")?;
-    assert!(!app.shows("Lo que puedes hacer con la voz") && !app.shows("Historial"));
+    assert!(!app.shows("LO QUE HACE TU VOZ") && !app.shows("Historial"));
     // No engine is beside this test: the download cannot start, and says so.
     app.press("text:/^Descargar · /")?;
     app.wait_for("No se pudo iniciar la descarga (tiro-engine).")?;
@@ -335,7 +335,7 @@ fn without_the_voice_the_window_asks_for_it_before_anything_else() -> Result<(),
     // The voice is there by the next look: the dashboard takes the window's place.
     install(&home, VoicePart::Speech);
     app.press("Reintentar")?;
-    app.wait_for("Lo que puedes hacer con la voz")?;
+    app.wait_for("LO QUE HACE TU VOZ")?;
     Ok(())
 }
 

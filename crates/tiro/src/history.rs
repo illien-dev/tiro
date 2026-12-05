@@ -196,6 +196,127 @@ impl History {
     }
 }
 
+/// The owner's day so far, as the dashboard opens on it: today's dictations and what they
+/// add up to. A dictation counts when it was not dropped and gave a text.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Day {
+    /// Today's dictations, dropped ones too, the newest first.
+    pub list: Vec<Dictation>,
+    pub words: usize,
+    /// Words a minute while speaking; 0 before a dictation of a second or more.
+    pub wpm: u32,
+    /// Days in a row with a dictation, up to today, or up to yesterday while today has none.
+    pub streak: u32,
+    /// Whether each of the last seven days had a dictation, today last.
+    pub week: [bool; 7],
+    /// Today's weekday, Monday 0.
+    pub weekday: u8,
+}
+
+const DAY_MS: i64 = 86_400_000;
+
+/// The local day of a Unix time in milliseconds, as days since 1970-01-01.
+fn local_day(ms: u64, offset_ms: i64) -> i64 {
+    (ms as i64 + offset_ms).div_euclid(DAY_MS)
+}
+
+/// `hh:mm` of a Unix time in milliseconds, `offset_ms` east of UTC.
+pub fn clock(ms: u64, offset_ms: i64) -> String {
+    let min = (ms as i64 + offset_ms).rem_euclid(DAY_MS) / 60_000;
+    format!("{:02}:{:02}", min / 60, min % 60)
+}
+
+impl History {
+    /// The day `now_ms` falls in, `offset_ms` east of UTC.
+    pub fn day(&self, now_ms: u64, offset_ms: i64) -> Day {
+        let today = local_day(now_ms, offset_ms);
+        let mut days = std::collections::HashSet::new();
+        let (mut words, mut spoke_ms) = (0, 0);
+        let mut list = Vec::new();
+        for d in self.items.iter().rev() {
+            let day = local_day(d.at, offset_ms);
+            let counts = !d.cancelled && !d.audio;
+            if counts {
+                days.insert(day);
+            }
+            if day == today {
+                if counts {
+                    words += d.text().split_whitespace().count();
+                    spoke_ms += d.duration_ms;
+                }
+                list.push(d.clone());
+            }
+        }
+        let mut streak = 0;
+        let mut day = if days.contains(&today) { today } else { today - 1 };
+        while days.contains(&day) {
+            streak += 1;
+            day -= 1;
+        }
+        Day {
+            list,
+            words,
+            wpm: if spoke_ms >= 1000 { (words as u64 * 60_000 / spoke_ms) as u32 } else { 0 },
+            streak,
+            week: std::array::from_fn(|i| days.contains(&(today - 6 + i as i64))),
+            // 1970-01-01 was a Thursday.
+            weekday: (today + 3).rem_euclid(7) as u8,
+        }
+    }
+}
+
+/// How far the system's clock is east of UTC now, in milliseconds.
+pub fn utc_offset_ms() -> i64 {
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        struct SystemTime([u16; 8]);
+        #[repr(C)]
+        struct TimeZone {
+            bias: i32,
+            standard_name: [u16; 32],
+            standard_date: SystemTime,
+            standard_bias: i32,
+            daylight_name: [u16; 32],
+            daylight_date: SystemTime,
+            daylight_bias: i32,
+        }
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetTimeZoneInformation(info: *mut TimeZone) -> u32;
+        }
+        // SAFETY: the struct is the system's TIME_ZONE_INFORMATION, all integers, written
+        // whole by the call.
+        let mut tz: TimeZone = unsafe { std::mem::zeroed() };
+        let extra = match unsafe { GetTimeZoneInformation(&mut tz) } {
+            1 => tz.standard_bias,
+            2 => tz.daylight_bias,
+            _ => 0,
+        };
+        -((tz.bias + extra) as i64) * 60_000
+    }
+    #[cfg(target_os = "macos")]
+    {
+        #[repr(C)]
+        struct Tm {
+            fields: [i32; 9],
+            gmtoff: i64,
+            zone: *const std::ffi::c_char,
+        }
+        unsafe extern "C" {
+            fn localtime_r(time: *const i64, out: *mut Tm) -> *mut Tm;
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+        // SAFETY: `struct tm` as macOS lays it out, filled whole by the call.
+        let mut tm: Tm = unsafe { std::mem::zeroed() };
+        if unsafe { localtime_r(&now, &mut tm) }.is_null() { 0 } else { tm.gmtoff * 1000 }
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        0
+    }
+}
+
 /// Writes `bytes` to `path` through a temporary file beside it.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
@@ -204,4 +325,73 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DAY: u64 = 86_400_000;
+
+    fn said(id: u64, at: u64, words: &str, secs: u64, cancelled: bool) -> Dictation {
+        Dictation {
+            id,
+            at,
+            duration_ms: secs * 1000,
+            heard: words.into(),
+            polished: None,
+            used: None,
+            inserted: !cancelled,
+            cancelled,
+            audio: false,
+        }
+    }
+
+    fn history(items: Vec<Dictation>) -> History {
+        History { path: PathBuf::new(), items, stale: 0 }
+    }
+
+    #[test]
+    fn the_day_counts_only_todays_words() {
+        // 2026-12-05 (a Saturday) at 12:00 UTC.
+        let now = 20_792 * DAY + 12 * 3_600_000;
+        let h = history(vec![
+            said(1, now - DAY, "ayer uno dos", 10, false),
+            said(2, now - 2 * 3_600_000, "uno dos tres cuatro", 2, false),
+            said(3, now - 3_600_000, "esto se descartó", 3, true),
+            said(4, now - 60_000, "cinco seis", 1, false),
+        ]);
+        let day = h.day(now, 0);
+        assert_eq!(day.list.iter().map(|d| d.id).collect::<Vec<_>>(), vec![4, 3, 2]);
+        assert_eq!(day.words, 6);
+        // Six words in three seconds of speech.
+        assert_eq!(day.wpm, 120);
+        assert_eq!(day.streak, 2);
+        assert_eq!(day.week, [false, false, false, false, false, true, true]);
+        assert_eq!(day.weekday, 5);
+    }
+
+    #[test]
+    fn the_local_offset_moves_the_day() {
+        // 23:30 UTC is already the next day two hours east.
+        let now = 20_792 * DAY + 23 * 3_600_000 + 30 * 60_000;
+        let h = history(vec![said(1, now - 2 * 3_600_000, "hola", 1, false)]);
+        assert_eq!(h.day(now, 0).list.len(), 1);
+        assert!(h.day(now, 2 * 3_600_000).list.is_empty());
+        assert_eq!(clock(now, 2 * 3_600_000), "01:30");
+    }
+
+    #[test]
+    fn a_streak_waits_for_today() {
+        let now = 20_792 * DAY + 9 * 3_600_000;
+        let h = history(vec![
+            said(1, now - 3 * DAY, "a", 1, false),
+            said(2, now - 2 * DAY, "b", 1, false),
+            said(3, now - DAY, "c", 1, false),
+        ]);
+        let day = h.day(now, 0);
+        assert!(day.list.is_empty());
+        assert_eq!(day.wpm, 0);
+        assert_eq!(day.streak, 3);
+    }
 }
