@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/illien-dev/tiro/compare/v0.13.0...v0.14.0) (2026-12-05)
+
+
+### Features
+
+* ask for the voice models when they are missing ([#57](https://github.com/illien-dev/tiro/issues/57)) ([b6c1625](https://github.com/illien-dev/tiro/commit/b6c1625f1421e3e68565499940679b08426e2f5b))
+
 ## [0.13.0](https://github.com/illien-dev/tiro/compare/v0.12.2...v0.13.0) (2026-12-05)
 
 
