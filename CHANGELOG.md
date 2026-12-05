@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/illien-dev/tiro/compare/v0.12.1...v0.12.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* offer the quality download before the fast models are there ([#52](https://github.com/illien-dev/tiro/issues/52)) ([c1ceaa7](https://github.com/illien-dev/tiro/commit/c1ceaa702bd33d729b9af3a470f685bd63951da1))
+
 ## [0.12.1](https://github.com/illien-dev/tiro/compare/v0.12.0...v0.12.1) (2026-12-05)
 
 
