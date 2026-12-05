@@ -16,6 +16,7 @@ use crate::ui::widgets::{
 use nsh_base::{button, input, theme};
 use nsh_core::element::desktop::{launch_at_login, set_launch_at_login};
 use nsh_core::prelude::*;
+use tiro_engine::notes::{Change, Kind, Release};
 use tiro_engine::types::VoicePart;
 
 /// The content column's widest: lines of settings and history read badly wider.
@@ -28,6 +29,8 @@ enum Section {
     Words,
     Models,
     Settings,
+    /// What changed in each version: a page of the settings.
+    Versions,
 }
 
 pub fn dashboard(app: App) -> impl IntoElement {
@@ -38,12 +41,20 @@ pub fn dashboard(app: App) -> impl IntoElement {
     app::ask_gpu(&app);
     let login = store.launch_at_login;
     spawn(async move { login.set(launch_at_login().await) });
-    crate::ui::in_language(store, move || sections(app.clone(), section))
+    // Tiro was just updated: it opens on the versions it moved between, over the section.
+    crate::ui::in_language(store, move || {
+        let a = app.clone();
+        view()
+            .flex_1()
+            .child(sections(app.clone(), section))
+            .child(when(move || store.updated.with(Option::is_some), move || updated(a.clone(), section)))
+    })
 }
 
 /// The menu and the section in sight.
 fn sections(app: App, section: Signal<Section>) -> impl IntoElement {
     let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
+    let store = app.store;
     view().flex_1().flex_row().bg(move || theme().background).child(sidebar(section, app.clone())).child(
         scroll().flex_1().child(
             view()
@@ -58,7 +69,8 @@ fn sections(app: App, section: Signal<Section>) -> impl IntoElement {
                 .child(when(move || section.get() == Section::History, move || history(a4.clone())))
                 .child(when(move || section.get() == Section::Words, move || words(a5.clone())))
                 .child(when(move || section.get() == Section::Models, move || models(a2.clone())))
-                .child(when(move || section.get() == Section::Settings, move || settings(a3.clone()))),
+                .child(when(move || section.get() == Section::Settings, move || settings(a3.clone(), section)))
+                .child(when(move || section.get() == Section::Versions, move || versions(store, section))),
         ),
     )
 }
@@ -68,7 +80,8 @@ fn sections(app: App, section: Signal<Section>) -> impl IntoElement {
 fn sidebar(section: Signal<Section>, app: App) -> impl IntoElement {
     let store = app.store;
     let item = move |s: Section, name: &'static str, about: &'static str| {
-        let on = move || section.get() == s;
+        // The versions are a page of the settings.
+        let on = move || section.get() == s || (s == Section::Settings && section.get() == Section::Versions);
         button()
             .on_press(move || section.set(s))
             .cursor_pointer()
@@ -131,13 +144,24 @@ fn sidebar(section: Signal<Section>, app: App) -> impl IntoElement {
                 .px(px(8.0))
                 .pb(px(16.0))
                 .child(mark)
-                .child(text("Tiro").text_size(px(19.0)).font_weight(FontWeight::BOLD).text_color(move || theme().foreground)),
+                .child(
+                    view()
+                        .gap(px(1.0))
+                        .child(text("Tiro").text_size(px(19.0)).font_weight(FontWeight::BOLD).text_color(move || theme().foreground))
+                        // The version always in sight: the owner knows which one runs.
+                        .child(
+                            text(concat!("v", env!("CARGO_PKG_VERSION")))
+                                .font_family(MONO)
+                                .text_size(px(11.0))
+                                .text_color(move || theme().muted_foreground),
+                        ),
+                ),
         )
         .child(item(Section::Home, tr("Dictar"), tr("Habla y prueba cada función")))
         .child(item(Section::History, tr("Historial"), tr("Lo que ya dictaste")))
         .child(item(Section::Words, tr("Vocabulario"), tr("Nombres, siglas y textos guardados")))
         .child(item(Section::Models, tr("Modelos"), tr("Quién escucha y quién pule")))
-        .child(item(Section::Settings, tr("Ajustes"), tr("Atajos, tema y por aplicación")))
+        .child(item(Section::Settings, tr("Ajustes"), tr("Atajos, tema y versiones")))
         .child(view().flex_1())
         .child(when(move || update::news(&store).is_some(), move || update_card(app.clone())))
         .child(
@@ -191,13 +215,15 @@ fn update_card(app: App) -> impl IntoElement {
         .gap(px(9.0))
         .p(px(12.0))
         .rounded(px(14.0))
+        .bg(move || tok("widget"))
         .border_1()
-        .border_color(move || theme().primary)
-        .child(label(tr("NUEVA VERSIÓN")))
+        .border_color(move || tok("widget-border"))
+        .child(text(tr("NUEVA VERSIÓN")).font_family(MONO).text_size(px(11.0)).text_color(move || tok("widget-muted")))
         .child(
             text(move || update::news(&store).unwrap_or_default())
                 .text_size(px(13.0))
-                .text_color(move || theme().foreground),
+                .line_height(px(18.0))
+                .text_color(move || tok("widget-fg")),
         )
         .child(btn(move || update::button(&store), Variant::Primary, false, move || update::act(&app)))
 }
@@ -1308,7 +1334,7 @@ fn saved_texts(app: App) -> impl IntoElement {
         )
 }
 
-fn settings(app: App) -> impl IntoElement {
+fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
     let store = app.store;
     let (a1, a2, a4, a5, a6, a7) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (b1, b2, b3, b4, b5, b6, b7, b8) =
@@ -1564,6 +1590,11 @@ fn settings(app: App) -> impl IntoElement {
                         btn(move || update::button(&store), Variant::Outline, false, move || update::act(&u1)),
                     ))
                     .child(row(
+                        tr("Versiones"),
+                        trf("Tienes Tiro {}. Qué cambió en cada versión.", &[&env!("CARGO_PKG_VERSION")]),
+                        btn(tr("Ver versiones"), Variant::Outline, false, move || section.set(Section::Versions)),
+                    ))
+                    .child(row(
                         tr("Buscar actualizaciones"),
                         tr("Tiro pregunta a GitHub cada hora si hay una versión nueva y la descarga. Nunca se reinicia solo."),
                         toggle(move || store.settings.with(|s| s.auto_update), move || {
@@ -1763,4 +1794,176 @@ fn when_text(ms: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     format!("{d}/{m} {:02}:{:02} UTC", rem / 3600, rem % 3600 / 60)
+}
+
+/// The changes of `r` in the interface's language: in Spanish when the interface is and the
+/// release's notes have them, in English otherwise.
+fn changes_of(r: &Release) -> &[Change] {
+    if crate::lang::current() == Lang::Es && !r.es.is_empty() { &r.es } else { &r.en }
+}
+
+fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Feature => tr("FUNCIÓN"),
+        Kind::Performance => tr("RENDIMIENTO"),
+        Kind::Fix => tr("CORRECCIÓN"),
+    }
+}
+
+/// `YYYY-MM-DD` as the interface's language writes a date: `4 dic 2026`, `Dec 4, 2026`.
+fn date_text(date: &str) -> String {
+    const ES: [&str; 12] = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+    const EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let mut parts = date.split('-').map(|p| p.parse::<usize>().ok());
+    let (Some(Some(y)), Some(Some(m @ 1..=12)), Some(Some(d))) = (parts.next(), parts.next(), parts.next()) else {
+        return date.to_string();
+    };
+    if crate::lang::current() == Lang::En { format!("{} {d}, {y}", EN[m - 1]) } else { format!("{d} {} {y}", ES[m - 1]) }
+}
+
+/// One version: its number and date, and each change with its kind.
+fn release_block(r: &Release) -> impl IntoElement + use<> {
+    let head = view()
+        .flex_row()
+        .items_center()
+        .gap(px(8.0))
+        .child(text(r.version.clone()).font_family(MONO).text_size(px(14.0)).text_color(move || theme().foreground))
+        .child(view().flex_1())
+        .child(text(date_text(&r.date)).text_size(px(12.0)).text_color(move || theme().muted_foreground));
+    let changes = changes_of(r).to_vec();
+    let empty = changes.is_empty();
+    view()
+        .gap(px(6.0))
+        .child(head)
+        .children(changes.into_iter().map(|c| {
+            view()
+                .flex_row()
+                .gap(px(10.0))
+                .child(text(kind_name(c.kind)).w(px(96.0)).pt(px(3.0)).font_family(MONO).text_size(px(10.0)).text_color(move || theme().muted_foreground))
+                .child(text(c.text).flex_1().text_size(px(14.0)).line_height(px(20.0)).text_color(move || theme().foreground))
+        }))
+        .child(when(move || empty, || note(tr("Sin cambios que contar en esta versión."))))
+}
+
+/// Said once after an update, over the dashboard: from which version to which, and what
+/// changed between them. Closed, it does not come back.
+fn updated(app: App, section: Signal<Section>) -> impl IntoElement {
+    let store = app.store;
+    let close = move || store.updated.set(None);
+    let from = move || store.updated.with(|u| u.clone().unwrap_or_default());
+    let changes = move || {
+        let (from, to) = (from(), env!("CARGO_PKG_VERSION"));
+        store.releases.with(|all| {
+            tiro_engine::notes::between(all, &from, to).into_iter().cloned().collect::<Vec<_>>()
+        })
+    };
+    let chip = |t: String, lit: bool| {
+        text(t)
+            .font_family(MONO)
+            .text_size(px(15.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .rounded(px(16.0))
+            .border_1()
+            .border_color(move || if lit { tok("clear") } else { theme().border })
+            .bg(move || if lit { theme().primary } else { tok("clear") })
+            .text_color(move || if lit { theme().primary_foreground } else { theme().muted_foreground })
+    };
+    view()
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .right(px(0.0))
+        .bottom(px(0.0))
+        .items_center()
+        .justify_center()
+        .child(view().absolute().top(px(0.0)).left(px(0.0)).right(px(0.0)).bottom(px(0.0)).bg(move || theme().foreground).opacity(0.3))
+        .child(rise(
+            0.0,
+            view()
+                .w(px(520.0))
+                .p(px(28.0))
+                .gap(px(18.0))
+                .items_center()
+                .rounded(px(22.0))
+                .border_1()
+                .border_color(move || theme().border)
+                .bg(move || theme().card)
+                .child(mark(48.0))
+                .child(
+                    view()
+                        .gap(px(6.0))
+                        .items_center()
+                        .child(text(tr("Tiro se actualizó")).text_size(px(22.0)).font_weight(FontWeight::SEMIBOLD).text_color(move || theme().foreground))
+                        .child(note(tr("Ya tienes la versión nueva. Todo sigue como lo dejaste."))),
+                )
+                .child(dynamic(move || {
+                    let from = from();
+                    let known = !from.is_empty();
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(12.0))
+                        .child(when(move || known, {
+                            let from = from.clone();
+                            move || view().flex_row().items_center().gap(px(12.0)).child(chip(from.clone(), false)).child(icon(icons::ARROW, 18.0, move || theme().muted_foreground))
+                        }))
+                        .child(chip(env!("CARGO_PKG_VERSION").to_string(), true))
+                }))
+                .child(dynamic(move || {
+                    let list = changes();
+                    let shown = !list.is_empty();
+                    view().w_full().child(when(move || shown, move || {
+                        scroll()
+                            .w_full()
+                            .max_h(px(300.0))
+                            .rounded(px(16.0))
+                            .border_1()
+                            .border_color(move || theme().border)
+                            .child(view().p(px(16.0)).gap(px(16.0)).children(list.iter().map(release_block)))
+                    }))
+                }))
+                .child(
+                    view()
+                        .w_full()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(btn(tr("Todas las versiones"), Variant::Ghost, false, move || {
+                            section.set(Section::Versions);
+                            close()
+                        }))
+                        .child(btn(tr("Entendido"), Variant::Primary, false, close)),
+                ),
+        ))
+}
+
+/// Every version Tiro knows of, newest first.
+fn versions(store: Store, section: Signal<Section>) -> impl IntoElement {
+    view()
+        .gap(px(16.0))
+        .child(btn(tr("← Ajustes"), Variant::Ghost, false, move || section.set(Section::Settings)))
+        .child(title(tr("AJUSTES · VERSIONES"), tr("Qué cambió")))
+        .child(note(trf("Tienes Tiro {}.", &[&env!("CARGO_PKG_VERSION")])))
+        .child(dynamic(move || {
+            let list = store.releases.get();
+            let empty = list.is_empty();
+            view()
+                .gap(px(12.0))
+                .child(when(move || empty, || note(tr("Aún no hay notas: Tiro las trae cuando busca una versión nueva."))))
+                .children(list.into_iter().map(|r| {
+                    card_plain(release_block(&r))
+                }))
+        }))
+}
+
+/// A bordered block of the content column.
+fn card_plain(body: impl IntoElement) -> impl IntoElement {
+    view()
+        .p(px(18.0))
+        .rounded(px(16.0))
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().card)
+        .child(body)
 }

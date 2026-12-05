@@ -20,6 +20,7 @@ fn main() -> impl std::process::Termination {
     if let Some(mode) = tiro::installer::start(std::env::args().skip(1).collect()) {
         let root = match mode {
             tiro::installer::Mode::Install => platform::Root::of::<tiro::ui::installer::Installer>(),
+            tiro::installer::Mode::Update(_) => platform::Root::of::<tiro::ui::installer::Updater>(),
             _ => platform::Root::of::<tiro::ui::installer::Uninstaller>(),
         };
         return platform::run_app(

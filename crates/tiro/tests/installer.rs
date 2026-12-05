@@ -21,7 +21,9 @@ fn the_start_says_what_it_is_for() {
     // The installer opens its windows, unless an update or a script runs it.
     assert_eq!(mode(&[], true), Some(Mode::Install));
     let update = args(&["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE"]);
-    assert_eq!(mode(&update, true), Some(Mode::Silent(update.clone())));
+    assert_eq!(mode(&update, true), Some(Mode::Update(update.clone())));
+    let script = args(&["/VERYSILENT", "/SUPPRESSMSGBOXES"]);
+    assert_eq!(mode(&script, true), Some(Mode::Silent(script.clone())));
     assert_eq!(mode(&args(&["/silent"]), true), Some(Mode::Silent(args(&["/silent"]))));
     // The installed Tiro hands the uninstall to a copy of itself.
     assert_eq!(mode(&args(&["--uninstall"]), false), Some(Mode::Relaunch));

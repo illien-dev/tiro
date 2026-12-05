@@ -114,6 +114,9 @@ pub struct Settings {
     /// Look for a newer version of Tiro by itself, at GitHub ([`crate::update`]). Off, Tiro
     /// calls nobody unless the owner presses the button.
     pub auto_update: bool,
+    /// Unix time in milliseconds before which the notice of a newer version is not shown
+    /// again: the owner asked to be reminded later.
+    pub remind_after: u64,
     /// The app the text goes to is a terminal: set by [`Settings::for_app`], never saved.
     #[serde(skip)]
     pub terminal: bool,
@@ -251,6 +254,7 @@ impl Default for Settings {
             lang: Lang::system(),
             elevated: false,
             auto_update: true,
+            remind_after: 0,
             terminal: false,
         }
     }

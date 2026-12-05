@@ -659,3 +659,179 @@ fn not_removed(f: Flow) -> impl IntoElement {
         buttons(Some(go(tr("Cerrar"), false, || true, quit)), go(tr("Reintentar"), true, || true, f.to(Step::Removing))),
     )
 }
+
+/// Where an update stands, in the window that says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// The Tiro that asked for it is closing.
+    Closing,
+    Installing,
+    /// The new Tiro is starting.
+    Opening,
+    Failed,
+}
+
+/// The window an update shows while it replaces Tiro: in the corner where the notice was,
+/// in the floating widget's colours, never taking the focus. It closes once the new Tiro runs.
+#[component]
+pub fn Updater() -> impl IntoElement {
+    use crate::ui::notice;
+    use crate::ui::widgets::widget_mark;
+    use nsh_core::desktop::{WindowKind, WindowPointerEvents};
+    // The texts in the owner's language, as Tiro has it.
+    let lang = crate::settings::Settings::load(&crate::paths::home().join("settings.json")).lang;
+    lang::set(lang);
+    let stage = signal(Stage::Closing);
+    let files = signal(0u32);
+    let progress = Arc::new(Progress::default());
+    setup::update(setup::update_args(), progress.clone());
+    let since = std::time::Instant::now();
+    set_interval(Duration::from_millis(200), move || {
+        let written = progress.files.load(Ordering::Relaxed);
+        files.set(written);
+        match (stage.get_untracked(), progress.end.load(Ordering::Relaxed)) {
+            (Stage::Closing, Progress::GOING) if written > 0 => stage.set(Stage::Installing),
+            (Stage::Closing | Stage::Installing, Progress::DONE) => stage.set(Stage::Opening),
+            (Stage::Closing | Stage::Installing, Progress::FAILED) => stage.set(Stage::Failed),
+            // The new Tiro runs, and the window was read: it goes.
+            (Stage::Opening, _) => {
+                let open = setup::previous_dir().is_some_and(|dir| setup::tiro_open(&dir));
+                if (open && since.elapsed() > Duration::from_millis(1500)) || since.elapsed() > Duration::from_secs(60) {
+                    quit();
+                }
+            }
+            _ => {}
+        }
+    });
+    let share = move || match stage.get() {
+        Stage::Closing => 0.05,
+        Stage::Installing => 0.1 + 0.8 * (files.get() as f32 / total_files() as f32).min(1.0),
+        _ => 1.0,
+    };
+    let step = move |name: &'static str, at: Stage| {
+        let rank = |s: Stage| match s {
+            Stage::Closing => 0,
+            Stage::Installing => 1,
+            Stage::Opening => 2,
+            Stage::Failed => 3,
+        };
+        let done = move || rank(stage.get()) > rank(at);
+        let now = move || stage.get() == at;
+        view()
+            .flex_row()
+            .items_center()
+            .gap(px(10.0))
+            .child(
+                view()
+                    .w(px(10.0))
+                    .h(px(10.0))
+                    .rounded(px(5.0))
+                    .border_2()
+                    .border_color(move || if done() { tok("widget-fg") } else if now() { theme().primary } else { tok("widget-border") })
+                    .bg(move || if done() { tok("widget-fg") } else if now() { theme().primary } else { tok("clear") }),
+            )
+            .child(
+                text(tr(name))
+                    .flex_1()
+                    .text_size(px(13.0))
+                    .font_weight(if at == Stage::Installing { FontWeight::MEDIUM } else { FontWeight::NORMAL })
+                    .text_color(move || if done() || now() { tok("widget-fg") } else { tok("widget-muted") }),
+            )
+            .child(
+                text(move || if done() { tr("hecho") } else if now() { "…" } else { "" })
+                    .font_family(MONO)
+                    .text_size(px(11.0))
+                    .text_color(move || tok("widget-muted")),
+            )
+    };
+    let failed = move || stage.get() == Stage::Failed;
+    let content = move || {
+        view().flex_1().child(
+            view()
+                .flex_1()
+                .p(px(20.0))
+                .gap(px(16.0))
+                .rounded(px(22.0))
+                .border_1()
+                .border_color(move || tok("widget-border"))
+                .bg(move || tok("widget"))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(12.0))
+                        .child(widget_mark(36.0))
+                        .child(
+                            text(move || match stage.get() {
+                                Stage::Failed => tr("La actualización no terminó"),
+                                Stage::Opening => tr("Abriendo Tiro"),
+                                _ => tr("Actualizando Tiro"),
+                            })
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || tok("widget-fg")),
+                        ),
+                )
+                .child(when(move || !failed(), move || {
+                    view()
+                        .gap(px(14.0))
+                        .child(meter_bar(share, || false, || true))
+                        .child(
+                            view()
+                                .gap(px(8.0))
+                                .child(step("Cerrando Tiro", Stage::Closing))
+                                .child(step("Instalando la versión nueva", Stage::Installing))
+                                .child(step("Abriendo Tiro", Stage::Opening)),
+                        )
+                        .child(
+                            text(tr("No hace falta hacer nada. Tus ajustes, tu vocabulario y tus modelos se quedan."))
+                                .text_size(px(12.0))
+                                .line_height(px(17.0))
+                                .text_color(move || tok("widget-muted")),
+                        )
+                }))
+                .child(when(failed, move || {
+                    view()
+                        .gap(px(14.0))
+                        .child(
+                            text(tr("No se pudo instalar la versión nueva. La que tenías sigue aquí."))
+                                .text_size(px(13.0))
+                                .line_height(px(19.0))
+                                .text_color(move || tok("widget-fg")),
+                        )
+                        .child(buttons(
+                            Some(go(tr("Cerrar"), false, || true, quit)),
+                            go(tr("Abrir Tiro"), true, || true, || {
+                                if let Some(dir) = setup::previous_dir() {
+                                    setup::open_tiro(&dir);
+                                }
+                                quit();
+                            }),
+                        ))
+                }))
+        )
+    };
+    const HEIGHT: f32 = 250.0;
+    let mut attrs = WindowAttributes::default();
+    attrs.frame = Some(WindowFrameStyle::None);
+    attrs.transparent = Some(true);
+    attrs.resizable = Some(false);
+    attrs.focusable = Some(false);
+    attrs.activate = Some(false);
+    attrs.pointer_events = Some(WindowPointerEvents::Auto);
+    let at = match notice::frame(HEIGHT) {
+        Some(f) => WindowPosition::At(nsh_core::prelude::point(f.x.unwrap_or_default(), f.y.unwrap_or_default())),
+        None => WindowPosition::Center,
+    };
+    view().child(
+        window()
+            .id("update")
+            .kind(WindowKind::Overlay)
+            .title("Tiro")
+            .default_size(size(px(notice::WIDTH), px(HEIGHT)))
+            .default_position(at)
+            .attributes(attrs)
+            .open(|| true)
+            .content(content),
+    )
+}

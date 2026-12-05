@@ -3,6 +3,7 @@ pub mod change;
 pub mod dashboard;
 #[cfg(windows)]
 pub mod installer;
+pub mod notice;
 pub mod overlay;
 pub mod review;
 pub mod setup;

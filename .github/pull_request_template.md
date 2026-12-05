@@ -39,3 +39,9 @@ Capture only that window or page, never the whole screen. Drag the files into th
 - [ ] `cargo build -p tiro-engine --features testing` passes
 - [ ] `cargo test -p tiro` passes
 - [ ] I did not edit any version number or CHANGELOG.md
+
+<details><summary>Changelog (es)</summary>
+
+<!-- Only for feat, fix or perf: the change in one Spanish sentence, as a person who uses Tiro reads it (e.g. "Revisa y corrige el dictado desde el teclado."). It goes into the release notes in Spanish. Leave the block out for any other type. -->
+
+</details>

@@ -122,6 +122,15 @@ pub struct Store {
     pub free: Signal<Option<u64>>,
     /// Where the update of Tiro itself stands.
     pub update: Signal<crate::update::Update>,
+    /// Tiro was just updated, from this version (empty when the Tiro before did not say):
+    /// the dashboard tells so until the owner closes it.
+    pub updated: Signal<Option<String>>,
+    /// What changed in each version, as `tiro-engine --update` keeps it.
+    pub releases: Signal<Vec<tiro_engine::notes::Release>>,
+    /// The notice of a newer version is in sight.
+    pub prompt: Signal<bool>,
+    /// The restart into a newer version is under way: Tiro is closing.
+    pub installing: Signal<bool>,
 }
 
 /// The download going on: its process, to end it, and whether it was ended on purpose.
@@ -259,6 +268,10 @@ pub fn start() -> App {
         trying: signal(false),
         free: signal(None),
         update: signal(crate::update::Update::Unknown),
+        updated: signal(None),
+        releases: signal(Vec::new()),
+        prompt: signal(false),
+        installing: signal(false),
     };
     let app = Rc::new(Core {
         store,

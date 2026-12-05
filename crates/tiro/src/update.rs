@@ -2,9 +2,14 @@
 //!
 //! The watch is one timer: it looks 30 seconds after the start and then every hour, and
 //! when the dashboard is opened. A look is a short run of the engine (`tiro-engine
-//! --update`), which asks GitHub, downloads the installer and verifies it, so the app holds
-//! no network code and nothing stays in memory between looks. A look nobody asked for that
-//! fails says nothing. Nothing is installed and nothing restarts unless the owner asks.
+//! --update`), which asks GitHub, downloads the installer and verifies it, and keeps the notes
+//! of the releases on disk, so the app holds no network code and nothing stays in memory
+//! between looks. A look nobody asked for that fails says nothing. Nothing is installed and
+//! nothing restarts unless the owner asks.
+//!
+//! A version that waits is offered by a notice of Tiro's own (`ui::notice`), never beside a
+//! dictation and not before the time the owner chose with "later". After the restart Tiro
+//! opens on what changed since the version before.
 
 use crate::app::{self, App};
 use crate::dictation::Phase;
@@ -14,7 +19,7 @@ use crate::lang::{tr, trf};
 use crate::paths;
 use nsh_core::element::desktop::quit;
 use nsh_core::prelude::*;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tiro_engine::types::UpdateState;
@@ -28,13 +33,18 @@ const EVERY: Duration = Duration::from_secs(60 * 60);
 const ON_OPEN_MS: u64 = 10 * 60 * 1000;
 /// A look that falls in a dictation waits this long and tries again.
 const BUSY_WAIT: Duration = Duration::from_secs(60);
-/// Names the version a restart was installing: still there with another version running,
-/// the restart did not work.
+/// Names the version a restart was installing, and on a second line the one it left: still
+/// there with another version running, the restart did not work.
 const RESTARTING: &str = "update-restart";
 /// Names the version that could not replace itself: while it runs, a newer one is only told.
 const BY_HAND: &str = "update-by-hand";
 /// The only pages the button opens.
 const RELEASES: &str = "https://github.com/illien-dev/tiro/releases/";
+/// How often the notice's time is checked: a reminder "in an hour" comes within this.
+const RECHECK: Duration = Duration::from_secs(10 * 60);
+/// The notice's choices of "later", in milliseconds.
+pub const HOUR: u64 = 60 * 60 * 1000;
+pub const DAY: u64 = 24 * HOUR;
 
 /// Where the update of Tiro stands.
 #[derive(Debug, Clone, PartialEq)]
@@ -64,11 +74,9 @@ pub struct Watch {
     last: Cell<u64>,
     /// This Tiro failed to replace itself: it only tells.
     by_hand: Cell<bool>,
-    /// The version the floating bar already told of.
-    told: RefCell<String>,
 }
 
-fn now_ms() -> u64 {
+pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -193,21 +201,81 @@ pub fn start(app: &App) {
     let home = paths::home();
     let running = env!("CARGO_PKG_VERSION");
     let read = |name: &str| std::fs::read_to_string(home.join(name)).unwrap_or_default();
-    let wanted = read(RESTARTING);
+    let marker = read(RESTARTING);
     let _ = std::fs::remove_file(home.join(RESTARTING));
-    if !wanted.is_empty() && wanted.trim() != running {
-        let _ = std::fs::write(home.join(BY_HAND), running);
-        app::flash(app, &trf("No se pudo instalar Tiro {}. Descárgalo desde Ajustes.", &[&wanted.trim()]));
+    match restarted(&marker, running) {
+        Restarted::Failed(wanted) => {
+            let _ = std::fs::write(home.join(BY_HAND), running);
+            app::flash(app, &trf("No se pudo instalar Tiro {}. Descárgalo desde Ajustes.", &[&wanted]));
+        }
+        Restarted::Updated(from) => app.store.updated.set(Some(from)),
+        Restarted::No => {}
     }
+    app.store.releases.set(tiro_engine::notes::read(&home));
     // Another version runs: the owner installed it by hand, and it may update itself again.
     if read(BY_HAND).trim() == running {
         app.watch.by_hand.set(true);
     } else {
         let _ = std::fs::remove_file(home.join(BY_HAND));
     }
-    let (first, hourly) = (app.clone(), app.clone());
+    let (first, hourly, often, freed) = (app.clone(), app.clone(), app.clone(), app.clone());
     set_timeout(FIRST_LOOK, move || on_open(&first));
     set_interval(EVERY, move || look(&hourly, false));
+    set_interval(RECHECK, move || consider(&often));
+    // A notice that waited for a dictation to end comes when it ends.
+    let store = app.store;
+    effect(move || {
+        if store.phase.get() == Phase::Idle && !store.editing.get() && !store.dashboard.get() {
+            consider(&freed);
+        }
+    });
+}
+
+/// What the marker a restart left says of this start of `running`.
+#[derive(Debug, PartialEq)]
+pub enum Restarted {
+    /// No restart into a new version came before.
+    No,
+    /// The restart worked, from this version (empty when the Tiro before did not say).
+    Updated(String),
+    /// The restart was to install this version, and another one runs.
+    Failed(String),
+}
+
+pub fn restarted(marker: &str, running: &str) -> Restarted {
+    let mut lines = marker.lines().map(str::trim);
+    let (wanted, from) = (lines.next().unwrap_or_default(), lines.next().unwrap_or_default());
+    match wanted {
+        "" => Restarted::No,
+        w if w == running => Restarted::Updated(from.to_string()),
+        w => Restarted::Failed(w.to_string()),
+    }
+}
+
+/// Whether Tiro was just updated: the dashboard opens to say so.
+pub fn just_updated(store: &Store) -> bool {
+    store.updated.with_untracked(Option::is_some)
+}
+
+/// Shows the notice of the version that waits, when it is time: not beside a dictation,
+/// not with the dashboard open (its side says it), not before the time the owner chose.
+pub fn consider(app: &App) {
+    let s = &app.store;
+    let due = untracked(|| {
+        matches!(s.update.get(), Update::Ready { .. } | Update::Available { .. })
+            && now_ms() >= s.settings.with(|x| x.remind_after)
+            && idle(s)
+            && !s.dashboard.get()
+    });
+    if due && !s.prompt.get_untracked() {
+        s.prompt.set(true);
+    }
+}
+
+/// Puts the notice away until `after` milliseconds from now.
+pub fn snooze(app: &App, after: u64) {
+    app::change_settings(app, |s| s.remind_after = now_ms() + after);
+    app.store.prompt.set(false);
 }
 
 /// The dashboard was opened: look, unless a look was made a moment ago.
@@ -286,16 +354,13 @@ pub fn on_event(app: &App, event: &Event) {
         w.asked.set(false);
         w.last.set(now_ms());
     }
-    let Some(update) = next(&s.update.get_untracked(), event, asked) else { return };
-    // Told once on the floating bar, where the owner is: the dashboard is usually closed.
-    if let Update::Ready { version, .. } = &update
-        && *w.told.borrow() != *version
-        && !s.dashboard.get_untracked()
-    {
-        w.told.replace(version.clone());
-        app::flash(app, &trf("Tiro {} está lista: reinicia desde la bandeja.", &[version]));
+    if matches!(event, Event::Update { state, .. } if *state != UpdateState::Downloading) {
+        // The look kept the notes of the releases: what changed is read again.
+        s.releases.set(tiro_engine::notes::read(&paths::home()));
     }
+    let Some(update) = next(&s.update.get_untracked(), event, asked) else { return };
     s.update.set(update);
+    consider(app);
 }
 
 /// What the one button does: restart into the version that waits, open the page of one
@@ -310,16 +375,23 @@ pub fn act(app: &App) {
 }
 
 /// Installs the version that waits and closes Tiro, which the installer opens again. Does
-/// nothing while a dictation, a review or a download of models is under way.
+/// nothing while a dictation, a review or a download of models is under way. On Windows the
+/// installer shows how it goes; on macOS, where the swap takes an instant, Tiro shows that it
+/// is closing for a moment before it does.
 pub fn restart(app: &App) {
     let s = &app.store;
     let Update::Ready { version, path, .. } = s.update.get_untracked() else { return };
-    if !untracked(|| idle(s)) {
+    if !untracked(|| idle(s)) || s.installing.get_untracked() {
         return;
     }
     let marker = paths::home().join(RESTARTING);
-    let _ = std::fs::write(&marker, &version);
+    let _ = std::fs::write(&marker, format!("{version}\n{}", env!("CARGO_PKG_VERSION")));
     match install(&path) {
+        Ok(()) if cfg!(target_os = "macos") => {
+            s.prompt.set(true);
+            s.installing.set(true);
+            app::later(app, Duration::from_millis(1500), quit);
+        }
         Ok(()) => quit(),
         Err(e) => {
             let _ = std::fs::remove_file(&marker);
@@ -443,6 +515,16 @@ mod tests {
     #[test]
     fn current_drops_an_installer_the_engine_no_longer_keeps() {
         assert_eq!(next(&ready("0.4.0"), &said(UpdateState::Current, "", None), false), Some(Update::Current));
+    }
+
+    #[test]
+    fn the_marker_says_from_which_version_a_restart_came() {
+        assert_eq!(restarted("", "0.8.0"), Restarted::No);
+        assert_eq!(restarted("0.8.0
+0.7.3", "0.8.0"), Restarted::Updated("0.7.3".into()));
+        assert_eq!(restarted("0.8.0", "0.8.0"), Restarted::Updated(String::new()), "a Tiro before this one wrote only the version");
+        assert_eq!(restarted("0.8.0
+0.7.3", "0.7.3"), Restarted::Failed("0.8.0".into()));
     }
 
     #[test]

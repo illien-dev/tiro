@@ -80,6 +80,24 @@ in a temporary folder, not the repository. GitHub has no API to attach images to
 PR, give the user the absolute paths and ask them to drag the files into the description; put
 `Screenshots: to be attached.` in Evidence meanwhile.
 
+## Changelog in Spanish
+
+A `feat`, `fix` or `perf` PR ends, after the Checklist, with the template's folded block:
+
+```
+<details><summary>Changelog (es)</summary>
+
+Revisa y corrige el dictado desde el teclado.
+
+</details>
+```
+
+One Spanish sentence that says the change as a person who uses Tiro reads it, with no type or
+prefix in front (a `feat:` there would leak into the English changelog). It stays folded, so
+reviewers read the English description; when the version is published,
+`.github/workflows/release-notes-es.yml` copies it into the release notes under `## En español`,
+and Tiro shows it to people who use it in Spanish. Leave the block out for any other type.
+
 ## Check, then open
 
 ```
