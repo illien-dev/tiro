@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/illien-dev/tiro/compare/v0.14.0...v0.15.0) (2026-12-05)
+
+
+### Features
+
+* open the dashboard on today's dictations and numbers ([#59](https://github.com/illien-dev/tiro/issues/59)) ([02be875](https://github.com/illien-dev/tiro/commit/02be875be19e640e9f3c59000ca27c2eab44785b))
+
 ## [0.14.0](https://github.com/illien-dev/tiro/compare/v0.13.0...v0.14.0) (2026-12-05)
 
 
