@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.1](https://github.com/illien-dev/tiro/compare/v0.12.0...v0.12.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* close the update window once tiro runs and fill its bar ([#49](https://github.com/illien-dev/tiro/issues/49)) ([1f9ea1f](https://github.com/illien-dev/tiro/commit/1f9ea1f07beeae1623b5b5c6f2e59124c634e672))
+* wrap the dashboard status inside its card ([#50](https://github.com/illien-dev/tiro/issues/50)) ([8557427](https://github.com/illien-dev/tiro/commit/85574275b72a4c4d8aa13e0552401c3da55ed13e))
+
 ## [0.12.0](https://github.com/illien-dev/tiro/compare/v0.11.0...v0.12.0) (2026-12-05)
 
 
