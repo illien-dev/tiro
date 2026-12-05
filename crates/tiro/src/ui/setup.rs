@@ -1133,6 +1133,7 @@ fn part(store: Store, part: VoicePart, name: &'static str, models: &'static str)
             },
             done,
             move || !done() && store.download.get().is_some_and(|d| d.part == part),
+            false,
         ))
 }
 
