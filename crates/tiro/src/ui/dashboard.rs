@@ -21,6 +21,10 @@ use tiro_engine::types::VoicePart;
 
 /// The content column's widest: lines of settings and history read badly wider.
 const CONTENT_W: f32 = 920.0;
+/// How far one line of a mouse wheel scrolls the sections, in points. The system's own is
+/// 16, which at its three lines a notch moves 48 points: half of what a browser moves, slow
+/// over the long lists of the history and the settings. 33.4 moves a notch about 100.
+const WHEEL_LINE: f32 = 33.4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Section {
@@ -56,7 +60,7 @@ fn sections(app: App, section: Signal<Section>) -> impl IntoElement {
     let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let store = app.store;
     view().flex_1().flex_row().bg(move || theme().background).child(sidebar(section, app.clone())).child(
-        scroll().flex_1().child(
+        scroll().flex_1().wheel_line_height(px(WHEEL_LINE)).child(
             view()
                 .w_full()
                 .max_w(px(CONTENT_W))
