@@ -484,7 +484,7 @@ fn pill(app: App) -> impl IntoElement {
                     .text_color(move || tok("widget-fg"))
                     .flex_1()
                     .truncate()
-                    .when(!reduce_motion(), |t| t.animation(crate::ui::widgets::pulse(1600.0, 0.0)))
+                    .map(|t| crate::ui::widgets::pulsing(t, 1600.0, 0.0))
             },
         ))
         // Each line comes in as a new one, rising into place.
@@ -692,7 +692,16 @@ fn border_light(
     let still = reduce_motion();
     // Where the dashes of each band start: a lap of its own edge, again and again.
     let run: [AnimatedValue; 4] = std::array::from_fn(|_| animated_value(0.0));
-    if !still {
+    if still {
+    } else if cfg!(windows) {
+        crate::ui::widgets::every(motion::TRAVEL_HZ, move |ms| {
+            let (w, h) = dims.get_untracked();
+            let left = 1.0 - (ms / f64::from(LAP_MS)).fract() as f32;
+            for (run, (inset, ..)) in run.into_iter().zip(LIGHT) {
+                run.set(lap(w, h, inset) * left);
+            }
+        });
+    } else {
         effect(move || {
             let (w, h) = dims.get();
             if w <= 0.0 {
