@@ -232,6 +232,18 @@ fn the_window_offers_the_quality_level_to_download_before_it_can_be_chosen() -> 
     Ok(())
 }
 
+/// With nothing on disk the quality level still asks to come down, bringing the fast
+/// parts it keeps as a reserve, and is the level chosen.
+#[test]
+fn the_window_offers_the_quality_level_before_the_fast_parts_are_there() -> Result<(), String> {
+    let (_one, home) = home(serde_json::json!({ "gpu": "Radeon de prueba", "gpu_mib": 24560 }));
+    let mut app = models_of_the_window();
+    app.wait_for("Descargar · 14,9 GB")?;
+    app.press("Descargar · 14,9 GB")?;
+    app.wait_until("the level is kept", Duration::from_secs(2), |_| settings(&home).best_quality)?;
+    Ok(())
+}
+
 #[test]
 fn the_window_changes_the_level_once_the_quality_models_are_there() -> Result<(), String> {
     use tiro_engine::types::VoicePart::{Polish, Quality, Speech};
