@@ -2,7 +2,7 @@
 //! dark one: the `widget-*` tokens of `theme.json`), so it stands out on any desktop.
 //!
 //! At rest it is a small bar at the bottom of the screen: Tiro is ready. Under the pointer it
-//! grows into a microphone, with the keys that dictate beside it, and pressed it dictates.
+//! grows into a microphone, with the keys that dictate over it, and pressed it dictates.
 //! While dictating it is a pill: the × that drops the dictation, the voice as a matrix of
 //! dots that follows the microphone now (no history scrolling by), and the check that ends
 //! it. Escape (or the ×) asks first, in the pill's place; once dropped, the widget says so
@@ -57,6 +57,19 @@ const MIC_W: f32 = 48.0;
 const MIC_H: f32 = 28.0;
 /// Room under the pill (or the bar) for its glow.
 const UNDER: f32 = 16.0;
+/// The hint over the microphone that names the keys: its gap from the microphone, its height
+/// (a 12 px line, 6 px over and under it, its border) and the room it keeps from the window's
+/// edges; wide enough for long keys, such as Ctrl + Shift + Space.
+const HINT_GAP: f32 = 8.0;
+const HINT_H: f32 = 30.0;
+const HINT_EDGE: f32 = 4.0;
+const HINT_W: f32 = 240.0;
+
+/// The window at rest: the bar's own while the pointer is away, and while it is on the
+/// microphone, room over it for the hint, centred and clear of it, so nothing is cut off.
+fn rest_size(over: bool) -> (f32, f32) {
+    if over { (HINT_W, REST_H + HINT_GAP + HINT_H + HINT_EDGE) } else { (REST_W, REST_H) }
+}
 
 /// Where the widget's window goes when it is `width` by `height`: centred near the bottom of
 /// the primary display.
@@ -86,11 +99,17 @@ pub fn overlay(app: App) -> impl IntoElement {
             && store.notice.with(|n| n.is_none())
             && store.done.get().is_none()
     };
+    // The pointer on the microphone at rest: the window grows to hold the hint over it.
+    let over = signal(false);
     let window = current_window();
     effect(move || {
         let (w, h) = if resting() {
-            (REST_W, REST_H)
+            rest_size(over.get())
         } else {
+            // The press that dictates may leave no pointer event behind.
+            if over.get_untracked() {
+                over.set(false);
+            }
             (WIDTH, if shows_text() { TALL } else { HEIGHT })
         };
         if let Some(f) = frame(w, h) {
@@ -99,17 +118,16 @@ pub fn overlay(app: App) -> impl IntoElement {
     });
     let (a, b) = (app.clone(), app);
     view()
-        .child(when(resting, move || rest(a.clone())))
+        .child(when(resting, move || rest(a.clone(), over)))
         .child(when(move || !resting(), move || working(b.clone())))
 }
 
 /// The widget at rest: a small bar that grows into a microphone under the pointer, the keys
-/// that dictate beside it; pressed, it dictates.
-fn rest(app: App) -> impl IntoElement {
+/// that dictate over it; pressed, it dictates. `over`: the pointer is on the microphone.
+fn rest(app: App, over: Signal<bool>) -> impl IntoElement {
     let store = app.store;
-    let over = signal(false);
     let keys = move || store.settings.with(|s| key_label(s.dictate_keys()));
-    let tip = tooltip().delay(150.0).child(
+    let tip = tooltip().delay(150.0).offset(px(HINT_GAP)).margin(px(HINT_EDGE)).child(
         view()
             .flex_row()
             .items_center()
@@ -145,8 +163,8 @@ fn rest(app: App) -> impl IntoElement {
         .ease_out()
         .child(when(move || over.get(), || icon(icons::MIC, 15.0, || tok("widget-fg"))));
     view()
-        .w(px(REST_W))
-        .h(px(REST_H))
+        .w(move || px(rest_size(over.get()).0))
+        .h(move || px(rest_size(over.get()).1))
         .items_center()
         .justify_end()
         .pb(px(UNDER + (PILL_H - MIC_H) / 2.0))
@@ -650,4 +668,19 @@ fn border_light(
         .h(move || px(dims.get().1 + 2.0 * HALO))
         .pointer_events(PointerEvents::None)
         .accessibility_elements_hidden(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hint_at_rest_fits_over_the_microphone_and_the_bar_stays_small() {
+        let (w, h) = rest_size(true);
+        // The microphone's top, from the window's top: the hint, its gap and its edge fit over it.
+        let mic_top = h - (UNDER + (PILL_H - MIC_H) / 2.0) - MIC_H;
+        assert!(mic_top >= HINT_EDGE + HINT_H + HINT_GAP, "{mic_top}");
+        assert!(w >= 2.0 * HINT_EDGE + 200.0, "{w}");
+        assert_eq!(rest_size(false), (REST_W, REST_H));
+    }
 }
