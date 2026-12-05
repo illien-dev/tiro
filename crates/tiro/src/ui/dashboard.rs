@@ -192,6 +192,9 @@ fn sidebar(section: Signal<Section>, app: App) -> impl IntoElement {
                                     tr("Listo, todo local")
                                 }
                             })
+                            // The card is as wide as the sidebar: a long state wraps inside it.
+                            .flex_1()
+                            .min_w(px(0.0))
                             .text_size(px(13.0))
                             .text_color(move || theme().foreground),
                         ),
