@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/illien-dev/tiro/compare/v0.8.0...v0.8.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* keep only the final version when a dictation corrects itself ([#33](https://github.com/illien-dev/tiro/issues/33)) ([a7aac80](https://github.com/illien-dev/tiro/commit/a7aac80c0cd52b73e4f139a347efe090c2adf901))
+
 ## [0.8.0](https://github.com/illien-dev/tiro/compare/v0.7.3...v0.8.0) (2026-12-05)
 
 
