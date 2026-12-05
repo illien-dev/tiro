@@ -647,7 +647,27 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Salir" => "Quit",
 
         // What a dictation says of itself.
-        "Faltan los modelos de voz: descárgalos en Tiro." => "The speech models are missing: download them in Tiro.",
+        // The voice models are not on disk: the widget's offer and the dashboard's gate.
+        "No se encontraron los modelos" => "The models were not found",
+        "¿Deseas descargarlos? Sin ellos Tiro no puede escuchar. La descarga se sigue en el panel de Tiro." => {
+            "Do you want to download them? Without them Tiro cannot listen. The download goes on in Tiro's window."
+        }
+        "Ahora no" => "Not now",
+        "Bloq Mayús dos veces: descargar" => "Caps Lock twice: download",
+        "{}: descargar" => "{}: download",
+        "DESCARGANDO LOS MODELOS" => "DOWNLOADING THE MODELS",
+        "MODELOS DE VOZ · NO ENCONTRADOS" => "VOICE MODELS · NOT FOUND",
+        "· PEDIDA DESDE {}" => "· ASKED FOR WITH {}",
+        "Recuperando la voz de Tiro" => "Bringing Tiro's voice back",
+        "Tiro ya no encuentra su voz en este equipo" => "Tiro can no longer find its voice on this computer",
+        "Los modelos que escuchan y escriben no están en la carpeta de Tiro: puede que se borraran al limpiar el disco o que se movieran. Sin ellos no se puede dictar, así que hay que descargarlos de nuevo." => {
+            "The models that listen and write are not in Tiro's folder: they may have been deleted when the disk was cleaned, or moved. Without them nothing can be dictated, so they have to be downloaded again."
+        }
+        "Puedes cerrar esta ventana y seguir trabajando: la descarga continúa. En cuanto llegue la voz, {} vuelve a dictar." => {
+            "You can close this window and keep working: the download goes on. As soon as the voice is here, {} dictates again."
+        }
+        "La voz llega primero: en cuanto esté, ya puedes dictar." => "The voice comes first: as soon as it is here, you can dictate.",
+        "Elegir qué modelos descargar" => "Choose which models to download",
         "No se pudo iniciar el motor de voz (tiro-engine)." => "The speech engine could not start (tiro-engine).",
         "El motor de voz se detuvo." => "The speech engine stopped.",
         "Texto recuperado: está en el historial." => "Text recovered: it is in the history.",

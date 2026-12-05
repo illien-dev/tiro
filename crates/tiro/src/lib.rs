@@ -183,6 +183,8 @@ pub fn App() -> impl IntoElement {
                         && store.shortcut_ok.get() != Some(false);
                     (ready && !(dictating && sandbox))
                         || (dictating && !sandbox)
+                        // The keys asked to dictate with no voice models: it offers them.
+                        || store.missing.get()
                         || ((store.notice.with(|n| n.is_some()) || store.done.get().is_some())
                             && !store.dashboard.get())
                 })

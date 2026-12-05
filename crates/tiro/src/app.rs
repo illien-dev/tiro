@@ -121,6 +121,11 @@ pub struct Store {
     pub asking: Signal<bool>,
     /// A dictation was just dropped: the widget says so, with a button that takes it back.
     pub dropped: Signal<bool>,
+    /// The keys asked to dictate and the voice models are not on disk: the widget offers to
+    /// download them.
+    pub missing: Signal<bool>,
+    /// The widget's offer was taken: the dashboard says the download was asked for there.
+    pub asked: Signal<bool>,
 }
 
 /// The download going on: its process, to end it, and whether it was ended on purpose.
@@ -173,6 +178,8 @@ pub struct Core {
     dropped: RefCell<Option<Outcome>>,
     /// Counts the drops, so the wait of one is not taken for another's.
     drop_seq: Cell<u64>,
+    /// Counts the widget's offers of the models, so the wait of one is not taken for another's.
+    missing_seq: Cell<u64>,
 }
 
 pub type App = Rc<Core>;
@@ -244,6 +251,8 @@ pub fn start() -> App {
         installing: signal(false),
         asking: signal(false),
         dropped: signal(false),
+        missing: signal(false),
+        asked: signal(false),
     };
     let app = Rc::new(Core {
         store,
@@ -270,6 +279,7 @@ pub fn start() -> App {
         dropping: Cell::new(false),
         dropped: RefCell::new(None),
         drop_seq: Cell::new(0),
+        missing_seq: Cell::new(0),
     });
     check_models(&app);
     prune(&app);
@@ -511,8 +521,8 @@ fn dictate(app: &App, sandbox: bool, raw: bool) {
     let s = &app.store;
     let phase = app.session.borrow().phase;
     if phase == Phase::Idle && !s.speech_installed.get_untracked() {
-        s.dashboard.set(true);
-        flash(app, tr("Faltan los modelos de voz: descárgalos en Tiro."));
+        // The keys again while the widget offers the models: the offer is taken.
+        if s.missing.get_untracked() { get_models(app) } else { offer_models(app) }
         return;
     }
     if phase == Phase::Idle {
@@ -561,6 +571,37 @@ fn dictate(app: &App, sandbox: bool, raw: bool) {
         flash(app, tr("No se pudo iniciar el motor de voz (tiro-engine)."));
     }
     sync_phase(app);
+}
+
+/// How long the widget offers the models when nobody answers.
+const OFFER_FOR: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The widget offers the voice models, which are not on disk, until it is answered or a while
+/// has gone by.
+fn offer_models(app: &App) {
+    let seq = app.missing_seq.get() + 1;
+    app.missing_seq.set(seq);
+    app.store.missing.set(true);
+    let a = app.clone();
+    later(app, OFFER_FOR, move || {
+        if a.missing_seq.get() == seq {
+            a.store.missing.set(false);
+        }
+    });
+}
+
+/// The widget's offer of the models was taken: the dashboard opens with them coming down.
+pub fn get_models(app: &App) {
+    let s = &app.store;
+    s.missing.set(false);
+    s.asked.set(true);
+    s.dashboard.set(true);
+    download_plan(app);
+}
+
+/// The widget's offer of the models was turned down.
+pub fn skip_models(app: &App) {
+    app.store.missing.set(false);
 }
 
 /// Escape: drops the dictation and keeps what was heard in the history.

@@ -45,14 +45,165 @@ pub fn dashboard(app: App) -> impl IntoElement {
     app::ask_gpu(&app);
     let login = store.launch_at_login;
     spawn(async move { login.set(launch_at_login().await) });
+    // Without the voice models nothing dictates: the window asks for them before anything
+    // else, unless the owner went to choose which ones.
+    let choosing = signal(false);
+    let gated = move || !store.speech_installed.get() && !choosing.get();
     // Tiro was just updated: it opens on the versions it moved between, over the section.
     crate::ui::in_language(store, move || {
-        let a = app.clone();
+        let (a, b, c) = (app.clone(), app.clone(), app.clone());
         view()
             .flex_1()
-            .child(sections(app.clone(), section))
+            .child(when(move || !gated(), move || sections(b.clone(), section)))
+            .child(when(gated, move || gate(c.clone(), section, choosing)))
             .child(when(move || store.updated.with(Option::is_some), move || updated(a.clone(), section)))
     })
+}
+
+/// The voice models are not on disk: what happened, the parts the owner's choices need and
+/// how far each has come, and the button that brings them down. Once the voice is there the
+/// dashboard takes its place; the rest goes on coming down.
+fn gate(app: App, section: Signal<Section>, choosing: Signal<bool>) -> impl IntoElement {
+    let store = app.store;
+    let (a, b) = (app.clone(), app);
+    let plan = computed(move || app::plan(&store));
+    let wants = move |part: VoicePart| move || plan.with(|p| p.contains(&part));
+    let started = move || store.download.with(Option::is_some) || store.paused.get() || store.download_error.get().is_some();
+    let whole = move || {
+        plan.with(|p| setup::progress(p, |part| app::installed(&store, part), setup::coming(store.download.get(), store.kept.get()).map(|d| (d.part, d.done))))
+    };
+    let keys = store.settings.with_untracked(|s| key_label(s.dictate_keys()));
+    let back = trf("Puedes cerrar esta ventana y seguir trabajando: la descarga continúa. En cuanto llegue la voz, {} vuelve a dictar.", &[&keys]);
+    let from = trf("· PEDIDA DESDE {}", &[&keys.to_uppercase()]);
+    let to_get = move || {
+        let (done, total) = whole();
+        SharedString::from(trf("Descargar · {}", &[&setup::gb(total.saturating_sub(done))]))
+    };
+    view().flex_1().bg(move || theme().background).child(
+        scroll().flex_1().child(
+            view()
+                .w_full()
+                .max_w(px(640.0))
+                .self_center()
+                .px(px(24.0))
+                .py(px(36.0))
+                .gap(px(16.0))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.0))
+                        .pb(px(12.0))
+                        .child(mark(32.0))
+                        .child(text("Tiro").text_size(px(19.0)).font_weight(FontWeight::BOLD).text_color(move || theme().foreground)),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(status_dot(started, 0.0))
+                        .child(label(move || if started() { tr("DESCARGANDO LOS MODELOS") } else { tr("MODELOS DE VOZ · NO ENCONTRADOS") }))
+                        .child(when(move || store.asked.get(), move || label(from.clone()))),
+                )
+                .child(
+                    text(move || if started() { tr("Recuperando la voz de Tiro") } else { tr("Tiro ya no encuentra su voz en este equipo") })
+                        .text_size(px(30.0))
+                        .line_height(px(36.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                )
+                .child(
+                    text(move || {
+                        if started() {
+                            SharedString::from(back.clone())
+                        } else {
+                            tr("Los modelos que escuchan y escriben no están en la carpeta de Tiro: puede que se borraran al limpiar el disco o que se movieran. Sin ellos no se puede dictar, así que hay que descargarlos de nuevo.").into()
+                        }
+                    })
+                    .text_size(px(15.0))
+                    .line_height(px(23.0))
+                    .text_color(move || theme().muted_foreground),
+                )
+                .child(crate::ui::setup::part(store, VoicePart::Speech, tr("Voz"), tr("Nemotron 3.5 y Parakeet Ultra")))
+                .child(when(wants(VoicePart::Polish), move || {
+                    crate::ui::setup::part(store, VoicePart::Polish, tr("Pulido"), "Gemma 4 E4B")
+                }))
+                .child(when(wants(VoicePart::Quality), move || {
+                    crate::ui::setup::part(store, VoicePart::Quality, tr("Máxima calidad"), tr("Cohere Transcribe y Gemma 4 12B"))
+                }))
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap(px(16.0))
+                        .child(
+                            view().flex_1().min_w(px(200.0)).child(
+                                text(move || match store.download_error.get() {
+                                    Some(error) => error,
+                                    None => tr("La voz llega primero: en cuanto esté, ya puedes dictar.").to_string(),
+                                })
+                                .text_size(px(13.0))
+                                .text_color(move || if store.download_error.get().is_some() { tok("warn") } else { theme().muted_foreground }),
+                            ),
+                        )
+                        .child(
+                            text(move || {
+                                let (done, total) = whole();
+                                let left = setup::left(total.saturating_sub(done), store.rate.get());
+                                let so_far = trf("{} de {}", &[&setup::gb(done).trim_end_matches(" GB"), &setup::gb(total)]);
+                                left.map_or(so_far.clone(), |left| format!("{so_far} · {left}"))
+                            })
+                            .font_family(MONO)
+                            .text_size(px(12.0))
+                            .text_color(move || theme().foreground),
+                        ),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(12.0))
+                        .child(when(move || !started(), move || {
+                            let a = a.clone();
+                            btn(to_get, Variant::Primary, false, move || {
+                                a.store.asked.set(false);
+                                app::download_plan(&a)
+                            })
+                        }))
+                        .child(when(started, move || {
+                            let b = b.clone();
+                            btn(
+                                move || {
+                                    SharedString::from(if store.download.get().is_some() {
+                                        tr("Pausar")
+                                    } else if store.download_error.get().is_some() {
+                                        tr("Reintentar")
+                                    } else {
+                                        tr("Reanudar")
+                                    })
+                                },
+                                Variant::Outline,
+                                false,
+                                move || {
+                                    if b.store.download.get_untracked().is_some() {
+                                        app::pause(&b)
+                                    } else {
+                                        app::download_plan(&b)
+                                    }
+                                },
+                            )
+                        }))
+                        .child(btn(tr("Elegir qué modelos descargar"), Variant::Ghost, false, move || {
+                            section.set(Section::Models);
+                            choosing.set(true);
+                        })),
+                )
+                .child(label(trf("CARPETA: {}", &[&crate::paths::home().join("models").display()]))),
+        ),
+    )
 }
 
 /// The menu and the section in sight.
