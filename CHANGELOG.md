@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/illien-dev/tiro/compare/v0.9.0...v0.9.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* look for a new version every 15 minutes instead of every hour ([#38](https://github.com/illien-dev/tiro/issues/38)) ([d71a091](https://github.com/illien-dev/tiro/commit/d71a09159317734538e87d8d4fcdd2e40bb58d05))
+
 ## [0.9.0](https://github.com/illien-dev/tiro/compare/v0.8.1...v0.9.0) (2026-12-05)
 
 
