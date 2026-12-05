@@ -598,16 +598,28 @@ fn live_text(store: Store) -> impl IntoElement {
     });
     let word = move |w: ReadSignal<Word>, _| {
         let settled = move || w.with(|w| w.settled);
-        arrive(
+        // How far its ink is from a word heard's to a settled one's, 0 to 1. On Windows the
+        // app steps it, with the bars: NSH would fade the colour at the display's rate.
+        let ink = signal(if settled() { 1.0_f32 } else { 0.0 });
+        let stepped = cfg!(windows) && !still;
+        effect(move || {
+            if !settled() {
+                ink.set(0.0);
+            } else if !stepped {
+                ink.set(1.0);
+            } else if ink.get_untracked() < 1.0 {
+                let fade = move |ms: f64| ink.set(ms as f32 / motion::BASE);
+                crate::ui::widgets::every(motion::TRAVEL_HZ, f64::from(motion::BASE), fade);
+            }
+        });
+        crate::ui::widgets::arrive_often(
             motion::WORD,
             motion::WORD_RISE,
-            0.0,
             text(w.with_untracked(|w| w.text.clone()))
                 .text_size(px(13.5))
                 .line_height(px(LINE_H))
-                .text_color(move || tok(if settled() { "widget-fg" } else { "widget-muted" }))
-                .transition_colors()
-                .duration(motion::BASE),
+                .text_color(move || color(tok("widget-fg")).mix(color(tok("widget-muted")), ink.get()))
+                .when(!stepped, |t| t.transition_colors().duration(motion::BASE)),
         )
         .pr(px(4.0))
     };
@@ -694,7 +706,7 @@ fn border_light(
     let run: [AnimatedValue; 4] = std::array::from_fn(|_| animated_value(0.0));
     if still {
     } else if cfg!(windows) {
-        crate::ui::widgets::every(motion::TRAVEL_HZ, move |ms| {
+        crate::ui::widgets::every(motion::TRAVEL_HZ, f64::INFINITY, move |ms| {
             let (w, h) = dims.get_untracked();
             let left = 1.0 - (ms / f64::from(LAP_MS)).fract() as f32;
             for (run, (inset, ..)) in run.into_iter().zip(LIGHT) {

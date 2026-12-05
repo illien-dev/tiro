@@ -28,10 +28,10 @@ pub mod motion {
 }
 
 /// Runs `step` `hz` times a second while the caller's owner lives, with the milliseconds
-/// since it began: the clock of a looping animation on Windows, where NSH draws one at the
-/// display's rate whatever rate it asks for. The beats are the same for every caller, so what
-/// they move is drawn in the same frames.
-pub fn every(hz: f32, step: impl Fn(f64) + 'static) {
+/// since it began, and for the last time once they reach `for_ms`: the clock of an animation
+/// on Windows, where NSH draws one at the display's rate whatever rate it asks for. The beats
+/// are the same for every caller, so what they move is drawn in the same frames.
+pub fn every(hz: f32, for_ms: f64, step: impl Fn(f64) + 'static) {
     use std::time::{Duration, Instant};
     static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     let (epoch, hz) = (*EPOCH.get_or_init(Instant::now), f64::from(hz));
@@ -40,19 +40,29 @@ pub fn every(hz: f32, step: impl Fn(f64) + 'static) {
         loop {
             let beats = epoch.elapsed().as_secs_f64() * hz;
             timer(Duration::from_secs_f64((beats.floor() + 1.0 - beats) / hz)).await;
-            step(start.elapsed().as_secs_f64() * 1000.0);
+            let ms = (start.elapsed().as_secs_f64() * 1000.0).min(for_ms);
+            step(ms);
+            if ms >= for_ms {
+                break;
+            }
         }
     });
 }
 
-/// The curve of a slow fade, CSS's `cubic-bezier(0.4, 0, 0.6, 1)`, at `p` (0 to 1).
-fn ease(p: f32) -> f32 {
-    // The curve is x = 0.4s³ - 0.6s² + 1.2s, y = s²(3 - 2s): Newton finds the s of this x.
+/// The curve of a slow fade.
+const FADE: (f32, f32, f32, f32) = (0.4, 0.0, 0.6, 1.0);
+
+/// CSS's `cubic-bezier(x1, y1, x2, y2)` at `p` (0 to 1).
+fn curve((x1, y1, x2, y2): (f32, f32, f32, f32), p: f32) -> f32 {
+    // A coordinate of the curve at `s`, by those of its two handles, and its slope.
+    let at = |a: f32, b: f32, s: f32| (((1.0 + 3.0 * a - 3.0 * b) * s + 3.0 * b - 6.0 * a) * s + 3.0 * a) * s;
+    let slope = |a: f32, b: f32, s: f32| (3.0 * (1.0 + 3.0 * a - 3.0 * b) * s + 2.0 * (3.0 * b - 6.0 * a)) * s + 3.0 * a;
+    // Newton finds the `s` whose x is `p`.
     let mut s = p;
-    for _ in 0..4 {
-        s -= (((0.4 * s - 0.6) * s + 1.2) * s - p) / ((1.2 * s - 1.2) * s + 1.2);
+    for _ in 0..6 {
+        s = (s - (at(x1, x2, s) - p) / slope(x1, x2, s).max(1e-3)).clamp(0.0, 1.0);
     }
-    s * s * (3.0 - 2.0 * s)
+    at(y1, y2, s)
 }
 
 /// How far down a value that sinks and comes back is, 0 to 1, `ms` after it began: each way
@@ -62,7 +72,7 @@ pub fn sunk(ms: f64, half_ms: f32) -> f32 {
         return 0.0;
     }
     let p = (ms / f64::from(half_ms) % 2.0) as f32;
-    if p < 1.0 { ease(p) } else { 1.0 - ease(p - 1.0) }
+    if p < 1.0 { curve(FADE, p) } else { 1.0 - curve(FADE, p - 1.0) }
 }
 
 /// The monospaced face of labels and numbers: one every system has, so no font ships.
@@ -95,7 +105,8 @@ pub fn pulsing<E: Element + Styled>(el: E, period_ms: f32, delay_ms: f32) -> E {
         );
     }
     let opacity = animated_value(1.0);
-    every(motion::AMBIENT_HZ, move |ms| opacity.set(1.0 - 0.5 * sunk(ms - f64::from(delay_ms), period_ms / 2.0)));
+    let step = move |ms| opacity.set(1.0 - 0.5 * sunk(ms - f64::from(delay_ms), period_ms / 2.0));
+    every(motion::AMBIENT_HZ, f64::INFINITY, step);
     el.bind_opacity(&opacity)
 }
 
@@ -123,12 +134,27 @@ pub fn arrive(ms: f32, distance: f32, delay_ms: f32, child: impl IntoElement) ->
     view().bind_opacity(&opacity).bind_translate_y(&y).child(child)
 }
 
+/// As [`arrive`] with no delay, for what arrives again and again while dictating (a word
+/// heard): on Windows it steps with the bars and not at the display's rate.
+pub fn arrive_often(ms: f32, distance: f32, child: impl IntoElement) -> View {
+    if reduce_motion() || !cfg!(windows) {
+        return arrive(ms, distance, 0.0, child);
+    }
+    let (opacity, y) = (animated_value(0.0), animated_value(distance));
+    every(motion::TRAVEL_HZ, f64::from(ms), move |at| {
+        let done = curve(motion::OUT, at as f32 / ms);
+        opacity.set(done);
+        y.set(distance * (1.0 - done));
+    });
+    view().bind_opacity(&opacity).bind_translate_y(&y).child(child)
+}
+
 /// `child`, drifting up and down by two points, slowly, forever.
 pub fn float(child: impl IntoElement) -> View {
     let y = animated_value(0.0);
     if reduce_motion() {
     } else if cfg!(windows) {
-        every(motion::AMBIENT_HZ, move |ms| y.set(-2.0 * sunk(ms, 2200.0)));
+        every(motion::AMBIENT_HZ, f64::INFINITY, move |ms| y.set(-2.0 * sunk(ms, 2200.0)));
     } else {
         spawn(async move {
             next_frame().await;
@@ -379,7 +405,7 @@ pub fn dot_matrix(
     if reduce_motion() {
     } else if cfg!(windows) {
         let wave = wave.clone();
-        every(motion::AMBIENT_HZ, move |ms| {
+        every(motion::AMBIENT_HZ, f64::INFINITY, move |ms| {
             for (col, a) in wave.iter().enumerate() {
                 a.set(1.0 - 0.55 * sunk(ms - col as f64 * 70.0, 1100.0));
             }
