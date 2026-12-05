@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/illien-dev/tiro/compare/v0.10.1...v0.11.0) (2026-12-05)
+
+
+### Features
+
+* paste the dictation when it ends, without the review window ([#45](https://github.com/illien-dev/tiro/issues/45)) ([6376a51](https://github.com/illien-dev/tiro/commit/6376a518d6388deea2b15e92b405d2b49d36c393))
+
 ## [0.10.1](https://github.com/illien-dev/tiro/compare/v0.10.0...v0.10.1) (2026-12-05)
 
 
