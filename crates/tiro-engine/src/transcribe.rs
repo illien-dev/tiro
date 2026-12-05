@@ -58,11 +58,32 @@ pub fn threads_of(cpus: u32) -> u32 {
     cpus.clamp(1, MAX_THREADS)
 }
 
-/// The threads for the final pass and the polish: the CPUs the process may use, 16 at most.
-/// Both gain from the second thread of each core, and both collapse with more threads than
-/// CPUs (`docs/reports/2026-12-cpu-speed.md`).
+/// The threads for the polish: the CPUs the process may use, 16 at most. It gains from the
+/// second thread of each core, and collapses with more threads than CPUs
+/// (`docs/reports/2026-12-cpu-speed.md`).
 pub fn threads() -> u32 {
     threads_of(usable_cpus())
+}
+
+/// The threads for the speech models on `cpus` CPUs: those of [`threads_of`] with two CPUs
+/// left to the other programs, one where there are fewer than eight, none under four. The
+/// speech models run above the other programs and their threads wait for each other in a
+/// loop: with a thread on every CPU, another program at work on a few of them is stopped for
+/// up to 1.8 s at a time, and the final text comes 7 to 23 s after the stop where it takes
+/// 0.6 s with the CPUs left. Alone, the text comes as soon either way.
+pub fn speech_threads_of(cpus: u32) -> u32 {
+    let spare = match cpus {
+        0..=3 => 0,
+        4..=7 => 1,
+        _ => 2,
+    };
+    threads_of(cpus - spare)
+}
+
+/// The threads for the final pass, and for the live stream within its own limit
+/// ([`stream_threads`]).
+pub fn speech_threads() -> u32 {
+    speech_threads_of(usable_cpus())
 }
 
 /// The threads for the live stream, of the `threads` the other engines take.

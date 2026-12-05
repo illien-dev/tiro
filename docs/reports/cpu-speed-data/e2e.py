@@ -1,7 +1,10 @@
 """The worker end to end with its real engines and a WAV played as the microphone: how long
 after Stop the final text, the polish and the end come, for a cold process and a warm one.
 
-usage: python -I e2e.py <tiro-engine.exe> <home> <runtime> <wav> [--no-polish] [--dictations N] [--args "<worker args>"] [--above-normal]
+usage: python -I e2e.py <tiro-engine.exe> <home> <runtime> <wav> [--no-polish] [--dictations N] [--args "<worker args>"] [--above-normal] [--mem]
+
+--mem: the working set and the private memory of the worker and of its polish server, when
+the models are ready and after each dictation.
 """
 import json, os, subprocess, sys, threading, time, wave
 
@@ -52,6 +55,15 @@ def wait(pred, since, limit=300):
             lock.wait(left)
 
 
+def mem(when):
+    if "--mem" not in sys.argv:
+        return
+    q = ("Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq %d -or $_.ParentProcessId -eq %d } | ForEach-Object { $p = Get-Process -Id $_.ProcessId; "
+         "'{0}: {1} MB working set, {2} MB private' -f $_.Name, [int]($p.WorkingSet64/1MB), [int]($p.PrivateMemorySize64/1MB) }") % (p.pid, p.pid)
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", q], capture_output=True, text=True).stdout.split("\n")
+    print(f"   memory {when}: " + "; ".join(l.strip() for l in out if l.strip()))
+
+
 is_state = lambda s: (lambda e: e["type"] == "state" and e["state"] == s)
 is_text = lambda ph: (lambda e: e["type"] == "text" and e["phase"] == ph)
 for i in range(n):
@@ -60,6 +72,7 @@ for i in range(n):
     if i == 0:
         ready, _ = wait(lambda e: e["type"] == "ready", spawned)
         print(f"models ready {ready - spawned:.2f} s after the process started")
+        mem("when ready")
     time.sleep(max(0, started + seconds + 0.4 - time.time()))
     stopped = time.time()
     send({"type": "stop"})
@@ -68,8 +81,12 @@ for i in range(n):
     polished = [(t, e) for t, e in events if t >= stopped and is_text("polished")(e)]
     print(f"dictation {i + 1} ({'cold' if i == 0 else 'warm'}), {seconds:.0f} s of audio: final text {final_at - stopped:.2f} s after stop, "
           f"{'polished ' + format(polished[0][0] - stopped, '.2f') + ' s, ' if polished else 'no polish, '}done {done_at - stopped:.2f} s")
+    lives = [started] + [t for t, e in events if started <= t <= stopped and is_text("live")(e)]
+    gaps = sorted(b - a for a, b in zip(lives, lives[1:]))
+    print(f"   live texts {len(lives) - 1}, longest waits between two {gaps[-1]:.2f} {gaps[-2]:.2f} {gaps[-3]:.2f} s, over 0.7 s: {sum(g > 0.7 for g in gaps)}")
     print("   final:    " + final["committed"][:160].replace("\n", " "))
     if polished:
         print("   polished: " + polished[0][1]["committed"][:160].replace("\n", " "))
+    mem(f"after dictation {i + 1}")
 send({"type": "shutdown"})
 p.wait(timeout=30)
