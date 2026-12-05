@@ -292,7 +292,7 @@ fn chip(t: impl Fn() -> String + 'static) -> impl IntoElement {
 }
 
 /// The notice's main action, in the app's light.
-fn primary(label: impl Fn() -> &'static str + 'static, on_press: impl Fn() + 'static) -> impl IntoElement {
+pub(crate) fn primary(label: impl Fn() -> &'static str + 'static, on_press: impl Fn() + 'static) -> impl IntoElement {
     button()
         .on_press(on_press)
         .cursor_pointer()
@@ -315,7 +315,7 @@ fn theme_primary() -> AdaptiveColor {
 
 /// A second action, on the widget's button colour; `wide` takes the whole row, its content
 /// at the start.
-fn secondary(wide: bool, content: impl IntoElement, on_press: impl Fn() + 'static) -> impl IntoElement {
+pub(crate) fn secondary(wide: bool, content: impl IntoElement, on_press: impl Fn() + 'static) -> impl IntoElement {
     button()
         .on_press(on_press)
         .cursor_pointer()

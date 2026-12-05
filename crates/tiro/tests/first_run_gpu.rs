@@ -237,7 +237,15 @@ fn the_window_offers_the_quality_level_to_download_before_it_can_be_chosen() -> 
 #[test]
 fn the_window_offers_the_quality_level_before_the_fast_parts_are_there() -> Result<(), String> {
     let (_one, home) = home(serde_json::json!({ "gpu": "Radeon de prueba", "gpu_mib": 24560 }));
-    let mut app = models_of_the_window();
+    let mut app = Headless::start(EngineConfig {
+        viewport: Size::new(Points(960.0), Points(640.0)),
+        ..EngineConfig::new(Root::of::<Window>())
+    })
+    .unwrap();
+    // Without the voice the window asks for the models first; the owner may choose them.
+    app.wait_for("Elegir qué modelos descargar")?;
+    app.press("Elegir qué modelos descargar")?;
+    app.wait_for("GPU dedicada · Radeon de prueba")?;
     app.wait_for("Descargar · 14,9 GB")?;
     app.press("Descargar · 14,9 GB")?;
     app.wait_until("the level is kept", Duration::from_secs(2), |_| settings(&home).best_quality)?;

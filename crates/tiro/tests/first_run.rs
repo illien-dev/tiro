@@ -317,3 +317,68 @@ fn the_vocabulary_adds_a_word_tries_it_and_saves_a_text() -> Result<(), String> 
     assert_eq!(settings(&home).snippets, "firma => Un saludo,\\nAna");
     Ok(())
 }
+
+#[test]
+fn without_the_voice_the_window_asks_for_it_before_anything_else() -> Result<(), String> {
+    let (_one, home) = home();
+    let mut app = Headless::start(EngineConfig {
+        viewport: Size::new(Points(960.0), Points(640.0)),
+        ..EngineConfig::new(Root::of::<Window>())
+    })
+    .unwrap();
+    app.wait_for("Tiro ya no encuentra su voz en este equipo")?;
+    assert!(!app.shows("Lo que puedes hacer con la voz") && !app.shows("Historial"));
+    // No engine is beside this test: the download cannot start, and says so.
+    app.press("text:/^Descargar · /")?;
+    app.wait_for("No se pudo iniciar la descarga (tiro-engine).")?;
+    assert!(app.shows("Recuperando la voz de Tiro") && app.shows("Reintentar"));
+    // The voice is there by the next look: the dashboard takes the window's place.
+    install(&home, VoicePart::Speech);
+    app.press("Reintentar")?;
+    app.wait_for("Lo que puedes hacer con la voz")?;
+    Ok(())
+}
+
+/// What the keys that dictate do with no voice models: the widget, and whether the dashboard
+/// is open.
+#[component]
+fn Keys() -> impl IntoElement {
+    let app = tiro::app::start();
+    let store = app.store;
+    let (a, b) = (app.clone(), app);
+    view()
+        .child(nsh_base::button().on_press(move || tiro::app::toggle(&a, false)).child(text("Las teclas")))
+        .child(text(move || if store.dashboard.get() { "Panel abierto" } else { "Panel cerrado" }))
+        .child(when(move || store.missing.get(), move || tiro::ui::overlay::overlay(b.clone())))
+}
+
+#[test]
+fn the_keys_without_the_voice_offer_it_and_taking_the_offer_opens_its_download() -> Result<(), String> {
+    let (_one, _home) = home();
+    let mut app = Headless::start(EngineConfig::new(Root::of::<Keys>())).unwrap();
+    app.wait_for("Panel cerrado")?;
+    app.press("Las teclas")?;
+    app.wait_for("No se encontraron los modelos")?;
+    assert!(app.shows("Panel cerrado"));
+    app.press("Ahora no")?;
+    app.wait_until("the offer goes", Duration::from_secs(2), |a| !a.shows("No se encontraron los modelos"))?;
+    // The keys again while it is offered take the offer, as its button does.
+    app.press("Las teclas")?;
+    app.wait_for("No se encontraron los modelos")?;
+    app.press("Las teclas")?;
+    app.wait_for("Panel abierto")?;
+    assert!(!app.shows("No se encontraron los modelos"));
+    Ok(())
+}
+
+#[test]
+fn the_offer_of_the_voice_opens_the_dashboard_with_it_coming_down() -> Result<(), String> {
+    let (_one, _home) = home();
+    let mut app = Headless::start(EngineConfig::new(Root::of::<Keys>())).unwrap();
+    app.wait_for("Panel cerrado")?;
+    app.press("Las teclas")?;
+    app.wait_for("No se encontraron los modelos")?;
+    app.press("Descargar")?;
+    app.wait_for("Panel abierto")?;
+    Ok(())
+}

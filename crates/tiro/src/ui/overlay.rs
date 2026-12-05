@@ -46,6 +46,8 @@ const CARD_PAD_X: f32 = 14.0;
 const CARD_PAD_Y: f32 = 9.0;
 /// The window with room for the live text over the pill: its lines, its card and the gap.
 pub const TALL: f32 = HEIGHT + LINES as f32 * LINE_H + 2.0 * CARD_PAD_Y + 2.0 + 6.0;
+/// The window while it offers the voice models: their card, and room under it for its shadow.
+const OFFER_H: f32 = 232.0;
 /// The window at rest: no wider than the microphone the bar grows into, so it takes no
 /// presses meant for what is beside it.
 pub const REST_W: f32 = 64.0;
@@ -91,13 +93,13 @@ pub fn overlay(app: App) -> impl IntoElement {
     let store = app.store;
     // The window is only as big as what it shows needs: the room around it would take the
     // presses meant for what is under it.
-    let shows_text = move || store.settings.with(|s| s.live_text);
     // Nothing going on: the bar that says Tiro is ready.
     let resting = move || {
         store.phase.get() == Phase::Idle
             && !store.dropped.get()
             && store.notice.with(|n| n.is_none())
             && store.done.get().is_none()
+            && !store.missing.get()
     };
     // The pointer on the microphone at rest: the window grows to hold the hint over it.
     let over = signal(false);
@@ -110,7 +112,7 @@ pub fn overlay(app: App) -> impl IntoElement {
             if over.get_untracked() {
                 over.set(false);
             }
-            (WIDTH, if shows_text() { TALL } else { HEIGHT })
+            (WIDTH, working_h(store))
         };
         if let Some(f) = frame(w, h) {
             window.set_bounds(f);
@@ -120,6 +122,18 @@ pub fn overlay(app: App) -> impl IntoElement {
     view()
         .child(when(resting, move || rest(a.clone(), over)))
         .child(when(move || !resting(), move || working(b.clone())))
+}
+
+/// The window's height while something goes on: the offer of the models, or the pill with
+/// room for the live text when the settings want it.
+fn working_h(store: Store) -> f32 {
+    if store.missing.get() {
+        OFFER_H
+    } else if store.settings.with(|s| s.live_text) {
+        TALL
+    } else {
+        HEIGHT
+    }
 }
 
 /// The widget at rest: a small bar that grows into a microphone under the pointer, the keys
@@ -270,14 +284,14 @@ fn chip(label: &'static str, keys: &'static str, press: impl Fn() + 'static) -> 
 /// or the word that it was dropped), the text heard over it, a notice.
 fn working(app: App) -> impl IntoElement {
     let store = app.store;
-    let shows_text = move || store.settings.with(|s| s.live_text);
     let asking = move || store.asking.get();
     let dropped = move || store.dropped.get();
+    let missing = move || store.missing.get();
     // At the bottom of the screen the widget stands on its bottom.
-    let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
+    let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     view()
         .w(px(WIDTH))
-        .h(move || px(if shows_text() { TALL } else { HEIGHT }))
+        .h(move || px(working_h(store)))
         .items_center()
         .gap(px(6.0))
         .pb(px(UNDER))
@@ -332,7 +346,61 @@ fn working(app: App) -> impl IntoElement {
                 bubble(tr("Dictado cancelado"), chip(tr("Deshacer"), "", move || app::undo_drop(&undo))),
             )
         }))
-        .child(when(move || !asking() && !dropped(), move || rise(0.0, float(pill(a4.clone())))))
+        .child(when(missing, move || rise(0.0, offer(a5.clone()))))
+        .child(when(move || !asking() && !dropped() && !missing(), move || rise(0.0, float(pill(a4.clone())))))
+}
+
+/// The keys asked to dictate and the voice models are not on disk: a card, where the pill
+/// would be, that offers to download them. Taken, the dashboard opens with them coming down.
+fn offer(app: App) -> impl IntoElement {
+    use crate::ui::notice::{primary, secondary};
+    let (get, skip) = (app.clone(), app);
+    let again = if crate::settings::CAPS_LOCK {
+        tr("Bloq Mayús dos veces: descargar").to_string()
+    } else {
+        crate::lang::trf("{}: descargar", &[&get.store.settings.with_untracked(|s| key_label(s.dictate_keys()))])
+    };
+    view()
+        .w(px(CARD_W))
+        .p(px(16.0))
+        .gap(px(12.0))
+        .rounded(px(20.0))
+        .bg(move || tok("widget"))
+        .border_1()
+        .border_color(move || tok("widget-border"))
+        .shadow_lg()
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(10.0))
+                .child(widget_mark(24.0))
+                .child(
+                    text(tr("No se encontraron los modelos"))
+                        .flex_1()
+                        .text_size(px(15.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || tok("widget-fg")),
+                ),
+        )
+        .child(
+            text(tr("¿Deseas descargarlos? Sin ellos Tiro no puede escuchar. La descarga se sigue en el panel de Tiro."))
+                .text_size(px(12.5))
+                .line_height(px(18.0))
+                .text_color(move || tok("widget-muted")),
+        )
+        .child(
+            view()
+                .flex_row()
+                .gap(px(8.0))
+                .child(primary(|| tr("Descargar"), move || app::get_models(&get)))
+                .child(secondary(
+                    false,
+                    text(tr("Ahora no")).text_size(px(14.0)).text_color(move || tok("widget-fg")),
+                    move || app::skip_models(&skip),
+                )),
+        )
+        .child(text(again).font_family(MONO).text_size(px(10.5)).text_color(move || tok("widget-muted")))
 }
 
 /// The dictation's pill and the light round it.

@@ -1078,7 +1078,7 @@ fn models(app: App) -> impl IntoElement {
 }
 
 /// A part of the download: its models, how far it is, and its bar.
-fn part(store: Store, part: VoicePart, name: &'static str, models: &'static str) -> impl IntoElement {
+pub(crate) fn part(store: Store, part: VoicePart, name: &'static str, models: &'static str) -> impl IntoElement {
     let size = setup::size(part);
     let coming = move || setup::coming(store.download.get(), store.kept.get()).filter(|d| d.part == part);
     let done = move || app::installed(&store, part);
