@@ -474,8 +474,8 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Si los modelos grandes no cargan, Tiro usa el nivel rápido sin preguntar." => {
             "If the large models do not load, Tiro uses the fast level without asking."
         }
-        "Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Pide antes la voz y el pulido, que quedan de reserva." => {
-            "It hears and polishes better: 180 of 186 test texts against 175; in Spanish, 3.6% of words wrong against 4.6%. It asks for speech and polish first, which stay as a reserve."
+        "Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Trae también la voz y el pulido, que quedan de reserva." => {
+            "It hears and polishes better: 180 of 186 test texts against 175; in Spanish, 3.6% of words wrong against 4.6%. It brings speech and polish too, which stay as a reserve."
         }
         "CARPETA: {}" => "FOLDER: {}",
         "Descargar · {}" => "Download · {}",

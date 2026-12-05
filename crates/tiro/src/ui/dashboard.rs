@@ -612,7 +612,10 @@ fn models(app: App) -> impl IntoElement {
     // without one the quality models are several times slower than the fast ones.
     let offered = move || app::offers_quality(&store);
     let mac = move || app::on_apple_chip(&store);
-    let fast = move || store.speech_installed.get() && store.polish_installed.get();
+    // What the quality level brings down first: the fast parts not on disk, kept as a reserve.
+    let first = move || {
+        [VoicePart::Speech, VoicePart::Polish].into_iter().filter(|p| !app::installed(&store, *p)).map(setup::size).sum()
+    };
     view()
         .gap(px(16.0))
         .child(
@@ -696,7 +699,7 @@ fn models(app: App) -> impl IntoElement {
                         VoicePart::Speech,
                         tr("Voz"),
                         tr("Nemotron 3.5 escucha mientras hablas; Parakeet Ultra escribe el texto definitivo."),
-                        || true,
+                        || 0,
                         move || app::download(&c, VoicePart::Speech),
                     ))
                     .child(part_line(
@@ -704,7 +707,7 @@ fn models(app: App) -> impl IntoElement {
                         VoicePart::Polish,
                         tr("Pulido"),
                         tr("Gemma 4 E4B quita muletillas y rectificaciones. Opcional."),
-                        || true,
+                        || 0,
                         move || app::download(&d, VoicePart::Polish),
                     ))
                     .child(when(offered, move || {
@@ -713,9 +716,13 @@ fn models(app: App) -> impl IntoElement {
                             store,
                             VoicePart::Quality,
                             if mac() { tr("Máxima calidad, para un Mac con 24 GB") } else { tr("Máxima calidad, para GPU") },
-                            tr("Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Pide antes la voz y el pulido, que quedan de reserva."),
-                            fast,
-                            move || app::download(&app, VoicePart::Quality),
+                            tr("Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Trae también la voz y el pulido, que quedan de reserva."),
+                            first,
+                            move || {
+                                // Chosen as it is asked for: the plan brings the fast parts first.
+                                app::change_settings(&app, |s| s.best_quality = true);
+                                app::download_plan(&app);
+                            },
                         )
                     })),
             ),
@@ -782,19 +789,21 @@ fn level(
         )
 }
 
-/// A part of the models: what it is, and whether it is on disk, coming down, or to download.
+/// A part of the models: what it is, and whether it is on disk, coming down, or to download;
+/// `first` is the bytes of the parts it brings down before itself.
 fn part_line(
     store: Store,
     part: VoicePart,
     name: &'static str,
     about: &'static str,
-    can: impl Fn() -> bool + Copy + 'static,
+    first: impl Fn() -> u64 + Copy + 'static,
     get: impl Fn() + Clone + 'static,
 ) -> impl IntoElement {
-    let size = setup::gb(setup::size(part));
+    let bytes = setup::size(part);
     let there = move || app::installed(&store, part);
     let coming = move || store.download.get().filter(|d| d.part == part);
-    let (on_disk, to_get) = (trf("En el equipo · {}", &[&size]), trf("Descargar · {}", &[&size]));
+    let on_disk = trf("En el equipo · {}", &[&setup::gb(bytes)]);
+    let to_get = move || SharedString::from(trf("Descargar · {}", &[&setup::gb(bytes + first())]));
     view()
         .flex_row()
         .flex_wrap()
@@ -830,8 +839,8 @@ fn part_line(
                 })
             }))
         }))
-        .child(when(move || !there() && coming().is_none() && can(), move || {
-            btn(to_get.clone(), Variant::Primary, false, get.clone())
+        .child(when(move || !there() && coming().is_none(), move || {
+            btn(to_get, Variant::Primary, false, get.clone())
         }))
 }
 
