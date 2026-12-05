@@ -206,9 +206,7 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Terminar solo tras un silencio" => "Finish by itself after a silence",
         "Tras {} segundos sin hablar" => "After {} seconds without speech",
         "Nunca: termino yo con el atajo" => "Never: I finish with the shortcut",
-        "termina el dictado; con el texto en revisión, lo descarta." => {
-            "finishes the dictation; with the text under review, discards it."
-        }
+        "termina el dictado." => "finishes the dictation.",
         "eh bueno" => "uh well",
         "quiero que revises" => "I want you to check",
         "el contrato no espera" => "the contract no wait",
@@ -238,10 +236,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "3. La fianza." => "3. The deposit.",
         "«Tal cual» no descarga el modelo de pulido: {} menos. Se puede cambiar después, también por aplicación." => {
             "“As heard” does not download the polish model: {} less. It can be changed later, per app too."
-        }
-        "Enseñarme el texto antes de insertarlo" => "Show me the text before inserting it",
-        "Ctrl+Enter lo inserta, Esc lo descarta. Sin esto, se pega al terminar." => {
-            "Ctrl+Enter inserts it, Esc discards it. Without this, it is pasted when you finish."
         }
         "GPU dedicada detectada · {}{}" => "Dedicated GPU detected · {}{}",
         "GPU dedicada con poca memoria · {}{}" => "Dedicated GPU with little memory · {}{}",
@@ -393,9 +387,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Dices: «eh entonces nos vemos el el martes a las diez»" => "You say: “uh so let's meet on on Tuesday at ten”",
         "Escribe: Entonces nos vemos el martes a las 10." => "It writes: So let's meet on Tuesday at 10.",
         "FALTA EL MODELO" => "MODEL MISSING",
-        "Cambiar por voz" => "Change by voice",
-        "Dices: «cambia martes por jueves y hazlo más formal»" => "You say: “change Tuesday to Thursday and make it more formal”",
-        "Escribe: Nos reuniremos el jueves a las 10." => "It writes: We will meet on Thursday at 10.",
         "Teclas dichas" => "Spoken keys",
         "Dices: «ya subí los cambios, pulsa enter»" => "You say: “I pushed the changes, press enter”",
         "Escribe: Ya subí los cambios. Y lo envía." => "It writes: I pushed the changes. And sends it.",
@@ -423,7 +414,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "SIN REGLAS" => "NO RULES",
         "ATAJOS" => "SHORTCUTS",
         "Pegar el último" => "Paste the last one",
-        "Cambiar la selección" => "Change the selection",
         "AUDIO GUARDADO" => "AUDIO KEPT",
         "INSERTADO" => "INSERTED",
         "DESCARTADO" => "DISCARDED",
@@ -492,12 +482,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "PREPARANDO…" => "PREPARING…",
         "{} DE {}" => "{} OF {}",
         "TUS PALABRAS" => "YOUR WORDS",
-        "Sugerencias" => "Suggestions",
-        "Palabras que corregiste al revisar un dictado. Añádelas y Tiro las escribirá bien la próxima vez." => {
-            "Words you put right while reviewing a dictation. Add them and Tiro will write them well next time."
-        }
-        "Añadir" => "Add",
-        "Descartar" => "Discard",
         "Nombres y palabras que Tiro debe escribir a tu manera. Dile cómo podría oírlas y las corregirá siempre, con o sin pulido; sin eso, son pistas para el pulido." => {
             "Names and words Tiro should write your way. Tell it how it might hear them and it will always put them right, with or without the polish; without that, they are hints for the polish."
         }
@@ -541,9 +525,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Como dictado entero: «pulsa enter», «pulsa tab», «pulsa escape», «pulsa borrar», «deshaz eso», «rehaz eso», «selecciona todo». Se apagan en Ajustes." => {
             "As a whole dictation: “press enter”, “press tab”, “press escape”, “press backspace”, “undo that”, “redo that”, “select all”. They are turned off in Settings."
         }
-        "Con el texto en revisión, el atajo dicta un cambio: «cambia martes por jueves», «en mayúsculas», o lo que quieras («hazlo más corto») si tienes el modelo de pulido." => {
-            "With the text under review, the shortcut dictates a change: “change Tuesday to Thursday”, “uppercase”, or whatever you like (“make it shorter”) if you have the polish model."
-        }
         "Ctrl+Alt+Espacio" => "Ctrl+Alt+Space",
         "Ctrl+Shift+Espacio" => "Ctrl+Shift+Space",
         "PREFERENCIAS" => "PREFERENCES",
@@ -556,10 +537,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
             "Unpolished: as heard. Clean: no fillers or mistakes. Formatted: lists and paragraphs too."
         }
         "Sin pulir" => "Unpolished",
-        "Confirmar antes de insertar" => "Confirm before inserting",
-        "Muestra el texto para revisarlo antes de insertarlo. Desactivado: se inserta al terminar." => {
-            "Shows the text for a review before inserting it. Off: it is inserted when you finish."
-        }
         "Mantener para hablar" => "Hold to talk",
         "Mantén el atajo pulsado y suéltalo al terminar. Un toque corto sigue empezando y terminando." => {
             "Hold the shortcut down and release it when you finish. A short press still starts and finishes."
@@ -575,10 +552,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Pegar el último dictado" => "Paste the last dictation",
         "Lo pega otra vez donde estés: por si fue a otro sitio o a ninguno." => {
             "Pastes it again where you are: in case it went somewhere else or nowhere."
-        }
-        "Cambiar la selección por voz" => "Change the selection by voice",
-        "Selecciona texto en cualquier aplicación, pulsa el atajo y di el cambio." => {
-            "Select text in any app, press the shortcut and say the change."
         }
         "Silenciar los altavoces al dictar" => "Mute the speakers while dictating",
         "Lo que suena no llega al micrófono; vuelven al terminar." => {
@@ -617,10 +590,9 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Copiado: esa ventana se abrió como administrador y Tiro no puede escribir en ella. Pégalo tú." => {
             "Copied: that window was opened as administrator and Tiro cannot write into it. Paste it yourself."
         }
-        "En una terminal no se puede cambiar la selección por voz." => "The selection cannot be changed by voice in a terminal.",
         "Esa orden no se usa en una terminal." => "That order is not used in a terminal.",
-        "Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, revisar, sin revisar, terminal, sin terminal, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal). «terminal» es para un programa con una terminal dentro: el texto largo entra en trozos, para que Claude Code o Codex lo muestren entero." => {
-            "One line per program, with what changes in it: “Code: raw, enter”. It takes: raw, clean, formatted, enter, no enter, review, no review, terminal, no terminal, ctrl+v, ctrl+shift+v, shift+insert. The name is the program's (Code, chrome, WindowsTerminal). “terminal” is for a program with a terminal inside: a long text goes in pieces, so Claude Code or Codex show it whole."
+        "Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, terminal, sin terminal, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal). «terminal» es para un programa con una terminal dentro: el texto largo entra en trozos, para que Claude Code o Codex lo muestren entero." => {
+            "One line per program, with what changes in it: “Code: raw, enter”. It takes: raw, clean, formatted, enter, no enter, terminal, no terminal, ctrl+v, ctrl+shift+v, shift+insert. The name is the program's (Code, chrome, WindowsTerminal). “terminal” is for a program with a terminal inside: a long text goes in pieces, so Claude Code or Codex show it whole."
         }
         "Code: sin pulir, enter\nCursor: terminal\nslack: limpio, enter" => {
             "Code: raw, enter\nCursor: terminal\nslack: clean, enter"
@@ -660,30 +632,11 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Copiar" => "Copy",
         "Borrar" => "Delete",
 
-        // The floating indicator, the review and the tray.
+        // The floating indicator and the tray.
         "Cargando modelos…" => "Loading models…",
         "Puliendo…" => "Polishing…",
         "Esc o {} para terminar" => "Esc or {} to finish",
-        "SIN PULIR" => "UNPOLISHED",
-        "LIMPIO" => "CLEAN",
-        "CON FORMATO" => "FORMATTED",
-        "Tu dictado" => "Your dictation",
-        "Di el cambio: «hazlo más corto», «cambia martes por jueves»…" => {
-            "Say the change: “make it shorter”, “change Tuesday to Thursday”…"
-        }
-        "Aplicando el cambio…" => "Applying the change…",
-        "Se insertará en: {} · después, {}" => "It will be inserted in: {} · then, {}",
-        "Se insertará en: {}" => "It will be inserted in: {}",
-        "Sin destino: se copiará al portapapeles" => "No target: it will be copied to the clipboard",
-        "Insertar" => "Insert",
-        "Esc o × cierran · el dictado queda en el historial" => "Esc or × close · the dictation stays in the history",
-        "Mientras corriges: Esc aplica el cambio" => "While you correct it: Esc applies the change",
-        "Cerrar (Esc)" => "Close (Esc)",
-        "Aplicando…" => "Applying…",
-        "Esc o {} aplican el cambio" => "Esc or {} apply the change",
         "Espacio" => "Space",
-        "Deshacer cambio" => "Undo change",
-        "Rehacer cambio" => "Redo change",
         "Deshacer" => "Undo",
         "Rehacer" => "Redo",
         "Seleccionar todo" => "Select all",
@@ -695,11 +648,7 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         // What a dictation says of itself.
         "Faltan los modelos de voz: descárgalos en Tiro." => "The speech models are missing: download them in Tiro.",
         "No se pudo iniciar el motor de voz (tiro-engine)." => "The speech engine could not start (tiro-engine).",
-        "Ese cambio no se pudo aplicar." => "That change could not be applied.",
         "El motor de voz se detuvo." => "The speech engine stopped.",
-        "No se oyó el cambio." => "The change was not heard.",
-        "Ese cambio necesita el modelo de pulido (Modelos)." => "That change needs the polish model (Models).",
-        "Selecciona primero el texto que quieres cambiar." => "Select first the text you want to change.",
         "Texto recuperado: está en el historial." => "Text recovered: it is in the history.",
         "No se pudo transcribir el audio guardado." => "The kept audio could not be transcribed.",
         "No se pudo pulsar la tecla: la aplicación ya no está al frente." => {

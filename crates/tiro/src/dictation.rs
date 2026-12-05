@@ -1,4 +1,4 @@
-//! One dictation, from the shortcut to the review: what the app sends the engine and what it
+//! One dictation, from the shortcut to the text inserted: what the app sends the engine and what it
 //! makes of the engine's events. Pure, so the tests drive it with events by hand.
 
 use crate::lang::tr;
@@ -14,8 +14,6 @@ pub enum Phase {
     Recording,
     /// Stopped: the final pass and the polish run. The shortcut is ignored meanwhile.
     Finishing,
-    /// The text waits for Insert, Copy or Discard.
-    Review,
 }
 
 /// How a dictation ended.
@@ -92,7 +90,7 @@ impl Session {
                 self.phase = Phase::Finishing;
                 Some(Command::Stop)
             }
-            Phase::Finishing | Phase::Review => None,
+            Phase::Finishing => None,
         }
     }
 
@@ -105,21 +103,6 @@ impl Session {
                 Some((Command::Cancel, self.live()))
             }
             _ => None,
-        }
-    }
-
-    /// The review closed (inserted, copied or discarded).
-    pub fn reviewed(&mut self) {
-        if self.phase == Phase::Review {
-            self.phase = Phase::Idle;
-        }
-    }
-
-    /// Opens the review on a text that was not dictated (the selection of another app), or
-    /// again after a change dictated over it came to nothing.
-    pub fn open_review(&mut self) {
-        if self.phase == Phase::Idle {
-            self.phase = Phase::Review;
         }
     }
 
@@ -193,55 +176,8 @@ impl Session {
     }
 
     fn end(&mut self, outcome: Outcome) -> Outcome {
-        self.phase = match (&outcome, self.sandbox) {
-            (Outcome::Ready { .. }, false) => Phase::Review,
-            _ => Phase::Idle,
-        };
+        self.phase = Phase::Idle;
         outcome
-    }
-}
-
-/// The changes dictated over a text under review, to step back and forth through: each holds
-/// the text as it was before it. A new change after stepping back drops what was ahead.
-#[derive(Debug, Default)]
-pub struct Changes {
-    back: Vec<String>,
-    ahead: Vec<String>,
-}
-
-impl Changes {
-    /// A change was made over `before`.
-    pub fn made(&mut self, before: String) {
-        self.back.push(before);
-        self.ahead.clear();
-    }
-
-    /// The text before the last change, given the one shown now (`None`: nothing to undo).
-    pub fn undo(&mut self, shown: String) -> Option<String> {
-        let before = self.back.pop()?;
-        self.ahead.push(shown);
-        Some(before)
-    }
-
-    /// The text of the change undone last, given the one shown now (`None`: nothing to redo).
-    pub fn redo(&mut self, shown: String) -> Option<String> {
-        let after = self.ahead.pop()?;
-        self.back.push(shown);
-        Some(after)
-    }
-
-    pub fn can_undo(&self) -> bool {
-        !self.back.is_empty()
-    }
-
-    pub fn can_redo(&self) -> bool {
-        !self.ahead.is_empty()
-    }
-
-    /// A new text under review: its changes start from none.
-    pub fn clear(&mut self) {
-        self.back.clear();
-        self.ahead.clear();
     }
 }
 

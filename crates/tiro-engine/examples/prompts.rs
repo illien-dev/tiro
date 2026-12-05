@@ -12,7 +12,6 @@ fn main() {
         "plain": es(Tier::Medium, false),
         "plain_long": es(Tier::Long, false),
         "short_en": polish::system_prompt(Tier::Short, &[], false, true, Lang::En),
-        "edit": polish::EDIT,
     });
     println!("{prompts}");
 }

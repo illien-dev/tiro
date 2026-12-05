@@ -8,11 +8,8 @@ Everything Tiro can do once it is installed: the shortcuts, the settings, your o
 |---|---|---|
 | Dictate / finish | `Ctrl+Alt+Space` | `⌃⌥⌘Space` |
 | Finish (also the ■ button beside the bars; hovering it shows the keys) | `Esc` | `Esc` |
-| Insert the reviewed text | `Ctrl+Enter` | `⌘↩` |
-| Discard the reviewed text (it stays in the history) | `Esc` | `Esc` |
 | Dictate with no cleanup | `Ctrl+Alt+Shift+Space` | `⌃⌥⌘⇧Space` |
 | Paste the last dictation again | `Ctrl+Alt+Shift+V` | `⌃⌥⌘V` |
-| Change the selected text by voice | `Ctrl+Alt+Shift+E` | `⌃⌥⌘E` |
 
 The shortcut is changed in **Settings**. **Home** has a test area that dictates as the shortcut does, without inserting anything.
 
@@ -22,9 +19,9 @@ On Windows the shortcut also works held down: you talk and, when you let go, the
 
 Three modes: as spoken, clean, and formatted (lists and paragraphs). Cleanup removes fillers, repeats and changes of mind, and corrects misheard words. It needs the cleanup model, which is an optional download.
 
-## Review
+## History
 
-By default the text waits for you: `Ctrl+Enter` inserts it and `Esc` discards it. Turn the review off in Settings to have the text inserted at once. Everything is kept in the history, also what you discarded. If the text of a dictation could not be made, its audio stays in the history with a **Retry** button.
+The text is typed as soon as you finish. Everything is kept in the history, and `Ctrl+Alt+Shift+V` pastes the last dictation again. If the text of a dictation could not be made, its audio stays in the history with a **Retry** button.
 
 ## Your words
 
@@ -33,10 +30,6 @@ In **Vocabulary**:
 - **Dictionary:** one word per line. If Tiro hears it another way, write that after `=` and it is always corrected: `Claude=clawed|cloud`.
 - **Saved texts:** `my email => ana@example.com`. Say only "my email" and Tiro types the text.
 - **Spoken keys:** "press enter" at the end of a dictation sends it; "stop dictation" ends it; "new paragraph" opens a paragraph; a dictation that only says "undo that", "select all" or "press tab" presses that key.
-
-## Changing a text by voice
-
-With the text in review, press the shortcut again and say the change: "change Tuesday to Thursday", "make it shorter", "make it more formal". The earlier text is one click away. For a text already written in another app, select it and press `Ctrl+Alt+Shift+E`. Free changes need the cleanup model.
 
 ## Per app
 

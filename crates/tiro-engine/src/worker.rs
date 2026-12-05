@@ -884,8 +884,6 @@ struct Waiting {
     typed: bool,
     /// The terms it is polished with.
     pool: Vec<String>,
-    /// The change to make to it, in place of a polish.
-    instruction: Option<String>,
     /// When it came.
     since: Instant,
 }
@@ -1054,8 +1052,7 @@ impl Controller {
                 text,
                 project,
                 typed,
-                instruction,
-            }) => self.polish_text(request, text, project, typed, instruction),
+            }) => self.polish_text(request, text, project, typed),
             Msg::Audio { generation, pcm } => {
                 if generation == self.generation && self.capture_open {
                     if let Some(bands) = self.bands.push(&pcm) {
@@ -1603,7 +1600,6 @@ impl Controller {
         text: String,
         project: Option<PathBuf>,
         typed: bool,
-        instruction: Option<String>,
     ) {
         if !self.polish.available() {
             self.out.emit(&Event::Polished {
@@ -1620,7 +1616,6 @@ impl Controller {
             text,
             typed,
             pool,
-            instruction,
             since: Instant::now(),
         });
         self.start_polisher();
@@ -1644,20 +1639,7 @@ impl Controller {
         // command that comes while this is written (counted before it is sent) ends it.
         let (interrupt, commands) = (self.interrupt.clone(), self.commands.clone());
         let cut = || interrupt.load(Ordering::SeqCst) || commands.load(Ordering::SeqCst) > 0;
-        let text = match &waiting.instruction {
-            Some(instruction) => {
-                crate::pipeline::edit_guarded(polisher.as_mut(), text, instruction, &self.interrupt, &cut)
-            }
-            None => polish_guarded(
-                polisher.as_mut(),
-                text,
-                pool,
-                waiting.typed,
-                true,
-                &self.interrupt,
-                &cut,
-            ),
-        };
+        let text = polish_guarded(polisher.as_mut(), text, pool, waiting.typed, true, &self.interrupt, &cut);
         match &mut self.models {
             Models::Ready(pipeline) if from_pipeline => {
                 pipeline.set_polisher(Some(polisher));

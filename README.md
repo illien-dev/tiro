@@ -51,9 +51,8 @@ Each example is a real result from Tiro. Cleanup is optional: your words can als
 
 - **It works in any app.** The text lands wherever your cursor was: mail, chat, documents, the browser, even a terminal.
 - **You see the words as you talk.** Live text follows your voice, and a second pass tidies it when you stop.
-- **You review before it types.** Insert the text or discard it. Everything stays in a history, also what you discarded.
+- **It types when you finish.** No window to confirm: the text goes in as soon as you stop. Everything stays in a history.
 - **You teach it your words.** Add names it should spell right, and saved texts: say "my email" and your address is typed.
-- **You fix things by talking.** "Change Tuesday to Thursday", "make it shorter", "make it more formal".
 - **You can say the keys.** End a dictation with "press enter" and it is sent.
 
 ## How it works
@@ -91,8 +90,7 @@ To build Tiro from its source, see [docs/development.md](docs/development.md).
 
 1. Put the cursor where you want the text.
 2. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> (on a Mac, <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>Space</kbd>) and talk.
-3. Press it again to finish. The text appears for you to check.
-4. Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (on a Mac, <kbd>Command</kbd>+<kbd>Return</kbd>) to insert it, or <kbd>Esc</kbd> to discard it.
+3. Press it again, or <kbd>Esc</kbd>, to finish. The text is typed where the cursor was.
 
 <details><summary><b>More shortcuts</b></summary>
 
@@ -100,13 +98,12 @@ To build Tiro from its source, see [docs/development.md](docs/development.md).
 |---|---|---|
 | Dictate with no cleanup | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> | <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> |
 | Paste the last dictation again | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> | <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>V</kbd> |
-| Change the selected text by voice | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | <kbd>Control</kbd>+<kbd>Option</kbd>+<kbd>Command</kbd>+<kbd>E</kbd> |
 
 On Windows you can also hold the main shortcut down: talk while you hold it, and let go to finish.
 
 </details>
 
-You can change the shortcut and skip the review in Settings. Your own words, settings for each app and everything else are in the [guide](docs/guide.md).
+You can change the shortcut in Settings. Your own words, settings for each app and everything else are in the [guide](docs/guide.md).
 
 ## Tiro vs Windows voice typing vs Wispr Flow
 

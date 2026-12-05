@@ -98,43 +98,6 @@ pub fn polish_guarded(
     }
 }
 
-/// Changes `text` as `instruction` says, with `polisher` ([`polish::EDIT`]): the new text, or
-/// `None` when the text stands (the model failed, was cut, or answered nothing usable). No
-/// guard compares the answer with the text, since a change is what was asked for: the owner
-/// sees it before it is used and can take it back.
-pub fn edit_guarded(
-    polisher: &mut dyn Polisher,
-    text: &str,
-    instruction: &str,
-    interrupt: &AtomicBool,
-    cut: &dyn Fn() -> bool,
-) -> Option<String> {
-    interrupt.store(false, Ordering::SeqCst);
-    let message = polish::edit_message(text, instruction);
-    let ask = improve::Ask {
-        system: polish::EDIT.to_string(),
-        turns: vec![(improve::Role::User, message)],
-        max_tokens: polish::max_tokens(text) * 2 + polish::max_tokens(instruction),
-        fixed: polish::EDIT.len(),
-    };
-    let mut partial = |_: &str| !cut();
-    match polisher.polish(&ask, answer_timeout(ask.max_tokens), &mut partial) {
-        Ok(answer) => {
-            let answer = answer.trim();
-            let answer = answer.strip_prefix("<texto>").unwrap_or(answer);
-            let answer = answer.strip_suffix("</texto>").unwrap_or(answer).trim();
-            // The model sometimes writes what was dictated in place of the text: that is no
-            // change to it.
-            let parrots = improve::words(answer) == improve::words(instruction);
-            (!answer.is_empty() && answer != text.trim() && !parrots).then(|| answer.to_string())
-        }
-        Err(e) => {
-            eprintln!("tiro-engine: no edit ({}); the text stands", e.message);
-            None
-        }
-    }
-}
-
 /// The language part of a locale such as `es-US`, in lowercase.
 fn locale_prefix(locale: &str) -> String {
     locale

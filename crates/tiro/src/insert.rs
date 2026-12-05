@@ -34,7 +34,7 @@ pub enum Key {
 }
 
 impl Key {
-    /// Its name, for the review to say what will be pressed.
+    /// Its name, for the widget to say what was pressed.
     pub fn name(self) -> &'static str {
         match self {
             Key::Enter => "Enter",
@@ -213,9 +213,9 @@ pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<
     if sys::blocked(t) {
         return Inserted::Blocked;
     }
-    // The review window closes as this starts, and the system then activates some other
-    // window: let it, then bring the target back, and paste only while it is in front, so
-    // the text never lands in a third app.
+    // The owner may have moved to another window while the text was made: let the system
+    // settle, then bring the target back, and paste only while it is in front, so the text
+    // never lands in a third app.
     std::thread::sleep(std::time::Duration::from_millis(150));
     let mut ready = false;
     for _ in 0..3 {
