@@ -76,6 +76,8 @@ pub struct Store {
     /// The sandbox's last result.
     pub sandbox_text: Signal<String>,
     pub dashboard: Signal<bool>,
+    /// The dashboard has the focus: open, not minimized and not behind another app.
+    pub dashboard_front: Signal<bool>,
     pub history: Signal<Vec<Dictation>>,
     pub query: Signal<String>,
     /// The owner's day so far: the dashboard's home opens on it.
@@ -226,6 +228,7 @@ pub fn start() -> App {
         done: signal(None),
         sandbox_text: signal(String::new()),
         dashboard: signal(false),
+        dashboard_front: signal(false),
         history: signal(history.search("", 200)),
         query: signal(String::new()),
         today: signal(history.day(now_ms(), crate::history::utc_offset_ms())),

@@ -25,7 +25,7 @@ use crate::lang::{tr, trf};
 use crate::dictation::Phase;
 use nsh_core::desktop::{QuitMode, WindowAttributes, WindowKind, WindowPosition};
 use nsh_core::element::desktop::{
-    on_app_quit, on_reopen, quit, set_quit_mode, set_tray, tray,
+    current_window, on_app_quit, on_reopen, quit, set_quit_mode, set_tray, tray,
     window, MenuItem,
 };
 use nsh_core::prelude::*;
@@ -157,9 +157,22 @@ pub fn App() -> impl IntoElement {
                 .default_size(size(px(960.0), px(640.0)))
                 .restore_bounds(true)
                 .open(move || store.dashboard.get())
-                .on_open_change(move |e| store.dashboard.set(e.open))
+                .on_open_change(move |e| {
+                    store.dashboard.set(e.open);
+                    if !e.open {
+                        store.dashboard_front.set(false);
+                    }
+                })
                 .content(move || {
                     let (first, d) = (d.clone(), d.clone());
+                    // Behind another app or minimized, it does not keep the notice away.
+                    let w = current_window();
+                    effect(move || {
+                        let front = w.state().is_some_and(|s| s.focused && !s.minimized);
+                        if store.dashboard_front.get_untracked() != front {
+                            store.dashboard_front.set(front);
+                        }
+                    });
                     let first_run = move || !store.settings.with(|s| s.first_run_done);
                     view()
                         .flex_1()
