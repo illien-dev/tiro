@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/illien-dev/tiro/compare/v0.7.3...v0.8.0) (2026-12-05)
+
+
+### Features
+
+* notice, install window and what changed for each update ([#31](https://github.com/illien-dev/tiro/issues/31)) ([b310081](https://github.com/illien-dev/tiro/commit/b3100819d4986b995d1ff1f33fe94d1a7ede52a5))
+
 ## [0.7.3](https://github.com/illien-dev/tiro/compare/v0.7.2...v0.7.3) (2026-12-05)
 
 
