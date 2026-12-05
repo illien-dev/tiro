@@ -1,9 +1,10 @@
 //! New versions of Tiro itself, published as GitHub releases of its repository.
 //!
-//! There is no server of ours: one small request asks GitHub for the latest release. It is
-//! an update only when it is newer than the running version and carries this system's
-//! installer with its SHA-256. The installer is downloaded into Tiro's home and verified
-//! before it is kept; nothing here runs it.
+//! There is no server of ours: one small request asks GitHub for the latest releases. The
+//! newest is an update only when it is newer than the running version and carries this
+//! system's installer with its SHA-256. The installer is downloaded into Tiro's home and
+//! verified before it is kept; nothing here runs it. The notes of every release are kept there
+//! too ([`crate::notes`]), for the app to show what changed.
 
 use crate::types::UpdateState;
 use serde::Deserialize;
@@ -14,8 +15,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-/// The latest published release. GitHub never answers a draft or a pre-release here.
-pub const LATEST_URL: &str = "https://api.github.com/repos/illien-dev/tiro/releases/latest";
+/// The latest releases, newest first. Drafts and pre-releases among them are passed over.
+pub const RELEASES_URL: &str = "https://api.github.com/repos/illien-dev/tiro/releases?per_page=30";
 /// An installer larger than this is not what we publish.
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
 const PROGRESS_STEP: u64 = 256 * 1024;
@@ -104,6 +105,39 @@ struct RawRelease {
     prerelease: bool,
     #[serde(default)]
     assets: Vec<RawAsset>,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    published_at: Option<String>,
+}
+
+impl RawRelease {
+    /// Its version, when it is a published one.
+    fn version(&self) -> Option<Version> {
+        (!self.draft && !self.prerelease).then(|| self.tag_name.parse().ok()).flatten()
+    }
+}
+
+/// GitHub's answer: the list of releases, or one release.
+fn releases_in(json: &str) -> Result<Vec<RawRelease>, String> {
+    serde_json::from_str::<Vec<RawRelease>>(json)
+        .or_else(|_| serde_json::from_str::<RawRelease>(json).map(|r| vec![r]))
+        .map_err(|e| format!("GitHub's answer is not a release: {e}"))
+}
+
+/// The notes of the published releases in GitHub's answer, newest first.
+pub fn notes_in(json: &str) -> Result<Vec<crate::notes::Release>, String> {
+    let mut found: Vec<(Version, crate::notes::Release)> = releases_in(json)?
+        .into_iter()
+        .filter_map(|r| {
+            let version = r.version()?;
+            let (en, es) = crate::notes::parse(r.body.as_deref().unwrap_or_default());
+            let date = r.published_at.as_deref().unwrap_or_default().chars().take(10).collect();
+            Some((version, crate::notes::Release { version: version.to_string(), date, en, es }))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(found.into_iter().map(|(_, r)| r).collect())
 }
 
 /// How the name of this system's installer ends: `Tiro-<version>-setup.exe` on Windows, the
@@ -119,15 +153,15 @@ fn plain_file_name(name: &str) -> bool {
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
 }
 
-/// What the latest release offers a build of `current`: `None` when it is not newer, or
-/// brings no installer whose name ends in `suffix`.
+/// What the newest published release in GitHub's answer (a list, or one release) offers a
+/// build of `current`: `None` when it is not newer, or brings no installer whose name ends
+/// in `suffix`.
 pub fn offer_in(json: &str, current: Version, suffix: &str) -> Result<Option<Offer>, String> {
-    let release: RawRelease =
-        serde_json::from_str(json).map_err(|e| format!("GitHub's answer is not a release: {e}"))?;
-    if release.draft || release.prerelease {
+    let Some((version, release)) =
+        releases_in(json)?.into_iter().filter_map(|r| Some((r.version()?, r))).max_by_key(|(v, _)| *v)
+    else {
         return Ok(None);
-    }
-    let Ok(version) = release.tag_name.parse::<Version>() else { return Ok(None) };
+    };
     if version <= current {
         return Ok(None);
     }
@@ -185,7 +219,7 @@ pub fn run(
     let mut tell = |state, offer: Option<&Offer>, path: Option<&Path>, message: Option<&str>| {
         report(Report { state, offer, done: offer.map_or(0, |o| o.size), path, message })
     };
-    let offer = match look(url, current, suffix) {
+    let offer = match look(home, url, current, suffix) {
         Ok(Some(offer)) => offer,
         Ok(None) => {
             // Nothing newer: an installer kept from before is this version's, or older.
@@ -215,7 +249,8 @@ pub fn run(
     }
 }
 
-fn look(url: &str, current: Version, suffix: &str) -> Result<Option<Offer>, String> {
+/// Asks `url` for the releases, keeps their notes in `home` and says what they offer.
+fn look(home: &Path, url: &str, current: Version, suffix: &str) -> Result<Option<Offer>, String> {
     let mut response = crate::install::agent()
         .get(url)
         .header("Accept", "application/vnd.github+json")
@@ -225,11 +260,17 @@ fn look(url: &str, current: Version, suffix: &str) -> Result<Option<Offer>, Stri
     let body = response
         .body_mut()
         .with_config()
-        .limit(1024 * 1024)
+        .limit(4 * 1024 * 1024)
         .read_to_string()
         .map_err(|e| format!("cannot read GitHub's answer: {e}"))?;
     match status {
-        200 => offer_in(&body, current, suffix),
+        200 => {
+            // The notes are a help: a failure to keep them does not stop the update.
+            if let Ok(notes) = notes_in(&body) {
+                let _ = crate::notes::write(home, &notes);
+            }
+            offer_in(&body, current, suffix)
+        }
         // No release published yet.
         404 => Ok(None),
         403 | 429 => Err("GitHub's limit of requests was reached; try later".into()),
@@ -445,6 +486,27 @@ mod tests {
     fn an_installer_name_with_a_path_is_refused() {
         let json = release("v0.4.0", &asset("..\\\\evil-setup.exe", &format!("sha256:{DIGEST}")));
         assert!(offer_in(&json, v("0.3.0"), "-setup.exe").is_err());
+    }
+
+    #[test]
+    fn the_newest_published_release_of_a_list_is_the_offer() {
+        let pre = release("v0.6.0", &both("0.6.0")).replace(r#""prerelease":false"#, r#""prerelease":true"#);
+        let list = format!("[{},{},{}]", release("v0.4.0", &both("0.4.0")), pre, release("v0.5.0", &both("0.5.0")));
+        assert_eq!(offer_in(&list, v("0.3.0"), "-setup.exe").unwrap().unwrap().version, v("0.5.0"));
+        assert_eq!(offer_in("[]", v("0.3.0"), "-setup.exe").unwrap(), None);
+    }
+
+    #[test]
+    fn the_notes_of_a_list_are_its_published_releases_newest_first() {
+        let with = |tag: &str, body: &str| {
+            release(tag, "[]").replace(r#""assets":[[]]"#, &format!(r#""assets":[],"body":{body:?},"published_at":"2026-12-04T10:00:00Z""#))
+        };
+        let draft = release("v0.6.0", "").replace(r#""draft":false"#, r#""draft":true"#);
+        let list = format!("[{},{},{}]", with("v0.4.0", "### Features\n\n* four"), draft, with("v0.5.0", "### Bug Fixes\n\n* five"));
+        let notes = notes_in(&list).unwrap();
+        assert_eq!(notes.iter().map(|n| n.version.as_str()).collect::<Vec<_>>(), ["0.5.0", "0.4.0"]);
+        assert_eq!(notes[0].date, "2026-12-04");
+        assert_eq!(notes[1].en[0].text, "Four");
     }
 
     #[test]

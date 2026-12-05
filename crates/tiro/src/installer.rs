@@ -25,9 +25,12 @@ const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstal
 pub enum Mode {
     /// The installer's windows.
     Install,
-    /// The installer run by an update or a script (`/SILENT`, `/VERYSILENT`): no window,
-    /// Inno Setup takes the same arguments.
+    /// The installer run by a script (`/SILENT`, `/VERYSILENT`): no window, Inno Setup takes
+    /// the same arguments.
     Silent(Vec<String>),
+    /// The installer run by Tiro's own update (`/UPDATE` too): a small window says how it
+    /// goes, and Inno Setup takes the same arguments.
+    Update(Vec<String>),
     /// `--uninstall`: the installed Tiro starts a copy of itself that can remove it.
     Relaunch,
     /// That copy's windows, removing the Tiro of this folder.
@@ -45,11 +48,23 @@ pub fn mode(args: &[String], payload: bool) -> Option<Mode> {
     if !payload {
         return None;
     }
-    let silent = args.iter().any(|a| a.eq_ignore_ascii_case("/SILENT") || a.eq_ignore_ascii_case("/VERYSILENT"));
-    Some(if silent { Mode::Silent(args.to_vec()) } else { Mode::Install })
+    let has = |flag: &str| args.iter().any(|a| a.eq_ignore_ascii_case(flag));
+    Some(if has("/UPDATE") {
+        Mode::Update(args.to_vec())
+    } else if has("/SILENT") || has("/VERYSILENT") {
+        Mode::Silent(args.to_vec())
+    } else {
+        Mode::Install
+    })
 }
 
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+static UPDATE_ARGS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// The arguments the update's installer was started with.
+pub fn update_args() -> Vec<String> {
+    UPDATE_ARGS.get().cloned().unwrap_or_default()
+}
 
 /// The folder the uninstaller removes Tiro from.
 pub fn uninstall_folder() -> PathBuf {
@@ -189,6 +204,10 @@ pub fn start(args: Vec<String>) -> Option<Mode> {
         Mode::Relaunch => std::process::exit(relaunch()),
         Mode::Uninstall(ref dir) => {
             let _ = FOLDER.set(dir.clone());
+            Some(mode)
+        }
+        Mode::Update(ref args) => {
+            let _ = UPDATE_ARGS.set(args.clone());
             Some(mode)
         }
         Mode::Install => Some(mode),
@@ -367,7 +386,31 @@ mod windows {
         });
     }
 
-    /// The installer run by an update or a script: Inno Setup with the same arguments.
+    /// The update of Tiro on a thread of its own: once the Tiro that asked for it has closed,
+    /// Inno Setup with `args` and a log to follow it by; `progress` tells how it goes. Inno
+    /// Setup opens the new Tiro at the end (`tools/tiro.iss`).
+    pub fn update(args: Vec<String>, progress: Arc<Progress>) {
+        std::thread::spawn(move || {
+            if let Some(dir) = previous_dir() {
+                let since = Instant::now();
+                while tiro_open(&dir) && since.elapsed() < Duration::from_secs(10) {
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                close_tiro(&dir);
+            }
+            let log = scratch("tiro-update-log").join("setup.log");
+            let mut args = args;
+            args.push(format!("/LOG={}", log.display()));
+            let ok = run_inno(&args, Some(&progress));
+            if ok && let Some(dir) = previous_dir() {
+                own_the_uninstall(&dir);
+            }
+            let _ = std::fs::remove_dir_all(log.parent().unwrap_or(&log));
+            progress.finish(ok);
+        });
+    }
+
+    /// The installer run by a script: Inno Setup with the same arguments.
     pub(super) fn silent(args: &[String]) -> i32 {
         if !run_inno(args, None) {
             return 1;

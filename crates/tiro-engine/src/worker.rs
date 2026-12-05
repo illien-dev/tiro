@@ -450,10 +450,10 @@ fn install(home: &Path, part: VoicePart) -> i32 {
 /// one `Update` event per step on stdout.
 fn update(home: &Path, download: bool) -> i32 {
     use crate::types::UpdateState;
-    use crate::update::{run, suffix, Version, LATEST_URL};
+    use crate::update::{run, suffix, Version, RELEASES_URL};
     let mut stdout = io::stdout();
     let mut failed = false;
-    run(home, LATEST_URL, Version::running(), suffix(), download, &mut |step| {
+    run(home, RELEASES_URL, Version::running(), suffix(), download, &mut |step| {
         if step.state == UpdateState::Failed {
             failed = true;
             eprintln!("tiro-engine: update: {}", step.message.unwrap_or_default());

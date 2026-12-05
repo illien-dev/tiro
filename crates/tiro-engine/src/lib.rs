@@ -1,10 +1,12 @@
 //! The dictation worker: owns the microphone and the speech-to-text engine, and talks to
 //! the Tiro app over stdin/stdout, one JSON object per line.
 //!
-//! Without the `engine` feature only the protocol ([`wire`], [`types`]) and the list of model
-//! files ([`manifest`]) are built: what the app needs to talk to the worker.
+//! Without the `engine` feature only the protocol ([`wire`], [`types`]), the list of model
+//! files ([`manifest`]) and the release notes kept on disk ([`notes`]) are built: what the app
+//! needs to talk to the worker.
 
 pub mod manifest;
+pub mod notes;
 pub mod types;
 pub mod wire;
 

@@ -1,0 +1,30 @@
+name: Release notes in Spanish
+
+# Once "Release" has published a version, adds to its notes the same changes in Spanish: the
+# sentence each feat, fix or perf pull request carries in its folded "Changelog (es)" block,
+# which the squash merge copies into the commit. They go under "## En español", which Tiro
+# reads (crates/tiro-engine/src/notes.rs). A release that has them, or whose commits carry
+# none, is left as it is.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  spanish:
+    name: Add the Spanish notes
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Add them to the latest release
+        run: sh .github/scripts/release-notes-es.sh

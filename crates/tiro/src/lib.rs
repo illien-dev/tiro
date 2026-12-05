@@ -37,6 +37,7 @@ fn native(registry: &mut Registry) {
     {
         registry.register::<ui::installer::Installer>();
         registry.register::<ui::installer::Uninstaller>();
+        registry.register::<ui::installer::Updater>();
     }
 }
 
@@ -76,7 +77,9 @@ pub fn App() -> impl IntoElement {
         || !store.settings.with_untracked(|s| s.first_run_done)
         || !store.speech_installed.get_untracked()
         // The owner turned the start as administrator on in the settings: back to them.
-        || elevate::restarted();
+        || elevate::restarted()
+        // Tiro was just updated: it says from which version to which, and what changed.
+        || update::just_updated(&store);
     store.dashboard.set(first);
     on_reopen(move || store.dashboard.set(true));
     // A second launch opens the dashboard, or with an argument drives this one: a pedal, a
@@ -131,6 +134,13 @@ pub fn App() -> impl IntoElement {
         async move { app::shutdown(&a) }
     });
 
+    // The notice of a newer version, like the overlay, takes clicks but never the focus.
+    let mut notice_attrs = WindowAttributes::default();
+    notice_attrs.pointer_events = Some(nsh_core::desktop::WindowPointerEvents::Auto);
+    notice_attrs.focusable = Some(false);
+    notice_attrs.activate = Some(false);
+    let n = app.clone();
+
     let mut review_attrs = WindowAttributes::default();
     review_attrs.close_on_blur = Some(false);
     review_attrs.activate = Some(true);
@@ -178,6 +188,22 @@ pub fn App() -> impl IntoElement {
                 .content(move || {
                     let o = o.clone();
                     ui::in_language(store, move || ui::overlay::overlay(o.clone()))
+                }),
+        )
+        .child(
+            window()
+                .id("notice")
+                .kind(WindowKind::Overlay)
+                .default_size(size(px(ui::notice::WIDTH), px(214.0)))
+                .default_position(match ui::notice::frame(214.0) {
+                    Some(f) => WindowPosition::At(point(f.x.unwrap_or_default(), f.y.unwrap_or_default())),
+                    None => WindowPosition::Center,
+                })
+                .attributes(notice_attrs)
+                .open(move || store.prompt.get())
+                .content(move || {
+                    let n = n.clone();
+                    ui::in_language(store, move || ui::notice::notice(n.clone()))
                 }),
         )
         .child(
