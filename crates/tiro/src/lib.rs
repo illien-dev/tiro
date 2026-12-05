@@ -182,7 +182,8 @@ pub fn App() -> impl IntoElement {
                     (matches!(phase, Phase::Recording | Phase::Finishing) && !sandbox)
                         // The change heard over a review, while it is made.
                         || store.editing.get()
-                        || (store.notice.with(|n| n.is_some()) && !store.dashboard.get())
+                        || ((store.notice.with(|n| n.is_some()) || store.done.get().is_some())
+                            && !store.dashboard.get())
                 })
                 .attributes(overlay_attrs)
                 .content(move || {

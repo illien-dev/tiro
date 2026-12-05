@@ -1,6 +1,6 @@
 //! Puts the text where the owner was typing: the window that had the focus when the shortcut
-//! was pressed comes back to the front and gets the text pasted. Where that cannot be done
-//! the text stays on the clipboard and the caller says so.
+//! was pressed comes back to the front and gets the text pasted. The text stays on the
+//! clipboard after, pasted or not, so it can be pasted again anywhere.
 
 use crate::lang::tr;
 use crate::settings::PasteKeys;
@@ -50,8 +50,9 @@ impl Key {
     }
 }
 
-/// How long the pasted text stays on the clipboard before what was there comes back.
-const RESTORE_AFTER: std::time::Duration = std::time::Duration::from_millis(400);
+/// How long the last piece of a long text stays on the clipboard before the whole text
+/// takes its place: the app reads a paste a moment after the keys.
+const WHOLE_AFTER: std::time::Duration = std::time::Duration::from_millis(400);
 /// How long the app gets to take the paste before the key that follows it.
 const AFTER_PASTE: std::time::Duration = std::time::Duration::from_millis(120);
 
@@ -198,18 +199,14 @@ pub fn selection(target: Option<Target>) -> Option<String> {
     text.filter(|t| !t.trim().is_empty())
 }
 
-/// Pastes `text` into `target` with `keys`, presses `then` after it, and restores the
-/// clipboard; blocks for about half a second, so call it off the UI thread. The text is kept
-/// out of the clipboard's history, and what was on the clipboard comes back only if nobody
-/// copied something else meanwhile. A `terminal` gets a long text in [`pieces`], each after
-/// its [`piece_wait`]: about a fifth of a second more for each piece after the first.
+/// Pastes `text` into `target` with `keys` and presses `then` after it; blocks for a moment,
+/// so call it off the UI thread. The text stays on the clipboard, kept out of its history.
+/// A `terminal` gets a long text in [`pieces`], each after its [`piece_wait`]: about a fifth
+/// of a second more for each piece after the first; the whole text is on the clipboard after.
 pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<Key>, terminal: bool) -> Inserted {
-    let before = sys::clipboard_text();
     if !sys::set_clipboard_text(text, true) {
         return Inserted::Failed;
     }
-    // The clipboard as Tiro last left it: what someone copies after that is theirs to keep.
-    let mut mine = sys::clipboard_seq();
     let Some(Target(t)) = target else {
         return Inserted::Copied;
     };
@@ -243,9 +240,6 @@ pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<
             std::thread::sleep(piece_wait(parts[i - 1]));
         }
         let set = whole || sys::set_clipboard_text(part, true);
-        if !whole {
-            mine = sys::clipboard_seq();
-        }
         if !(set && sys::paste_into(t, keys)) {
             // The target left the front between two pieces: the whole text, not a piece of
             // it, is what the owner finds on the clipboard.
@@ -261,13 +255,12 @@ pub fn insert(target: Option<Target>, text: &str, keys: PasteKeys, then: Option<
             sys::press(key);
         }
     }
-    std::thread::sleep(RESTORE_AFTER);
-    if sys::clipboard_seq() == mine {
-        match before {
-            Some(before) => drop(sys::set_clipboard_text(&before, false)),
-            // Nothing to bring back: the text whole rather than its last piece.
-            None if !whole => drop(sys::set_clipboard_text(text, true)),
-            None => {}
+    if !whole {
+        // The text whole rather than its last piece, unless someone copied something since.
+        let mine = sys::clipboard_seq();
+        std::thread::sleep(WHOLE_AFTER);
+        if sys::clipboard_seq() == mine {
+            sys::set_clipboard_text(text, true);
         }
     }
     Inserted::Pasted

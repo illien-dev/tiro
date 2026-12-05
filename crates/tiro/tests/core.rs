@@ -675,3 +675,37 @@ fn the_changes_to_a_review_go_back_and_forth_and_a_new_one_drops_what_was_ahead(
     c.clear();
     assert!(!c.can_undo() && !c.can_redo());
 }
+
+#[test]
+fn the_polish_lines_fit_the_pill_in_both_languages() {
+    use tiro::ui::phrases::{MAX_CHARS, PHRASES};
+    for (es, en) in PHRASES {
+        assert!(es.chars().count() <= MAX_CHARS, "too long: {es}");
+        assert!(en.chars().count() <= MAX_CHARS, "too long: {en}");
+    }
+    for side in [0, 1] {
+        let mut lines: Vec<&str> = PHRASES.iter().map(|p| if side == 0 { p.0 } else { p.1 }).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        assert_eq!(lines.len(), PHRASES.len(), "a line is listed twice");
+    }
+}
+
+#[test]
+fn no_polish_line_comes_back_until_all_have_been_shown() {
+    use tiro::ui::phrases::{Deck, PHRASES};
+    for seed in 1..50 {
+        let mut deck = Deck::seeded(seed);
+        let mut last = None;
+        for _ in 0..3 {
+            let round: Vec<usize> = (0..PHRASES.len()).map(|_| deck.draw()).collect();
+            let mut seen = round.clone();
+            seen.sort_unstable();
+            seen.dedup();
+            assert_eq!(seen.len(), PHRASES.len(), "a line came back within a round");
+            // Across rounds the line just shown is never the next one.
+            assert_ne!(Some(round[0]), last);
+            last = round.last().copied();
+        }
+    }
+}
