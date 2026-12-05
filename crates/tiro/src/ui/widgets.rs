@@ -690,13 +690,18 @@ pub fn pick(
 
 /// How much of something is done, 0 to 1, as a bar; green when `complete`. While `moving`,
 /// its tip is lit and a band of light runs along what is done, again and again: a bar that
-/// grows a point a minute still shows that the work goes on.
+/// grows a point a minute still shows that the work goes on. On the floating widget's
+/// surface (`widget`) it takes the widget's colours: the page's would not show there.
 pub fn meter_bar(
     done: impl Fn() -> f32 + Copy + 'static,
     complete: impl Fn() -> bool + Copy + 'static,
     moving: impl Fn() -> bool + Copy + 'static,
+    widget: bool,
 ) -> impl IntoElement {
-    view().h(px(8.0)).rounded(px(4.0)).bg(move || theme().secondary).child(
+    let track = move || if widget { tok("widget-button") } else { theme().secondary };
+    let fill = move || if widget { tok("widget-fg") } else { theme().foreground };
+    let ended = move || if widget { tok("widget-glow") } else { tok("ok") };
+    view().h(px(8.0)).rounded(px(4.0)).bg(track).child(
         view()
             .relative()
             .overflow_hidden()
@@ -704,7 +709,7 @@ pub fn meter_bar(
             .min_w(px(8.0))
             .rounded(px(4.0))
             .w(move || relative(done().clamp(0.0, 1.0)))
-            .bg(move || if complete() { tok("ok") } else { theme().foreground })
+            .bg(move || if complete() { ended() } else { fill() })
             .transition_all()
             .duration(motion::BASE)
             .child(when(move || moving() && !reduce_motion(), || {

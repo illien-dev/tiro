@@ -254,7 +254,7 @@ pub fn notice(app: App) -> impl IntoElement {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(move || tok("widget-fg")),
             )
-            .child(meter_bar(|| 0.6, || false, || true))
+            .child(meter_bar(|| 0.6, || false, || true, true))
             .child(
                 text(tr("Tiro se cierra unos segundos y se abre solo."))
                     .text_size(px(12.0))

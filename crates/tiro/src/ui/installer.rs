@@ -587,7 +587,7 @@ fn installing(f: Flow) -> impl IntoElement {
                             .text_color(move || theme().foreground),
                     ),
             )
-            .child(meter_bar(share, || false, || true)),
+            .child(meter_bar(share, || false, || true, false)),
         view(),
     )
 }
@@ -637,7 +637,7 @@ fn removing(f: Flow) -> impl IntoElement {
     let progress = Arc::new(Progress::default());
     setup::uninstall(PathBuf::from(f.path.get_untracked()), progress.clone());
     follow(f, progress, Step::Removing, Step::Removed, Step::NotRemoved);
-    page(f, tr("Quitando Tiro"), String::new(), view().pt(px(18.0)).child(meter_bar(|| 1.0, || false, || true)), view())
+    page(f, tr("Quitando Tiro"), String::new(), view().pt(px(18.0)).child(meter_bar(|| 1.0, || false, || true, false)), view())
 }
 
 fn removed(f: Flow) -> impl IntoElement {
@@ -658,6 +658,12 @@ fn not_removed(f: Flow) -> impl IntoElement {
         view(),
         buttons(Some(go(tr("Cerrar"), false, || true, quit)), go(tr("Reintentar"), true, || true, f.to(Step::Removing))),
     )
+}
+
+/// Ends the update's window. NSH's `quit` leaves its overlay window up and the process
+/// running (seen on Windows: hours on "Opening Tiro"), and there is nothing to save.
+fn leave() {
+    std::process::exit(0);
 }
 
 /// Where an update stands, in the window that says so.
@@ -697,7 +703,7 @@ pub fn Updater() -> impl IntoElement {
             (Stage::Opening, _) => {
                 let open = setup::previous_dir().is_some_and(|dir| setup::tiro_open(&dir));
                 if (open && since.elapsed() > Duration::from_millis(1500)) || since.elapsed() > Duration::from_secs(60) {
-                    quit();
+                    leave();
                 }
             }
             _ => {}
@@ -745,6 +751,7 @@ pub fn Updater() -> impl IntoElement {
             )
     };
     let failed = move || stage.get() == Stage::Failed;
+    let opening = move || stage.get() == Stage::Opening;
     let content = move || {
         view().flex_1().child(
             view()
@@ -775,7 +782,7 @@ pub fn Updater() -> impl IntoElement {
                 .child(when(move || !failed(), move || {
                     view()
                         .gap(px(14.0))
-                        .child(meter_bar(share, || false, || true))
+                        .child(meter_bar(share, opening, move || !opening(), true))
                         .child(
                             view()
                                 .gap(px(8.0))
@@ -800,12 +807,12 @@ pub fn Updater() -> impl IntoElement {
                                 .text_color(move || tok("widget-fg")),
                         )
                         .child(buttons(
-                            Some(go(tr("Cerrar"), false, || true, quit)),
+                            Some(go(tr("Cerrar"), false, || true, leave)),
                             go(tr("Abrir Tiro"), true, || true, || {
                                 if let Some(dir) = setup::previous_dir() {
                                     setup::open_tiro(&dir);
                                 }
-                                quit();
+                                leave();
                             }),
                         ))
                 }))
