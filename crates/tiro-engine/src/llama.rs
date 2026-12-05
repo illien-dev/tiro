@@ -557,6 +557,9 @@ impl LlamaServer {
         };
         // On an error `server` is dropped, which stops the child.
         server.wait_ready()?;
+        // The load read the whole model file, and the server works from its own copy of the
+        // weights: the file's pages go back to the system now, not at the first idle minute.
+        crate::system::trim(Some(server.child.id()));
         // On a GPU the server's threads only feed the card: above the programs of normal
         // priority they keep the polish fast while another program keeps every CPU busy,
         // and take little from it. On a CPU they would hold every core for seconds.
