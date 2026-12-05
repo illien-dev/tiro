@@ -1,6 +1,6 @@
 //! Updates of Tiro itself: the watch, where things stand and the restart.
 //!
-//! The watch is one timer: it looks 30 seconds after the start and then every hour, and
+//! The watch is one timer: it looks 30 seconds after the start and then every 15 minutes, and
 //! when the dashboard is opened. A look is a short run of the engine (`tiro-engine
 //! --update`), which asks GitHub, downloads the installer and verifies it, and keeps the notes
 //! of the releases on disk, so the app holds no network code and nothing stays in memory
@@ -28,7 +28,7 @@ use tiro_engine::wire::Event;
 /// The first look waits, so it does not compete with the start.
 const FIRST_LOOK: Duration = Duration::from_secs(30);
 /// How often to look while Tiro runs.
-const EVERY: Duration = Duration::from_secs(60 * 60);
+const EVERY: Duration = Duration::from_secs(15 * 60);
 /// Opening the dashboard looks again when the last look is older than this.
 const ON_OPEN_MS: u64 = 10 * 60 * 1000;
 /// A look that falls in a dictation waits this long and tries again.
@@ -41,7 +41,7 @@ const BY_HAND: &str = "update-by-hand";
 /// The only pages the button opens.
 const RELEASES: &str = "https://github.com/illien-dev/tiro/releases/";
 /// How often the notice's time is checked: a reminder "in an hour" comes within this.
-const RECHECK: Duration = Duration::from_secs(10 * 60);
+const RECHECK: Duration = Duration::from_secs(15 * 60);
 /// The notice's choices of "later", in milliseconds.
 pub const HOUR: u64 = 60 * 60 * 1000;
 pub const DAY: u64 = 24 * HOUR;
@@ -218,9 +218,9 @@ pub fn start(app: &App) {
     } else {
         let _ = std::fs::remove_file(home.join(BY_HAND));
     }
-    let (first, hourly, often, freed) = (app.clone(), app.clone(), app.clone(), app.clone());
+    let (first, every, often, freed) = (app.clone(), app.clone(), app.clone(), app.clone());
     set_timeout(FIRST_LOOK, move || on_open(&first));
-    set_interval(EVERY, move || look(&hourly, false));
+    set_interval(EVERY, move || look(&every, false));
     set_interval(RECHECK, move || consider(&often));
     // A notice that waited for a dictation to end comes when it ends.
     let store = app.store;
