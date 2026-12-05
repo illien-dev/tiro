@@ -339,8 +339,10 @@ Measured in `docs/reports/2026-12-cpu-speed.md`, on four laptop-like cores: a di
 - **A stop while the polish server starts** no longer holds the final pass: it runs, its text
   is sent, and the polish follows when the server is up (`Pipeline::stop_awaiting_polisher`).
 - **Threads**: the CPUs the process may use (its affinity counted), 16 at most, for the
-  final pass and the polish; 8 at most for the live stream. More threads than CPUs made the
-  final pass ten times slower.
+  polish; for the final pass two CPUs fewer (one fewer under eight CPUs, none under four),
+  and 8 at most of those for the live stream. More threads than CPUs made the final pass
+  ten times slower, and so did another program at work on a CPU the speech models counted
+  on: the CPUs left are for it.
 - **Runtimes**: transcribe.cpp 0.5.2 (the models are mapped from their files: 1.6 GB less of
   the worker's own memory) and llama.cpp b12904 (it reads a prompt 65 % faster on a CPU).
   `tools/fetch-runtimes` writes `runtime/pins`; `dev-install` and `package` fetch and copy

@@ -1,6 +1,7 @@
 use tiro_engine::types::VoiceFailure;
 use tiro_engine::transcribe::{
-    backends, discrete_gpu, language_tag, pick_language, stream_threads, threads, threads_of, usable_cpus,
+    backends, discrete_gpu, language_tag, pick_language, speech_threads, speech_threads_of, stream_threads,
+    threads, threads_of, usable_cpus,
     Device, DeviceType, Runtime,
 };
 use tiro_engine::worker::GpuTrial;
@@ -64,6 +65,23 @@ fn the_threads_are_the_cpus_the_process_may_use_up_to_sixteen() {
     assert_eq!(threads_of(32), 16);
     assert_eq!(threads_of(0), 1);
     assert_eq!(threads(), threads_of(usable_cpus()));
+}
+
+#[test]
+fn the_speech_models_leave_cpus_to_the_other_programs() {
+    // Measured beside a program at work on a quarter of the CPUs. Four cores: the final text
+    // 6.7 and 17.7 s after the stop with 8 threads, 0.6 s with 6, and the other program got
+    // 47 % of its work done against 91 %. Eight cores: 23.2 s with 16 threads, 1.3 s with
+    // 14. Two cores: a frame in fifteen of a program in use came late with 4 threads, one
+    // in a hundred with 3. Alone, the text came as soon with either count.
+    assert_eq!(speech_threads_of(2), 2);
+    assert_eq!(speech_threads_of(4), 3);
+    assert_eq!(speech_threads_of(8), 6);
+    assert_eq!(speech_threads_of(12), 10);
+    assert_eq!(speech_threads_of(16), 14);
+    assert_eq!(speech_threads_of(32), 16);
+    assert_eq!(speech_threads_of(0), 1);
+    assert_eq!(speech_threads(), speech_threads_of(usable_cpus()));
 }
 
 #[test]

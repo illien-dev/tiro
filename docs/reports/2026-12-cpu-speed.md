@@ -231,10 +231,67 @@ and 12.4 s after the stop (the live model's time was not recorded). So the text 
 late: the threads of the speech runtime wait for each other in a loop at every step, and
 the runtime gives no other way to wait.
 
+## Beside another program
+
+What a dictation takes from a program that works at the same time, and that program from
+the dictation. `other.py` is the other program: one process that does 3 ms of work every
+16 ms, as a program someone is using draws its frames, and busy processes on a quarter of
+the CPUs ("at work") or on every one. The worker and the other program are cut down to the
+same cores (2, 4, 6 or 8 of this computer, by affinity).
+
+**The speech models** (`speech_beside.py`: two dictations of 45 s, no polish). They run
+above normal priority with a thread on every CPU, and their threads wait for each other in
+a loop: one thread that loses its CPU to the other program holds all the others.
+
+| Cores | Speech threads | Final text after the stop, other program at work | Work it got done | Its frames late (longest) | Final text, program only in use | Its frames late (longest) |
+|---|---|---|---|---|---|---|
+| 2 | 4 | 1.05 and 1.01 s | 77 % | 6.6 % (0.25 s) | 1.08 and 0.82 s | 6.7 % (0.23 s) |
+| 2 | 3 | 1.03 and 1.03 s | 85 % | 0.9 % (0.20 s) | 0.90 and 0.91 s | 0.8 % (0.17 s) |
+| 4 | 8 | 1.45 and 7.47 s | 50 % | 36.2 % (0.54 s) | 0.51 and 0.47 s | 6.0 % (0.49 s) |
+| 4 | 6 | 0.62 and 0.66 s | 88 % | 3.6 % (0.16 s) | 0.55 and 0.55 s | 0.2 % (0.11 s) |
+| 6 | 12 | 2.06 and 2.66 s | 95 % | 2.2 % (0.42 s) | 0.41 and 0.42 s | 0.5 % (0.31 s) |
+| 6 | 10 | 0.65 and 0.63 s | 100 % | 1.2 % (0.21 s) | 0.43 and 0.42 s | 0.2 % (0.22 s) |
+| 8 | 16 | 2.97 and 2.66 s | 90 % | 3.0 % (1.36 s) | 0.36 and 0.34 s | 0.4 % (0.45 s) |
+| 8 | 14 | 2.30 and 0.96 s | 107 % | 0.6 % (0.62 s) | 0.36 and 0.35 s | 0.1 % (0.18 s) |
+
+Other runs of the rows with a thread on every CPU gave the final text 6.7 and 17.7 s after
+the stop on four cores and 23.2 s on eight. One CPU left in place of two is in between:
+0.95 and 1.13 s on four cores with 7 threads, 1.57 and 2.50 s on eight with 15. On twelve
+and sixteen cores the count is 16 either way. With busy processes on every CPU of four
+cores, the text came 52.9 and 58.1 s after the stop with 8 threads, 1.6 and 10.2 s with 6.
+A dictation of 16 s alone on four cores: 0.87 and 0.82 s with 8 threads, 0.96 and 0.89 s
+with 6. So the speech models leave two CPUs (`transcribe::speech_threads_of`).
+
+**The polish** (`cores_bench.py`: two short texts, a medium and a long one, in seconds, the
+median of three runs). It runs at normal priority, so the other program gets its share:
+
+| Cores | Polish threads | Alone | Beside a program in use | Its frames late |
+|---|---|---|---|---|
+| 2 | 4 | 19.4 s | 20.9 s | 5.5 % |
+| 2 | 3 | 23.3 s | 23.9 s | none |
+| 4 | 8 | 12.3 s | 12.6 s | 1.6 % |
+| 4 | 7 | 12.1 s | 12.2 s | none |
+| 4 | 6 | 11.5 s | 11.9 s | none |
+| 6 | 12 | 9.5 s | 9.6 s | 0.6 % |
+| 6 | 11 | 9.7 s | 9.7 s | none |
+| 6 | 10 | 11.0 s | 11.1 s | none |
+| 8 | 16 | 8.7 s | 8.9 s | 0.8 % |
+| 8 | 15 | 9.3 s | 9.2 s | none |
+| 8 | 14 | 9.0 s | 9.0 s | none |
+
+The frames that come late are 8 to 11 ms late at the 95th percentile and 25 ms at worst,
+for the seconds a polish lasts. No count of threads is better on every computer (two fewer
+are 7 % faster on four cores and 16 % slower on six, on either half of the processor), so
+the polish keeps every CPU. Above normal priority with every CPU, the frames of the program
+in use came 119 to 248 ms late at the 95th percentile; below normal changed nothing.
+
 ## What is left
 
 - With another program on every CPU the live model is 6 to 20 times slower even above normal
-  priority, and the polish server, left at normal priority, was not measured there at all.
+  priority. The polish, at normal priority, wrote none of the four texts in 60 s there, with
+  4, 8 or 16 threads on 4, 8 and 16 cores. Above normal it wrote them in 15 to 40 s, and the
+  other program got 25 to 80 % of its work done meanwhile: a choice between the two, not
+  made here.
 
 - The polish writes as many tokens as were said, at 38 a second on four cores: 250 tokens
   for 80 s of speech. Only a smaller model writes them sooner, and none of those tried
@@ -259,4 +316,5 @@ target\release\examples\asr_bench <transcribe dir> <models dir> <audio dir> [--f
 
 `cpu-speed-data/fetch_audio.py` downloads the recordings; `matrix.py` and `matrix_asr.py` run
 every candidate of `candidates.json`; `e2e.py` drives the worker (built with
-`--features testing`) with a recording as the microphone.
+`--features testing`) with a recording as the microphone. `other.py` is the program beside
+which `speech_beside.py` (a dictation) and `cores_bench.py` (the polish) are measured.

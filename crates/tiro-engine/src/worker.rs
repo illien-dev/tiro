@@ -112,7 +112,11 @@ pub struct Options {
     /// `--polish-keep-warm`: how long the polish server (the largest model) stays up after
     /// its last use, in the same unit; at most the keep-warm time, which it is without it.
     pub polish_keep_warm: Option<u64>,
+    /// `--threads`, or what suits this computer: for the speech models
+    /// ([`crate::transcribe::speech_threads`]) and for the polish
+    /// ([`crate::transcribe::threads`]).
     pub threads: u32,
+    pub polish_threads: u32,
     /// The owner's own terms (`voice.glossary`), comma-separated on the command line.
     pub glossary: Vec<String>,
     pub list_devices: bool,
@@ -232,7 +236,8 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Options, String> {
         device,
         keep_warm,
         polish_keep_warm,
-        threads: threads.unwrap_or_else(crate::transcribe::threads),
+        threads: threads.unwrap_or_else(crate::transcribe::speech_threads),
+        polish_threads: threads.unwrap_or_else(crate::transcribe::threads),
         glossary: terms,
         list_devices,
         gpu,
@@ -512,7 +517,7 @@ fn real_backend(options: &Options) -> Backend {
             devices,
             home: options.home.clone(),
             runtime: options.runtime.clone(),
-            threads: options.threads,
+            threads: options.polish_threads,
             best,
         }),
         keep_warm_unit: Duration::from_secs(60),
@@ -2013,7 +2018,7 @@ mod tests {
         assert_eq!(o.runtime, PathBuf::from("r"));
         assert_eq!(o.device.as_deref(), Some("Mic"));
         assert_eq!(o.keep_warm, Some(5));
-        assert_eq!(o.threads, 3);
+        assert_eq!((o.threads, o.polish_threads), (3, 3));
         assert_eq!(o.glossary, ["Argoz", "Flutter"]);
         assert!(!o.list_devices);
     }
@@ -2023,7 +2028,9 @@ mod tests {
         let o = parse(args(&["--home", "h"])).unwrap();
         assert!(o.runtime.ends_with("runtime"), "{:?}", o.runtime);
         assert_eq!(o.keep_warm, None);
-        assert!(o.threads >= 1);
+        // The speech models leave CPUs to the other programs; the polish takes them all.
+        assert_eq!(o.threads, crate::transcribe::speech_threads());
+        assert_eq!(o.polish_threads, crate::transcribe::threads());
     }
 
     #[test]
