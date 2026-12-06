@@ -1013,8 +1013,10 @@ fn models(app: App) -> impl IntoElement {
                         .px(px(14.0))
                         .py(px(7.0))
                         .rounded(px(16.0))
-                        .bg(move || theme().foreground)
-                        .child(view().w(px(8.0)).h(px(8.0)).rounded(px(4.0)).bg(move || theme().primary))
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .bg(move || theme().secondary)
+                        .child(view().w(px(8.0)).h(px(8.0)).rounded(px(4.0)).bg(move || tok("ok")))
                         .child(
                             text(move || match store.gpu.get() {
                                 Some(gpu) if gpu.shared => trf("{} · {} de memoria", &[&gpu.name, &gpu.memory().unwrap_or_default()]),
@@ -1022,7 +1024,7 @@ fn models(app: App) -> impl IntoElement {
                             })
                                 .text_size(px(13.0))
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(move || theme().background),
+                                .text_color(move || theme().foreground),
                         )
                 })),
         )
