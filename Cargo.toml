@@ -1,5 +1,6 @@
 [workspace]
 members = ["crates/*"]
+exclude = ["patches"]
 resolver = "3"
 
 [workspace.package]
@@ -29,3 +30,23 @@ opt-level = "z"
 
 [profile.release.package.nsh-platform-windows]
 opt-level = "z"
+
+# What NSH brings to read images, fonts and addresses runs when something is loaded, not in
+# a frame: for size too.
+[profile.release.package.image]
+opt-level = "z"
+[profile.release.package.png]
+opt-level = "z"
+[profile.release.package.gif]
+opt-level = "z"
+[profile.release.package.url]
+opt-level = "z"
+[profile.release.package.idna]
+opt-level = "z"
+[profile.release.package.chrono]
+opt-level = "z"
+
+# NSH links these two codecs into every app and Tiro uses neither: `patches/README.md`.
+[patch.crates-io]
+image-webp = { path = "patches/image-webp" }
+brotli-decompressor = { path = "patches/brotli-decompressor" }
