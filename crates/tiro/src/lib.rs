@@ -204,7 +204,7 @@ pub fn App() -> impl IntoElement {
                 .attributes(overlay_attrs)
                 .content(move || {
                     let o = o.clone();
-                    ui::in_language(store, move || ui::overlay::overlay(o.clone()))
+                    ui::in_widget_look(store, move || ui::overlay::overlay(o.clone()))
                 }),
         )
         .child(

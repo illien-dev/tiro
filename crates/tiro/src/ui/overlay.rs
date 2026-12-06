@@ -17,7 +17,7 @@ use crate::lang::tr;
 use crate::app::{self, App, Unpasted};
 use crate::dictation::Phase;
 use crate::app::Store;
-use crate::ui::widgets::{Dots, MONO, arrive, bezier, dot_matrix, float, icon, icons, motion, rise, tok, widget_mark};
+use crate::ui::widgets::{Dots, MONO, arrive, bezier, dot_matrix, float, icon, icons, motion, rise, tok, widget_mark, wtok};
 use crate::ui::widgets::key_label;
 use crate::ui::phrases;
 use std::cell::Cell;
@@ -177,15 +177,15 @@ fn rest(app: App, over: Signal<bool>) -> impl IntoElement {
             .px(px(12.0))
             .py(px(6.0))
             .rounded(px(14.0))
-            .bg(move || tok("widget"))
+            .bg(move || wtok("widget"))
             .border_1()
-            .border_color(move || tok("widget-border"))
-            .child(text(tr("Dictar")).text_size(px(12.0)).text_color(move || tok("widget-muted")))
+            .border_color(move || wtok("widget-border"))
+            .child(text(tr("Dictar")).text_size(px(12.0)).text_color(move || wtok("widget-muted")))
             .child(
                 text(keys)
                     .text_size(px(12.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(move || tok("widget-fg")),
+                    .text_color(move || wtok("widget-fg")),
             ),
     );
     let bar = button()
@@ -197,13 +197,13 @@ fn rest(app: App, over: Signal<bool>) -> impl IntoElement {
         .rounded(px(MIC_H / 2.0))
         .items_center()
         .justify_center()
-        .bg(move || if over.get() { tok("widget") } else { tok("widget").opacity(0.55) })
+        .bg(move || if over.get() { wtok("widget") } else { wtok("widget").opacity(0.55) })
         .border_1()
-        .border_color(move || tok("widget-border"))
+        .border_color(move || wtok("widget-border"))
         .transition_all()
         .duration(motion::FAST)
         .ease_out()
-        .child(when(move || over.get(), || icon(icons::MIC, 15.0, || tok("widget-fg"))));
+        .child(when(move || over.get(), || icon(icons::MIC, 15.0, || wtok("widget-fg"))));
     view()
         .w(move || px(rest_size(over.get()).0))
         .h(move || px(rest_size(over.get()).1))
@@ -238,10 +238,10 @@ fn round(
                     .px(px(10.0))
                     .py(px(5.0))
                     .rounded(px(8.0))
-                    .bg(move || tok("widget"))
+                    .bg(move || wtok("widget"))
                     .border_1()
-                    .border_color(move || tok("widget-border"))
-                    .child(text(tip).font_family(MONO).text_size(px(11.0)).text_color(move || tok("widget-muted"))),
+                    .border_color(move || wtok("widget-border"))
+                    .child(text(tip).font_family(MONO).text_size(px(11.0)).text_color(move || wtok("widget-muted"))),
             ),
         )
         .child(
@@ -255,13 +255,13 @@ fn round(
                 .hit_slop(4.0)
                 .items_center()
                 .justify_center()
-                .bg(move || tok("widget-button"))
+                .bg(move || wtok("widget-button"))
                 .transition_all()
                 .duration(motion::FAST)
                 .ease_out()
-                .hover(|s| s.bg(tok("widget-button-hover")).scale(1.08))
+                .hover(|s| s.bg(wtok("widget-button-hover")).scale(1.08))
                 .active(|s| s.scale(0.92))
-                .child(icon(path, 12.0, || tok("widget-fg"))),
+                .child(icon(path, 12.0, || wtok("widget-fg"))),
         )
 }
 
@@ -276,11 +276,11 @@ fn bubble(words: &'static str, buttons: impl IntoElement) -> impl IntoElement {
         .pl(px(14.0))
         .pr(px(4.0))
         .rounded(px(PILL_H / 2.0))
-        .bg(move || tok("widget"))
+        .bg(move || wtok("widget"))
         .border_1()
-        .border_color(move || tok("widget-border"))
+        .border_color(move || wtok("widget-border"))
         .shadow_lg()
-        .child(text(words).text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(move || tok("widget-fg")))
+        .child(text(words).text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(move || wtok("widget-fg")))
         .child(view().flex_row().gap(px(4.0)).child(buttons))
 }
 
@@ -296,15 +296,15 @@ fn chip(label: &'static str, keys: &'static str, press: impl Fn() + 'static) -> 
         .h(px(PILL_H - 8.0))
         .px(px(10.0))
         .rounded(px((PILL_H - 8.0) / 2.0))
-        .bg(move || tok("widget-button"))
+        .bg(move || wtok("widget-button"))
         .transition_all()
         .duration(motion::FAST)
         .ease_out()
-        .hover(|s| s.bg(tok("widget-button-hover")))
+        .hover(|s| s.bg(wtok("widget-button-hover")))
         .active(|s| s.scale(0.96))
-        .child(text(label).text_size(px(12.0)).text_color(move || tok("widget-fg")))
+        .child(text(label).text_size(px(12.0)).text_color(move || wtok("widget-fg")))
         .child(when(move || !keys.is_empty(), move || {
-            text(keys).font_family(MONO).text_size(px(10.5)).text_color(move || tok("widget-muted"))
+            text(keys).font_family(MONO).text_size(px(10.5)).text_color(move || wtok("widget-muted"))
         }))
 }
 
@@ -333,14 +333,14 @@ fn working(app: App, card_h: Signal<f32>) -> impl IntoElement {
                         .px(px(12.0))
                         .py(px(5.0))
                         .rounded(px(10.0))
-                        .bg(move || tok("widget"))
+                        .bg(move || wtok("widget"))
                         .border_1()
-                        .border_color(move || tok("widget-border"))
+                        .border_color(move || wtok("widget-border"))
                         .child(
                             text(move || store.notice.get().unwrap_or_default())
                                 .font_family(MONO)
                                 .text_size(px(11.5))
-                                .text_color(move || tok("widget-fg")),
+                                .text_color(move || wtok("widget-fg")),
                         ),
                 )
             },
@@ -402,9 +402,9 @@ fn offer(app: App) -> impl IntoElement {
         .p(px(16.0))
         .gap(px(12.0))
         .rounded(px(20.0))
-        .bg(move || tok("widget"))
+        .bg(move || wtok("widget"))
         .border_1()
-        .border_color(move || tok("widget-border"))
+        .border_color(move || wtok("widget-border"))
         .shadow_lg()
         .child(
             view()
@@ -417,14 +417,14 @@ fn offer(app: App) -> impl IntoElement {
                         .flex_1()
                         .text_size(px(15.0))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || tok("widget-fg")),
+                        .text_color(move || wtok("widget-fg")),
                 ),
         )
         .child(
             text(tr("¿Deseas descargarlos? Sin ellos Tiro no puede escuchar. La descarga se sigue en el panel de Tiro."))
                 .text_size(px(12.5))
                 .line_height(px(18.0))
-                .text_color(move || tok("widget-muted")),
+                .text_color(move || wtok("widget-muted")),
         )
         .child(
             view()
@@ -432,13 +432,13 @@ fn offer(app: App) -> impl IntoElement {
                 .gap(px(8.0))
                 .child(primary(|| tr("Descargar"), move || app::get_models(&get)))
                 .child(secondary(
-                    tok,
+                    wtok,
                     false,
-                    text(tr("Ahora no")).text_size(px(14.0)).text_color(move || tok("widget-fg")),
+                    text(tr("Ahora no")).text_size(px(14.0)).text_color(move || wtok("widget-fg")),
                     move || app::skip_models(&skip),
                 )),
         )
-        .child(text(again).font_family(MONO).text_size(px(10.5)).text_color(move || tok("widget-muted")))
+        .child(text(again).font_family(MONO).text_size(px(10.5)).text_color(move || wtok("widget-muted")))
 }
 
 /// The dictation's pill and the light round it.
@@ -505,9 +505,9 @@ fn pill(app: App) -> impl IntoElement {
         .pl(move || px(if recording() { 4.0 } else { (PILL_H - MARK) / 2.0 }))
         .pr(move || if recording() { px(4.0) } else { px(14.0) })
         .rounded(px(PILL_H / 2.0))
-        .bg(move || tok("widget"))
+        .bg(move || wtok("widget"))
         .border_1()
-        .border_color(move || tok("widget-border"))
+        .border_color(move || wtok("widget-border"))
         .shadow_lg()
         // Tiro's mark while the text is made and after; while dictating, the × that drops it.
         .child(when(move || !recording(), || widget_mark(MARK)))
@@ -525,7 +525,7 @@ fn pill(app: App) -> impl IntoElement {
                 text(move || doing().unwrap_or_default())
                     .font_family(MONO)
                     .text_size(px(11.0))
-                    .text_color(move || tok("widget-fg"))
+                    .text_color(move || wtok("widget-fg"))
                     .flex_1()
                     .truncate()
                     .map(|t| crate::ui::widgets::pulsing(t, 1600.0, 0.0))
@@ -544,7 +544,7 @@ fn pill(app: App) -> impl IntoElement {
                         text(l.with_untracked(|l| l.1))
                             .font_family(MONO)
                             .text_size(px(11.0))
-                            .text_color(move || tok("widget-fg"))
+                            .text_color(move || wtok("widget-fg"))
                             .truncate(),
                     )
                 },
@@ -561,12 +561,12 @@ fn pill(app: App) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap(px(8.0))
-                        .child(icon(icons::CHECK, 13.0, || tok("widget-glow")))
+                        .child(icon(icons::CHECK, 13.0, || wtok("widget-glow")))
                         .child(
                             text(move || finished().unwrap_or_default())
                                 .font_family(MONO)
                                 .text_size(px(11.0))
-                                .text_color(move || tok("widget-fg"))
+                                .text_color(move || wtok("widget-fg"))
                                 .truncate(),
                         ),
                 )
@@ -647,12 +647,12 @@ fn unpasted(app: App, u: Unpasted, card_h: Signal<f32>) -> impl IntoElement {
         let p = Painter::new();
         let r = RING / 2.0 - 1.0;
         let edge = bounds(point(px(1.0), px(1.0)), size(px(2.0 * r), px(2.0 * r)));
-        let p = p.line_width(px(1.5)).stroke_color(color(tok("widget-border"))).begin_path().round_rect(edge, px(r)).stroke();
+        let p = p.line_width(px(1.5)).stroke_color(color(wtok("widget-border"))).begin_path().round_rect(edge, px(r)).stroke();
         if l <= 0.001 {
             return p;
         }
         let lap = std::f32::consts::TAU * r;
-        p.stroke_color(color(tok("widget-fg")))
+        p.stroke_color(color(wtok("widget-fg")))
             .line_dash(&[px(lap * l), px(lap)])
             .begin_path()
             .round_rect(edge, px(r))
@@ -678,21 +678,21 @@ fn unpasted(app: App, u: Unpasted, card_h: Signal<f32>) -> impl IntoElement {
         .transition_all()
         .duration(motion::FAST)
         .ease_out()
-        .hover(|s| s.bg(tok("widget-button")))
+        .hover(|s| s.bg(wtok("widget-button")))
         .active(|s| s.scale(0.92))
         .child(ring)
-        .child(icon(icons::CLOSE, 11.0, || tok("widget-fg")));
+        .child(icon(icons::CLOSE, 11.0, || wtok("widget-fg")));
     let header = view()
         .flex_row()
         .items_center()
         .gap(px(10.0))
         .child(widget_mark(18.0))
-        .child(text(why.hint()).flex_1().truncate().text_size(px(12.5)).text_color(move || tok("widget-muted")))
+        .child(text(why.hint()).flex_1().truncate().text_size(px(12.5)).text_color(move || wtok("widget-muted")))
         .child(
             text(if count == 1 { tr("1 palabra").to_string() } else { crate::lang::trf("{} palabras", &[&count]) })
                 .font_family(MONO)
                 .text_size(px(11.0))
-                .text_color(move || tok("widget-muted")),
+                .text_color(move || wtok("widget-muted")),
         )
         .child(close);
     let body = scroll().w_full().max_h(move || px(shown() * LINE_H)).child(
@@ -704,7 +704,7 @@ fn unpasted(app: App, u: Unpasted, card_h: Signal<f32>) -> impl IntoElement {
                     full.set(h);
                 }
             })
-            .child(text(words.clone()).text_size(px(14.0)).line_height(px(LINE_H)).text_color(move || tok("widget-fg"))),
+            .child(text(words.clone()).text_size(px(14.0)).line_height(px(LINE_H)).text_color(move || wtok("widget-fg"))),
     );
     let more = move || button()
         .on_press(move || open.update(|o| *o = !*o))
@@ -717,11 +717,11 @@ fn unpasted(app: App, u: Unpasted, card_h: Signal<f32>) -> impl IntoElement {
         .transition_all()
         .duration(motion::FAST)
         .ease_out()
-        .hover(|s| s.bg(tok("widget-button")))
+        .hover(|s| s.bg(wtok("widget-button")))
         .child(
             text(move || if open.get() { tr("Ver menos") } else { tr("Ver todo") })
                 .text_size(px(12.0))
-                .text_color(move || tok("widget-muted")),
+                .text_color(move || wtok("widget-muted")),
         );
     let again = move || store.settings.with(|s| s.paste_last);
     let copy = button()
@@ -740,18 +740,18 @@ fn unpasted(app: App, u: Unpasted, card_h: Signal<f32>) -> impl IntoElement {
         .min_w(px(92.0))
         .px(px(16.0))
         .rounded(px(16.0))
-        .bg(move || if copied.get() { tok("widget-glow") } else { tok("widget-button") })
+        .bg(move || if copied.get() { wtok("widget-glow") } else { wtok("widget-button") })
         .transition_all()
         .duration(motion::FAST)
         .ease_out()
-        .hover(move |s| if copied.get_untracked() { s } else { s.bg(tok("widget-button-hover")) })
+        .hover(move |s| if copied.get_untracked() { s } else { s.bg(wtok("widget-button-hover")) })
         .active(|s| s.scale(0.96))
-        .child(when(move || copied.get(), || icon(icons::CHECK, 13.0, || tok("widget"))))
+        .child(when(move || copied.get(), || icon(icons::CHECK, 13.0, || wtok("widget"))))
         .child(
             text(move || if copied.get() { tr("Copiado") } else { tr("Copiar") })
                 .text_size(px(13.0))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || if copied.get() { tok("widget") } else { tok("widget-fg") }),
+                .text_color(move || if copied.get() { wtok("widget") } else { wtok("widget-fg") }),
         );
     let footer = view()
         .flex_row()
@@ -763,7 +763,7 @@ fn unpasted(app: App, u: Unpasted, card_h: Signal<f32>) -> impl IntoElement {
             text(crate::lang::trf("o {}", &[&key_label(crate::settings::PASTE_LAST_KEYS)]))
                 .font_family(MONO)
                 .text_size(px(10.5))
-                .text_color(move || tok("widget-muted"))
+                .text_color(move || wtok("widget-muted"))
         }))
         .child(copy);
     view()
@@ -774,9 +774,10 @@ fn unpasted(app: App, u: Unpasted, card_h: Signal<f32>) -> impl IntoElement {
         .pb(px(12.0))
         .gap(px(10.0))
         .rounded(px(18.0))
-        .bg(move || tok("widget"))
+        .test_id("unpasted")
+        .bg(move || wtok("widget"))
         .border_1()
-        .border_color(move || tok("widget-border"))
+        .border_color(move || wtok("widget-border"))
         .shadow_lg()
         .on_mouse_enter(move |_: &MouseEvent| held.set(true))
         .on_mouse_leave(move |_: &MouseEvent| held.set(false))
@@ -855,7 +856,7 @@ fn live_text(store: Store) -> impl IntoElement {
             text(w.with_untracked(|w| w.text.clone()))
                 .text_size(px(13.5))
                 .line_height(px(LINE_H))
-                .text_color(move || color(tok("widget-fg")).mix(color(tok("widget-muted")), ink.get()))
+                .text_color(move || color(wtok("widget-fg")).mix(color(wtok("widget-muted")), ink.get()))
                 .when(!stepped, |t| t.transition_colors().duration(motion::BASE)),
         )
         .pr(px(4.0))
@@ -880,8 +881,8 @@ fn live_text(store: Store) -> impl IntoElement {
         .right(px(0.0))
         .h(px(LINE_H * 0.7))
         .bg_linear_to_b()
-        .gradient_from(move || tok("widget"))
-        .gradient_to(move || tok("widget").opacity(0.0))
+        .gradient_from(move || wtok("widget"))
+        .gradient_to(move || wtok("widget").opacity(0.0))
         .opacity(move || if lines.get() > LINES { 1.0_f32 } else { 0.0 })
         .transition_opacity()
         .duration(motion::BASE)
@@ -903,9 +904,9 @@ fn live_text(store: Store) -> impl IntoElement {
         .px(px(CARD_PAD_X))
         .py(px(CARD_PAD_Y))
         .rounded(px(14.0))
-        .bg(move || tok("widget"))
+        .bg(move || wtok("widget"))
         .border_1()
-        .border_color(move || tok("widget-border"))
+        .border_color(move || wtok("widget-border"))
         .child(shadow)
         .child(
             view()

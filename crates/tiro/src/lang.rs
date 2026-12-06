@@ -615,8 +615,10 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
             "It only changes the interface: when you dictate, Tiro recognises the languages of its models."
         }
         "Tema" => "Theme",
-        "Claro u oscuro. El indicador flotante lleva el contrario, para verse sobre cualquier fondo." => {
-            "Light or dark. The floating indicator wears the other one, to show on any background."
+        "Claro u oscuro, como el sistema o a tu elección." => "Light or dark, as the system has it or as you choose.",
+        "Indicador en el tema contrario" => "Indicator in the opposite theme",
+        "Recomendado: el indicador flotante lleva el tema contrario al de Tiro para destacar sobre tus apps, claras u oscuras, y no perderlo de vista. Apagado, sigue el tema de Tiro." => {
+            "Recommended: the floating indicator wears the theme opposite to Tiro's, to stand out over your apps, light or dark, and stay in sight. Off, it follows Tiro's theme."
         }
         "Conservar el historial" => "Keep the history",
         "Los dictados más antiguos se borran solos." => "Older dictations are deleted by themselves.",

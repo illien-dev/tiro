@@ -93,8 +93,11 @@ pub struct Settings {
     pub hook: String,
     /// What changes for one app, one per line: `Code: sin pulir, enter`.
     pub apps: String,
-    /// Light or dark. The floating widget wears the other one, to stand out on both.
+    /// Light or dark. The floating widget wears the other one while `widget_contrast` is on.
     pub look: Look,
+    /// The floating widget wears the look the app does not, so that it stands out over apps
+    /// light or dark; off, it wears the app's like every other window.
+    pub widget_contrast: bool,
     /// The text heard so far, up to three lines over the floating widget while dictating.
     pub live_text: bool,
     /// The quality level: larger models that run on a dedicated GPU, once downloaded.
@@ -244,6 +247,7 @@ impl Default for Settings {
             hook: String::new(),
             apps: String::new(),
             look: Look::System,
+            widget_contrast: true,
             live_text: true,
             best_quality: false,
             lang: Lang::system(),
