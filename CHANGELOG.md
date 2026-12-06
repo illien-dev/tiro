@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/illien-dev/tiro/compare/v0.17.0...v0.17.1) (2026-12-06)
+
+
+### Performance
+
+* make the engine's executable a third smaller ([#75](https://github.com/illien-dev/tiro/issues/75)) ([073a01f](https://github.com/illien-dev/tiro/commit/073a01f93220df67f34c4a03823758d26c29f605))
+
 ## [0.17.0](https://github.com/illien-dev/tiro/compare/v0.16.2...v0.17.0) (2026-12-06)
 
 
