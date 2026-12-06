@@ -251,17 +251,15 @@ pub fn run(
 
 /// Asks `url` for the releases, keeps their notes in `home` and says what they offer.
 fn look(home: &Path, url: &str, current: Version, suffix: &str) -> Result<Option<Offer>, String> {
-    let mut response = crate::install::agent()
-        .get(url)
+    let response = crate::http::Request::remote(url)
         .header("Accept", "application/vnd.github+json")
-        .call()
+        .get()
         .map_err(|e| format!("cannot reach GitHub: {e}"))?;
-    let status = response.status().as_u16();
-    let body = response
-        .body_mut()
-        .with_config()
-        .limit(4 * 1024 * 1024)
-        .read_to_string()
+    let status = response.status;
+    let mut body = String::new();
+    response
+        .take(4 * 1024 * 1024)
+        .read_to_string(&mut body)
         .map_err(|e| format!("cannot read GitHub's answer: {e}"))?;
     match status {
         200 => {
@@ -320,17 +318,15 @@ fn fetch(home: &Path, offer: &Offer, report: &mut dyn FnMut(Report)) -> Result<P
 /// published one.
 fn save(offer: &Offer, part: &Path, report: &mut dyn FnMut(Report)) -> Result<(), String> {
     let cut = |e: std::io::Error| format!("the download of {} did not end: {e}", offer.name);
-    let response = crate::install::agent()
-        .get(&offer.url)
+    let mut body = crate::http::Request::remote(&offer.url)
         // A compressed body would not be the file whose hash was published.
         .header("Accept-Encoding", "identity")
-        .call()
+        .get()
         .map_err(|e| format!("cannot download {}: {e}", offer.name))?;
-    let status = response.status().as_u16();
+    let status = body.status;
     if status != 200 {
         return Err(format!("cannot download {}: HTTP {status}", offer.name));
     }
-    let mut body = response.into_body().into_reader();
     let mut out = File::create(part).map_err(|e| format!("cannot write {}: {e}", part.display()))?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];

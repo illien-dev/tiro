@@ -8,7 +8,6 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 const CHUNK: usize = 1024 * 1024;
 const PROGRESS_STEP: u64 = 256 * 1024;
@@ -68,36 +67,17 @@ fn run(
 ) -> Result<Outcome, String> {
     let dir = manifest::models_dir(home);
     fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let agent = agent();
     for file in files {
         let dest = dir.join(file.name);
         if fs::metadata(&dest).is_ok_and(|meta| meta.len() == file.size) {
             *done += file.size;
             continue;
         }
-        if let Outcome::Cancelled = fetch(&agent, file, &dest, total, done, cancel, progress)? {
+        if let Outcome::Cancelled = fetch(file, &dest, total, done, cancel, progress)? {
             return Ok(Outcome::Cancelled);
         }
     }
     Ok(Outcome::Done)
-}
-
-pub(crate) fn agent() -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder()
-        .provider(ureq::tls::TlsProvider::NativeTls)
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-        .build();
-    ureq::Agent::config_builder()
-        .tls_config(tls)
-        .user_agent(concat!("argoz/", env!("CARGO_PKG_VERSION")))
-        .timeout_connect(Some(Duration::from_secs(30)))
-        .timeout_recv_response(Some(Duration::from_secs(60)))
-        // The status is read here: a 416, or a 200 to a Range request, is handled, not an error.
-        .http_status_as_error(false)
-        // Hugging Face answers with a redirect to its CDN.
-        .max_redirects(10)
-        .build()
-        .into()
 }
 
 fn part_path(dest: &Path) -> PathBuf {
@@ -141,7 +121,6 @@ fn hash_prefix(part: &Path, have: u64, cancel: &AtomicBool) -> io::Result<Option
 }
 
 fn fetch(
-    agent: &ureq::Agent,
     file: &ModelFile,
     dest: &Path,
     total: u64,
@@ -162,7 +141,7 @@ fn fetch(
         return Ok(Outcome::Cancelled);
     };
     if have < file.size {
-        if let Outcome::Cancelled = single(agent, file, &part, have, &mut hasher, base, total, done, cancel, progress)? {
+        if let Outcome::Cancelled = single(file, &part, have, &mut hasher, base, total, done, cancel, progress)? {
             return Ok(Outcome::Cancelled);
         }
         progress(VoiceInstallState::Downloading, base + file.size, total);
@@ -187,7 +166,6 @@ fn fetch(
 /// The rest of `file` from `have` on one connection, written and hashed as it comes.
 #[allow(clippy::too_many_arguments)]
 fn single(
-    agent: &ureq::Agent,
     file: &ModelFile,
     part: &Path,
     mut have: u64,
@@ -198,17 +176,15 @@ fn single(
     cancel: &AtomicBool,
     progress: Progress,
 ) -> Result<Outcome, String> {
-    let mut request = agent
-        .get(file.url)
+    let mut request = crate::http::Request::remote(file.url)
         // A compressed body would make the byte offsets and the size check meaningless.
         .header("Accept-Encoding", "identity");
     if have > 0 {
         request = request.header("Range", format!("bytes={have}-"));
     }
-    let response = request
-        .call()
-        .map_err(|e| format!("cannot download {}: {e}", file.name))?;
-    let status = response.status().as_u16();
+    // The status is read here: a 416, or a 200 to a Range request, is handled, not an error.
+    let mut body = request.get().map_err(|e| format!("cannot download {}: {e}", file.name))?;
+    let status = body.status;
     match status {
         206 if have > 0 => {}
         200 => {
@@ -225,7 +201,6 @@ fn single(
     }
     let cannot_write = |e: io::Error| format!("cannot write {}: {e}", part.display());
     let mut out = open_part(part, have, file.size).map_err(cannot_write)?;
-    let mut body = response.into_body().into_reader();
     let mut buf = vec![0u8; CHUNK];
     let mut written = have;
     let mut reported = written;

@@ -16,7 +16,7 @@ required-features = ["engine"]
 [features]
 default = ["engine"]
 # The worker itself. The app turns it off and gets the protocol alone.
-engine = ["dep:cpal", "dep:libloading", "dep:sha2", "dep:ureq"]
+engine = ["dep:cpal", "dep:sha2", "dep:ureq"]
 # Fakes for the tests of this crate and of the app's tests that talk to the worker.
 testing = ["engine"]
 
@@ -24,9 +24,10 @@ testing = ["engine"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 cpal = { version = "0.18", optional = true }
-libloading = { version = "0.9", optional = true }
 sha2 = { version = "0.10", optional = true }
-# TLS for the model downloads through the operating system; the local llama-server is plain HTTP.
+
+# Windows brings its own HTTP client (`src/http.rs`); elsewhere, ureq with the system's TLS.
+[target.'cfg(not(windows))'.dependencies]
 ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"], optional = true }
 
 [dev-dependencies]

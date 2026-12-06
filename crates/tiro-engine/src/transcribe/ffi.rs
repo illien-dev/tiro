@@ -293,7 +293,7 @@ pub type transcribe_log_callback =
 macro_rules! api {
     ($($name:ident: fn($($arg:ty),*) $(-> $ret:ty)?;)*) => {
         pub struct Api {
-            _lib: libloading::Library,
+            _lib: Library,
             $(pub $name: unsafe extern "C" fn($($arg),*) $(-> $ret)?,)*
         }
 
@@ -302,13 +302,13 @@ macro_rules! api {
             ///
             /// # Safety
             /// `lib` must be transcribe.cpp 0.5.2, whose functions have these signatures.
-            unsafe fn bind(lib: libloading::Library) -> Result<Self, String> {
+            unsafe fn bind(lib: Library) -> Result<Self, String> {
                 $(
-                    let $name = *lib
-                        .get::<unsafe extern "C" fn($($arg),*) $(-> $ret)?>(
-                            concat!(stringify!($name), "\0").as_bytes(),
-                        )
-                        .map_err(|e| format!("{}: {e}", stringify!($name)))?;
+                    let $name = lib.symbol(concat!(stringify!($name), "\0"));
+                    if $name.is_null() {
+                        return Err(format!("{} is not in the library", stringify!($name)));
+                    }
+                    let $name: unsafe extern "C" fn($($arg),*) $(-> $ret)? = std::mem::transmute($name);
                 )*
                 Ok(Self { _lib: lib, $($name,)* })
             }
@@ -360,30 +360,80 @@ impl Api {
     /// Loads `dll` by its full path. Its ggml libraries, beside it, are found through the
     /// directory of the library being loaded, never through the working directory or `PATH`.
     pub fn load(dll: &Path) -> Result<Self, String> {
-        let lib = open(dll).map_err(|e| format!("{}: {e}", dll.display()))?;
+        let lib = Library::open(dll).ok_or_else(|| format!("{}: {}", dll.display(), std::io::Error::last_os_error()))?;
         // SAFETY: the library is transcribe.cpp; its version is checked right after.
         unsafe { Self::bind(lib) }
     }
 }
 
+/// A library the system loaded, unloaded when dropped.
+struct Library(*mut c_void);
+
+// SAFETY: the handle of a loaded library is good on any thread.
+unsafe impl Send for Library {}
+unsafe impl Sync for Library {}
+
 #[cfg(windows)]
-fn open(dll: &Path) -> Result<libloading::Library, libloading::Error> {
-    use libloading::os::windows::{
-        Library, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR,
-    };
-    // SAFETY: loading runs the DLL's initialisers; transcribe.dll and ggml have no
-    // initialisers with requirements on the caller.
-    unsafe {
-        Library::load_with_flags(
-            dll,
-            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
-        )
-    }
-    .map(libloading::Library::from)
+#[link(name = "kernel32")]
+extern "system" {
+    fn LoadLibraryExW(path: *const u16, file: *mut c_void, flags: u32) -> *mut c_void;
+    fn GetProcAddress(library: *mut c_void, name: *const c_char) -> *mut c_void;
+    fn FreeLibrary(library: *mut c_void) -> c_int;
 }
 
 #[cfg(not(windows))]
-fn open(dll: &Path) -> Result<libloading::Library, libloading::Error> {
-    // SAFETY: as above.
-    unsafe { libloading::Library::new(dll) }
+extern "C" {
+    fn dlopen(path: *const c_char, flags: c_int) -> *mut c_void;
+    fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
+    fn dlclose(library: *mut c_void) -> c_int;
+}
+
+impl Library {
+    /// Loads the library at `path`, which runs its initialisers: transcribe.cpp and ggml
+    /// have none with requirements on the caller. Its own libraries, beside it, are found
+    /// through its directory, never through the working directory or `PATH`.
+    #[cfg(windows)]
+    fn open(path: &Path) -> Option<Self> {
+        use std::os::windows::ffi::OsStrExt;
+        const SEARCH_DLL_LOAD_DIR: u32 = 0x100;
+        const SEARCH_DEFAULT_DIRS: u32 = 0x1000;
+        let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: a NUL-terminated path that outlives the call.
+        let lib = unsafe { LoadLibraryExW(path.as_ptr(), std::ptr::null_mut(), SEARCH_DLL_LOAD_DIR | SEARCH_DEFAULT_DIRS) };
+        (!lib.is_null()).then_some(Self(lib))
+    }
+
+    #[cfg(not(windows))]
+    fn open(path: &Path) -> Option<Self> {
+        use std::os::unix::ffi::OsStrExt;
+        /// `RTLD_NOW`.
+        const NOW: c_int = 2;
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        // SAFETY: a NUL-terminated path that outlives the call.
+        let lib = unsafe { dlopen(path.as_ptr(), NOW) };
+        (!lib.is_null()).then_some(Self(lib))
+    }
+
+    /// The address of `name`, which ends in a NUL, in the library; null when it has none.
+    fn symbol(&self, name: &str) -> *mut c_void {
+        // SAFETY: a loaded library and a NUL-terminated name.
+        unsafe {
+            #[cfg(windows)]
+            return GetProcAddress(self.0, name.as_ptr().cast());
+            #[cfg(not(windows))]
+            return dlsym(self.0, name.as_ptr().cast());
+        }
+    }
+}
+
+impl Drop for Library {
+    fn drop(&mut self) {
+        // SAFETY: a library this loaded, unloaded once; nothing of it is used after.
+        unsafe {
+            #[cfg(windows)]
+            FreeLibrary(self.0);
+            #[cfg(not(windows))]
+            dlclose(self.0);
+        }
+    }
 }

@@ -23,6 +23,8 @@ pub mod engine;
 #[cfg(feature = "engine")]
 pub mod glossary;
 #[cfg(feature = "engine")]
+pub mod http;
+#[cfg(feature = "engine")]
 pub mod improve;
 #[cfg(feature = "engine")]
 pub mod install;
