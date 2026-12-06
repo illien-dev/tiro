@@ -4,6 +4,7 @@
 
 use crate::devices::DeviceCache;
 use crate::engine::{EngineError, Polisher};
+use crate::http::Request;
 use crate::improve::{Ask, Role};
 use crate::types::VoiceFailure;
 use std::io::{BufRead, BufReader, Read};
@@ -186,18 +187,15 @@ impl LlamaClient {
         body: &serde_json::Value,
         timeout: Duration,
     ) -> Result<serde_json::Value, EngineError> {
-        let mut response = Self::agent(timeout)
-            .post(&format!("{}{path}", self.base))
-            .header("Content-Type", "application/json")
-            .send(body.to_string())
+        let mut response = Request::local(&format!("{}{path}", self.base), timeout)
+            .post(&body.to_string())
             .map_err(|e| other(format!("llama-server request: {e}")))?;
-        let status = response.status();
-        let reply = response
-            .body_mut()
-            .read_to_string()
+        let mut reply = String::new();
+        response
+            .read_to_string(&mut reply)
             .map_err(|e| other(format!("llama-server reply: {e}")))?;
-        if status != 200 {
-            return Err(other(format!("llama-server answered {status}")));
+        if response.status != 200 {
+            return Err(other(format!("llama-server answered {}", response.status)));
         }
         serde_json::from_str(&reply).map_err(|e| other(format!("llama-server reply: {e}")))
     }
@@ -257,22 +255,11 @@ impl LlamaClient {
         Ok(())
     }
 
-    fn agent(timeout: Duration) -> ureq::Agent {
-        ureq::Agent::config_builder()
-            .timeout_global(Some(timeout))
-            .proxy(None)
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .build()
-            .into()
-    }
-
     /// Whether `/health` answers 200 within `timeout`.
     fn healthy(&self, timeout: Duration) -> bool {
-        Self::agent(timeout)
-            .get(&format!("{}/health", self.base))
-            .call()
-            .is_ok_and(|r| r.status() == 200)
+        Request::local(&format!("{}/health", self.base), timeout)
+            .get()
+            .is_ok_and(|r| r.status == 200)
     }
 
     /// Posts `body` (a chat completion request) to `/v1/chat/completions` and returns the
@@ -297,18 +284,14 @@ impl LlamaClient {
     ) -> Result<String, EngineError> {
         let mut body = body.clone();
         body["stream"] = serde_json::Value::Bool(true);
-        let mut response = Self::agent(timeout)
-            .post(&format!("{}/v1/chat/completions", self.base))
-            .header("Content-Type", "application/json")
-            .send(body.to_string())
+        let response = Request::local(&format!("{}/v1/chat/completions", self.base), timeout)
+            .post(&body.to_string())
             .map_err(|e| other(format!("llama-server request: {e}")))?;
-        let status = response.status();
-        if status != 200 {
-            return Err(other(format!("llama-server answered {status}")));
+        if response.status != 200 {
+            return Err(other(format!("llama-server answered {}", response.status)));
         }
         let mut answer = String::new();
-        let reader = BufReader::new(response.body_mut().as_reader());
-        for line in reader.lines() {
+        for line in BufReader::new(response).lines() {
             let line = line.map_err(|e| other(format!("llama-server reply: {e}")))?;
             let Some(data) = line.strip_prefix("data:").map(str::trim) else {
                 continue;

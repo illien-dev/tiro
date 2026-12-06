@@ -99,9 +99,9 @@ fn main() -> Result<(), String> {
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!("llama-server exited: {status}; see {}", log_path.display()));
         }
-        let up = ureq::get(&format!("{base}/health"))
-            .call()
-            .is_ok_and(|r| r.status() == 200);
+        let up = tiro_engine::http::Request::local(&format!("{base}/health"), Duration::from_secs(1))
+            .get()
+            .is_ok_and(|r| r.status == 200);
         if up {
             break;
         }

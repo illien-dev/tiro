@@ -361,7 +361,7 @@ impl Runtime {
                     session,
                     on_cpu_again: Some((model.to_path_buf(), threads)),
                 };
-                transcriber.run(&[0.0; WARM_UP_SAMPLES], None)?;
+                transcriber.run(&vec![0.0; WARM_UP_SAMPLES], None)?;
                 Ok(transcriber)
             });
         match warmed {
@@ -395,7 +395,7 @@ impl Runtime {
                         session,
                         on_cpu_again: Some((model.to_path_buf(), threads)),
                     };
-                    transcriber.run(&[0.0; WARM_UP_SAMPLES], None)?;
+                    transcriber.run(&vec![0.0; WARM_UP_SAMPLES], None)?;
                     Ok(transcriber)
                 });
             match warmed {
@@ -422,7 +422,7 @@ impl Runtime {
         // On the CPU too the first pass sets up what every pass after it reuses: a moment of
         // silence does it here, while the models load, and the first dictation's final pass
         // comes sooner.
-        transcriber.run(&[0.0; CPU_WARM_UP_SAMPLES], None)?;
+        transcriber.run(&vec![0.0; CPU_WARM_UP_SAMPLES], None)?;
         Ok(transcriber)
     }
 }
