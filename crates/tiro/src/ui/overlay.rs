@@ -10,10 +10,11 @@
 //! where the dots were, and keeps its width: a long polish says what it does, a line at a
 //! time ([`phrases`]). Once the text is in, a check says where it went; a failure shows over
 //! the pill. Over the pill, when the settings want it, the text heard so far: three lines at
-//! most, gliding up as more comes.
+//! most, gliding up as more comes. A text Tiro could not paste waits in a card over the pill,
+//! to be copied from there, until the ring round its × runs out.
 
 use crate::lang::tr;
-use crate::app::{self, App};
+use crate::app::{self, App, Unpasted};
 use crate::dictation::Phase;
 use crate::app::Store;
 use crate::ui::widgets::{Dots, MONO, arrive, bezier, dot_matrix, float, icon, icons, motion, rise, tok, widget_mark};
@@ -48,6 +49,16 @@ const CARD_PAD_Y: f32 = 9.0;
 pub const TALL: f32 = HEIGHT + LINES as f32 * LINE_H + 2.0 * CARD_PAD_Y + 2.0 + 6.0;
 /// The window while it offers the voice models: their card, and room under it for its shadow.
 const OFFER_H: f32 = 232.0;
+/// The card of a text that could not be pasted: its width, the window's while it shows (room
+/// at its sides for its shadow), the lines of text it shows closed and open (it scrolls past
+/// them), and the ring round its ×.
+const UNPASTED_W: f32 = 440.0;
+const UNPASTED_WINDOW_W: f32 = UNPASTED_W + 2.0 * UNDER;
+const SHUT_LINES: f32 = 4.0;
+const OPEN_LINES: f32 = 12.0;
+const RING: f32 = 26.0;
+/// The gap between the widget's cards and the pill.
+const GAP: f32 = 6.0;
 /// The window at rest: no wider than the microphone the bar grows into, so it takes no
 /// presses meant for what is beside it.
 pub const REST_W: f32 = 64.0;
@@ -100,9 +111,12 @@ pub fn overlay(app: App) -> impl IntoElement {
             && store.notice.with(|n| n.is_none())
             && store.done.get().is_none()
             && !store.missing.get()
+            && store.unpasted.with(|u| u.is_none())
     };
     // The pointer on the microphone at rest: the window grows to hold the hint over it.
     let over = signal(false);
+    // The card of a text that could not be pasted, as tall as it was measured.
+    let card_h = signal(0.0_f32);
     let window = current_window();
     effect(move || {
         let (w, h) = if resting() {
@@ -112,7 +126,7 @@ pub fn overlay(app: App) -> impl IntoElement {
             if over.get_untracked() {
                 over.set(false);
             }
-            (WIDTH, working_h(store))
+            (working_w(store), working_h(store, card_h))
         };
         if let Some(f) = frame(w, h) {
             window.set_bounds(f);
@@ -121,14 +135,28 @@ pub fn overlay(app: App) -> impl IntoElement {
     let (a, b) = (app.clone(), app);
     view()
         .child(when(resting, move || rest(a.clone(), over)))
-        .child(when(move || !resting(), move || working(b.clone())))
+        .child(when(move || !resting(), move || working(b.clone(), card_h)))
+}
+
+/// The card of a text that could not be pasted shows: nothing else asks for the widget.
+fn unpasted_shown(store: Store) -> bool {
+    store.unpasted.with(|u| u.is_some()) && !store.asking.get() && !store.dropped.get() && !store.missing.get()
+}
+
+/// The window's width while something goes on: wider while the card of a text that could
+/// not be pasted shows.
+fn working_w(store: Store) -> f32 {
+    if unpasted_shown(store) { UNPASTED_WINDOW_W } else { WIDTH }
 }
 
 /// The window's height while something goes on: the offer of the models, or the pill with
-/// room for the live text when the settings want it.
-fn working_h(store: Store) -> f32 {
+/// room for the live text when the settings want it, or for the card of a text that could
+/// not be pasted, `card_h` tall.
+fn working_h(store: Store, card_h: Signal<f32>) -> f32 {
     if store.missing.get() {
         OFFER_H
+    } else if unpasted_shown(store) {
+        HEIGHT + card_h.get() + GAP
     } else if store.settings.with(|s| s.live_text) {
         TALL
     } else {
@@ -282,18 +310,18 @@ fn chip(label: &'static str, keys: &'static str, press: impl Fn() + 'static) -> 
 
 /// The widget while something goes on: the dictation's pill (or the question that drops it,
 /// or the word that it was dropped), the text heard over it, a notice.
-fn working(app: App) -> impl IntoElement {
+fn working(app: App, card_h: Signal<f32>) -> impl IntoElement {
     let store = app.store;
     let asking = move || store.asking.get();
     let dropped = move || store.dropped.get();
     let missing = move || store.missing.get();
     // At the bottom of the screen the widget stands on its bottom.
-    let (a1, a2, a3, a4, a5) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
+    let (a1, a2, a3, a4, a5, a6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     view()
-        .w(px(WIDTH))
-        .h(move || px(working_h(store)))
+        .w(move || px(working_w(store)))
+        .h(move || px(working_h(store, card_h)))
         .items_center()
-        .gap(px(6.0))
+        .gap(px(GAP))
         .pb(px(UNDER))
         .child(view().flex_1())
         .child(when(
@@ -347,6 +375,15 @@ fn working(app: App) -> impl IntoElement {
             )
         }))
         .child(when(missing, move || rise(0.0, offer(a5.clone()))))
+        // One card for each text that could not be pasted: a new one starts its ring again.
+        .child(when(move || unpasted_shown(store), move || {
+            let a = a6.clone();
+            view().child(each(
+                move || store.unpasted.get().into_iter().collect::<Vec<_>>(),
+                |u: &Unpasted| u.seq,
+                move |u: ReadSignal<Unpasted>, _| rise(0.0, unpasted(a.clone(), u.get_untracked(), card_h)),
+            ))
+        }))
         .child(when(move || !asking() && !dropped() && !missing(), move || rise(0.0, float(pill(a4.clone())))))
 }
 
@@ -447,8 +484,14 @@ fn pill(app: App) -> impl IntoElement {
         });
     });
     let rotating = move || line.with(|l| l.is_some());
-    // Where the text went, for a moment after it is in.
-    let finished = move || if store.phase.get() == Phase::Idle { store.done.get() } else { None };
+    // Where the text went, for a moment after it is in, or while the card of a text that
+    // could not be pasted is up.
+    let finished = move || {
+        if store.phase.get() != Phase::Idle {
+            return None;
+        }
+        store.done.get().or_else(|| store.unpasted.with(|u| u.as_ref().map(|u| u.why.word())))
+    };
     let keys = move || store.settings.with(|s| key_label(s.dictate_keys()));
     let (drop, end) = (app.clone(), app.clone());
 
@@ -556,6 +599,195 @@ fn pill(app: App) -> impl IntoElement {
         })
         .child(pill)
         .child(light)
+}
+
+/// A text Tiro could not paste, in a card over the pill: what to do with it, how long it is,
+/// the text itself (four lines, the rest a scroll or a press away) and the button that copies
+/// it. The ring round its × runs out in [`app::unpasted_for`] and the card closes; it stops
+/// while the pointer is on the card. `card_h` takes the card's height, for the window's.
+fn unpasted(app: App, u: Unpasted, card_h: Signal<f32>) -> impl IntoElement {
+    let store = app.store;
+    let Unpasted { seq, text: words, why } = u;
+    let count = words.split_whitespace().count();
+    let total = app::unpasted_for(count).as_secs_f64();
+    // How much of the ring is left, 0 to 1, and whether the pointer holds it.
+    let left = signal(1.0_f32);
+    let held = signal(false);
+    let still = reduce_motion();
+    let a = app.clone();
+    spawn(async move {
+        let tick = std::time::Duration::from_secs_f32(1.0 / motion::AMBIENT_HZ);
+        let (mut gone, mut last) = (0.0_f64, std::time::Instant::now());
+        loop {
+            timer(tick).await;
+            let now = std::time::Instant::now();
+            if !held.get_untracked() {
+                gone += (now - last).as_secs_f64();
+            }
+            last = now;
+            let l = (1.0 - gone / total).max(0.0) as f32;
+            if !still {
+                left.set(l);
+            }
+            if l <= 0.0 {
+                app::close_unpasted(&a, seq);
+                break;
+            }
+        }
+    });
+    // The text is taller than the lines the card shows closed: it can open.
+    let full = signal(0.0_f32);
+    let long = move || full.get() > SHUT_LINES * LINE_H + 1.0;
+    let open = signal(false);
+    let copied = signal(false);
+    let shown = move || if open.get() { OPEN_LINES } else { SHUT_LINES };
+    let ring = canvas(move || {
+        let l = left.get();
+        let p = Painter::new();
+        let r = RING / 2.0 - 1.0;
+        let edge = bounds(point(px(1.0), px(1.0)), size(px(2.0 * r), px(2.0 * r)));
+        let p = p.line_width(px(1.5)).stroke_color(color(tok("widget-border"))).begin_path().round_rect(edge, px(r)).stroke();
+        if l <= 0.001 {
+            return p;
+        }
+        let lap = std::f32::consts::TAU * r;
+        p.stroke_color(color(tok("widget-fg")))
+            .line_dash(&[px(lap * l), px(lap)])
+            .begin_path()
+            .round_rect(edge, px(r))
+            .stroke()
+    })
+    .absolute()
+    .top(px(0.0))
+    .left(px(0.0))
+    .w(px(RING))
+    .h(px(RING))
+    .pointer_events(PointerEvents::None)
+    .accessibility_elements_hidden(true);
+    let shut = app.clone();
+    let close = button()
+        .on_press(move || app::close_unpasted(&shut, seq))
+        .accessibility_label(tr("Cerrar"))
+        .cursor_pointer()
+        .w(px(RING))
+        .h(px(RING))
+        .rounded(px(RING / 2.0))
+        .items_center()
+        .justify_center()
+        .transition_all()
+        .duration(motion::FAST)
+        .ease_out()
+        .hover(|s| s.bg(tok("widget-button")))
+        .active(|s| s.scale(0.92))
+        .child(ring)
+        .child(icon(icons::CLOSE, 11.0, || tok("widget-fg")));
+    let header = view()
+        .flex_row()
+        .items_center()
+        .gap(px(10.0))
+        .child(widget_mark(18.0))
+        .child(text(why.hint()).flex_1().truncate().text_size(px(12.5)).text_color(move || tok("widget-muted")))
+        .child(
+            text(if count == 1 { tr("1 palabra").to_string() } else { crate::lang::trf("{} palabras", &[&count]) })
+                .font_family(MONO)
+                .text_size(px(11.0))
+                .text_color(move || tok("widget-muted")),
+        )
+        .child(close);
+    let body = scroll().w_full().max_h(move || px(shown() * LINE_H)).child(
+        view()
+            .pr(px(6.0))
+            .on_layout(move |b: &Bounds<Points>| {
+                let h = b.size.height.0;
+                if full.get_untracked() != h {
+                    full.set(h);
+                }
+            })
+            .child(text(words.clone()).text_size(px(14.0)).line_height(px(LINE_H)).text_color(move || tok("widget-fg"))),
+    );
+    let more = move || button()
+        .on_press(move || open.update(|o| *o = !*o))
+        .cursor_pointer()
+        .h(px(28.0))
+        .px(px(8.0))
+        .rounded(px(14.0))
+        .items_center()
+        .justify_center()
+        .transition_all()
+        .duration(motion::FAST)
+        .ease_out()
+        .hover(|s| s.bg(tok("widget-button")))
+        .child(
+            text(move || if open.get() { tr("Ver menos") } else { tr("Ver todo") })
+                .text_size(px(12.0))
+                .text_color(move || tok("widget-muted")),
+        );
+    let again = move || store.settings.with(|s| s.paste_last);
+    let copy = button()
+        .on_press(move || {
+            if crate::insert::copy(&words) {
+                copied.set(true);
+            }
+        })
+        .accessibility_label(tr("Copiar"))
+        .cursor_pointer()
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .gap(px(6.0))
+        .h(px(32.0))
+        .min_w(px(92.0))
+        .px(px(16.0))
+        .rounded(px(16.0))
+        .bg(move || if copied.get() { tok("widget-glow") } else { tok("widget-button") })
+        .transition_all()
+        .duration(motion::FAST)
+        .ease_out()
+        .hover(move |s| if copied.get_untracked() { s } else { s.bg(tok("widget-button-hover")) })
+        .active(|s| s.scale(0.96))
+        .child(when(move || copied.get(), || icon(icons::CHECK, 13.0, || tok("widget"))))
+        .child(
+            text(move || if copied.get() { tr("Copiado") } else { tr("Copiar") })
+                .text_size(px(13.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || if copied.get() { tok("widget") } else { tok("widget-fg") }),
+        );
+    let footer = view()
+        .flex_row()
+        .items_center()
+        .gap(px(8.0))
+        .child(when(long, more))
+        .child(view().flex_1())
+        .child(when(again, || {
+            text(crate::lang::trf("o {}", &[&key_label(crate::settings::PASTE_LAST_KEYS)]))
+                .font_family(MONO)
+                .text_size(px(10.5))
+                .text_color(move || tok("widget-muted"))
+        }))
+        .child(copy);
+    view()
+        .w(px(UNPASTED_W))
+        .pl(px(16.0))
+        .pr(px(12.0))
+        .pt(px(12.0))
+        .pb(px(12.0))
+        .gap(px(10.0))
+        .rounded(px(18.0))
+        .bg(move || tok("widget"))
+        .border_1()
+        .border_color(move || tok("widget-border"))
+        .shadow_lg()
+        .on_mouse_enter(move |_: &MouseEvent| held.set(true))
+        .on_mouse_leave(move |_: &MouseEvent| held.set(false))
+        .on_layout(move |b: &Bounds<Points>| {
+            let h = b.size.height.0;
+            if card_h.get_untracked() != h {
+                card_h.set(h);
+            }
+        })
+        .child(header)
+        .child(body)
+        .child(footer)
 }
 
 /// A word of the live text: its place among the words heard, and whether it is settled.
@@ -812,5 +1044,14 @@ mod tests {
         assert!(mic_top >= HINT_EDGE + HINT_H + HINT_GAP, "{mic_top}");
         assert!(w >= 2.0 * HINT_EDGE + 200.0, "{w}");
         assert_eq!(rest_size(false), (REST_W, REST_H));
+    }
+
+    #[test]
+    fn the_card_of_a_text_not_pasted_fits_its_window_with_room_for_its_shadow() {
+        assert!(UNPASTED_WINDOW_W >= UNPASTED_W + 2.0 * UNDER);
+        assert!(UNPASTED_WINDOW_W >= WIDTH);
+        // Closed it shows a few lines, open more, both a whole number of lines.
+        assert!(SHUT_LINES < OPEN_LINES);
+        assert_eq!(SHUT_LINES.fract(), 0.0);
     }
 }

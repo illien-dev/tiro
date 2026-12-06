@@ -591,9 +591,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         }
         "Windows no dio el permiso: Tiro sigue como estaba." => "Windows did not give the permission: Tiro stays as it was.",
         "Listo: vale desde la próxima vez que abras Tiro." => "Done: it applies the next time you open Tiro.",
-        "Copiado: esa ventana se abrió como administrador y Tiro no puede escribir en ella. Pégalo tú." => {
-            "Copied: that window was opened as administrator and Tiro cannot write into it. Paste it yourself."
-        }
         "Esa orden no se usa en una terminal." => "That order is not used in a terminal.",
         "Una línea por programa, con lo que cambia en él: «Code: sin pulir, enter». Vale: sin pulir, limpio, con formato, enter, sin enter, terminal, sin terminal, ctrl+v, ctrl+shift+v, shift+insert. El nombre es el del programa (Code, chrome, WindowsTerminal). «terminal» es para un programa con una terminal dentro: el texto largo entra en trozos, para que Claude Code o Codex lo muestren entero." => {
             "One line per program, with what changes in it: “Code: raw, enter”. It takes: raw, clean, formatted, enter, no enter, terminal, no terminal, ctrl+v, ctrl+shift+v, shift+insert. The name is the program's (Code, chrome, WindowsTerminal). “terminal” is for a program with a terminal inside: a long text goes in pieces, so Claude Code or Codex show it whole."
@@ -682,10 +679,17 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Aún no hay dictados." => "There are no dictations yet.",
         "Pegado y copiado" => "Pasted and copied",
         "Copiado · pégalo" => "Copied · paste it",
-        "Copiado. Para pegarlo solo, da a Tiro el permiso de Accesibilidad." => {
-            "Copied. For Tiro to paste it by itself, give it the Accessibility permission."
-        }
-        "No se pudo copiar el texto." => "The text could not be copied.",
+        "Sin copiar" => "Not copied",
+        "Pégalo donde quieras" => "Paste it wherever you like",
+        "Esa ventana no deja escribir a Tiro" => "That window does not let Tiro write",
+        "Para pegar solo, da a Tiro el permiso de Accesibilidad" => "To paste by itself, give Tiro the Accessibility permission",
+        "No se pudo copiar: cópialo aquí" => "It could not be copied: copy it here",
+        "1 palabra" => "1 word",
+        "{} palabras" => "{} words",
+        "Ver todo" => "Show all",
+        "Ver menos" => "Show less",
+        "Copiado" => "Copied",
+        "o {}" => "or {}",
         "No hay micrófono." => "There is no microphone.",
         "El micrófono no envía sonido: ¿está silenciado o es otro?" => {
             "The microphone sends no sound: is it muted, or is it another one?"

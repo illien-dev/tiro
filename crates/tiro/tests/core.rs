@@ -684,3 +684,23 @@ fn no_polish_line_comes_back_until_all_have_been_shown() {
         }
     }
 }
+
+#[test]
+fn a_text_that_could_not_be_pasted_waits_in_a_card_and_says_why() {
+    use tiro::app::{Why, unpasted_why};
+    use tiro::insert::Inserted;
+    assert_eq!(unpasted_why(Inserted::Pasted, true), None);
+    assert_eq!(unpasted_why(Inserted::Copied, true), Some(Why::Nowhere));
+    assert_eq!(unpasted_why(Inserted::Copied, false), Some(Why::Permission));
+    assert_eq!(unpasted_why(Inserted::Blocked, true), Some(Why::Admin));
+    assert_eq!(unpasted_why(Inserted::Failed, true), Some(Why::NotCopied));
+}
+
+#[test]
+fn the_card_of_a_long_text_stays_longer_but_not_forever() {
+    use std::time::Duration;
+    use tiro::app::unpasted_for;
+    assert_eq!(unpasted_for(5), Duration::from_secs(6));
+    assert_eq!(unpasted_for(80), Duration::from_secs(8));
+    assert_eq!(unpasted_for(5000), Duration::from_secs(15));
+}
