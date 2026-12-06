@@ -84,6 +84,15 @@ pub fn tok(name: &'static str) -> AdaptiveColor {
     t.color(name).unwrap_or(t.foreground)
 }
 
+/// A colour of the floating widget's (`widget-fg`…) in the look the app wears: the widget
+/// wears the other one, so its light colour is this one's dark and the other way round. For
+/// what floats beside the owner's apps but follows the theme, like the notice of a newer
+/// version.
+pub fn own(name: &'static str) -> AdaptiveColor {
+    let c = tok(name);
+    AdaptiveColor { light: c.dark, dark: c.light }
+}
+
 pub fn bezier() -> Easing {
     let (a, b, c, d) = motion::OUT;
     Easing::Bezier(a, b, c, d)
@@ -456,16 +465,22 @@ pub fn dot_matrix(
 /// The app's mark, `side` wide: the T written as a Tironian note with the dot of the voice
 /// before it, on its block of ink (the icon's drawing, `assets/tiro.ico`).
 pub fn mark(side: f32) -> impl IntoElement {
-    mark_in(side, false)
+    mark_in(side, None)
 }
 
 /// The mark on the floating widget: no block, the T in the widget's ink and the dot in its
 /// light, so on a light widget it is not a black square.
 pub fn widget_mark(side: f32) -> impl IntoElement {
-    mark_in(side, true)
+    mark_in(side, Some(tok))
 }
 
-fn mark_in(side: f32, widget: bool) -> impl IntoElement {
+/// The widget's mark in the look the app wears ([`own`]).
+pub fn own_mark(side: f32) -> impl IntoElement {
+    mark_in(side, Some(own))
+}
+
+/// The mark: on its block, or, with the colours `widget` gives the widget's names, without it.
+fn mark_in(side: f32, widget: Option<fn(&'static str) -> AdaptiveColor>) -> impl IntoElement {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
     let paint = move || {
         let k = side / 256.0;
@@ -473,7 +488,7 @@ fn mark_in(side: f32, widget: bool) -> impl IntoElement {
         let at = |x: f32, y: f32| ((25.6 + 0.8 * x) * k, (25.6 + 0.8 * y) * k);
         let (w, r) = (side, 56.0 * k);
         let mut p = Painter::new();
-        if !widget {
+        if widget.is_none() {
             p = p
                 .fill_color(color(tok("mark-block")))
                 .begin_path()
@@ -484,8 +499,8 @@ fn mark_in(side: f32, widget: bool) -> impl IntoElement {
                 .close_path()
                 .fill();
         }
-        let (ink, dot) = if widget {
-            (color(tok("widget-fg")), color(tok("widget-glow")))
+        let (ink, dot) = if let Some(c) = widget {
+            (color(c("widget-fg")), color(c("widget-glow")))
         } else {
             (color(tok("mark-ink")), color(theme().primary))
         };
