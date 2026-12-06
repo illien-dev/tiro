@@ -7,8 +7,18 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Push-Location $repo
 try {
-    & cargo build --release -p tiro -p tiro-engine
+    & cargo build --release -p tiro --bin tiro
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+    # The engine, with the standard library built for size with it: a sixth less of the file,
+    # and the same speed (measured: the bands and a transcription). `-Z` is taken by the pinned
+    # toolchain with RUSTC_BOOTSTRAP. Tiro itself is not built so: it draws slower with it.
+    $engine = 'target\x86_64-pc-windows-msvc\release\tiro-engine.exe'
+    $env:RUSTC_BOOTSTRAP = '1'
+    try {
+        & cargo build --release -p tiro-engine --bin tiro-engine --target x86_64-pc-windows-msvc -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
+        if ($LASTEXITCODE -ne 0) { throw 'cargo build of the engine failed' }
+    }
+    finally { Remove-Item Env:RUSTC_BOOTSTRAP }
     & (Join-Path $PSScriptRoot 'fetch-runtimes.ps1')
     $version = (Select-String -Path (Join-Path $repo 'Cargo.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
     $out = Join-Path $repo 'target\package'
@@ -16,7 +26,7 @@ try {
     if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
     New-Item -ItemType Directory -Force $dir | Out-Null
     Copy-Item (Join-Path $repo 'target\release\tiro.exe') (Join-Path $dir 'Tiro.exe')
-    Copy-Item (Join-Path $repo 'target\release\tiro-engine.exe') $dir
+    Copy-Item (Join-Path $repo $engine) $dir
     Copy-Item (Join-Path $repo 'crates\tiro\assets\tiro.ico') $dir
     Copy-Item (Join-Path $repo 'runtime') (Join-Path $dir 'runtime') -Recurse
     Copy-Item (Join-Path $repo 'LICENSE'), (Join-Path $repo 'NOTICE.md') $dir
