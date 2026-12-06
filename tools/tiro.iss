@@ -65,6 +65,11 @@ Name: "{autoprograms}\Tiro"; Filename: "{app}\Tiro.exe"; IconFilename: "{app}\ti
 Name: "{autodesktop}\Tiro"; Filename: "{app}\Tiro.exe"; IconFilename: "{app}\tiro.ico"; AppUserModelID: "dev.tiro.app"; Tasks: desktopicon; Check: not Updating
 
 [Run]
+; The libraries of the runtimes and the two programs are stored compressed by the file system
+; (LZX, as Windows keeps its own): a third of the disk, the same bytes when read. Where the
+; disk cannot (not NTFS), they stay as they are.
+Filename: "{sys}\compact.exe"; Parameters: "/c /a /i /q /exe:lzx /s:""{app}\runtime"""; Flags: runhidden
+Filename: "{sys}\compact.exe"; Parameters: "/c /a /i /q /exe:lzx ""{app}\Tiro.exe"" ""{app}\tiro-engine.exe"""; Flags: runhidden
 Filename: "{app}\Tiro.exe"; Description: "{cm:LaunchProgram,Tiro}"; Flags: nowait postinstall skipifsilent
 ; An update is silent, so the entry above is skipped: this one opens Tiro again, in the tray.
 Filename: "{app}\Tiro.exe"; Parameters: "--login"; Flags: nowait; Check: Updating
