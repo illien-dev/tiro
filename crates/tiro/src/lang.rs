@@ -428,8 +428,8 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Nivel de calidad" => "Quality level",
         "Parakeet Ultra y Gemma 4 E4B. En cualquier equipo." => "Parakeet Ultra and Gemma 4 E4B. On any computer.",
         "Cohere Transcribe y Gemma 4 12B, en la GPU." => "Cohere Transcribe and Gemma 4 12B, on the GPU.",
-        "Cohere Transcribe y Gemma 4 12B, en la GPU. Descárgalo para elegirlo." => {
-            "Cohere Transcribe and Gemma 4 12B, on the GPU. Download it to choose it."
+        "Cohere Transcribe y Gemma 4 12B, en la GPU. Al elegirlo se descarga; hasta entonces, Tiro usa el rápido." => {
+            "Cohere Transcribe and Gemma 4 12B, on the GPU. Choosing it downloads it; until then, Tiro uses the fast one."
         }
         "Si la GPU no está disponible, Tiro usa el nivel rápido sin preguntar." => {
             "If the GPU is not available, Tiro uses the fast level without asking."
@@ -472,8 +472,8 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         }
         "Pule: Gemma 4 12B, en tu chip" => "Polishes: Gemma 4 12B, on your chip",
         "Cohere Transcribe y Gemma 4 12B, en tu chip." => "Cohere Transcribe and Gemma 4 12B, on your chip.",
-        "Cohere Transcribe y Gemma 4 12B, en tu chip. Descárgalo para elegirlo." => {
-            "Cohere Transcribe and Gemma 4 12B, on your chip. Download it to choose it."
+        "Cohere Transcribe y Gemma 4 12B, en tu chip. Al elegirlo se descarga; hasta entonces, Tiro usa el rápido." => {
+            "Cohere Transcribe and Gemma 4 12B, on your chip. Choosing it downloads it; until then, Tiro uses the fast one."
         }
         "Si los modelos grandes no cargan, Tiro usa el nivel rápido sin preguntar." => {
             "If the large models do not load, Tiro uses the fast level without asking."
