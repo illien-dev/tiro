@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/illien-dev/tiro/compare/v0.17.1...v0.18.0) (2026-12-06)
+
+
+### Features
+
+* download each mode whole, and only that mode ([#78](https://github.com/illien-dev/tiro/issues/78)) ([70f65d9](https://github.com/illien-dev/tiro/commit/70f65d96cf69a719d82c2a72636fb2a5ec83013f))
+
 ## [0.17.1](https://github.com/illien-dev/tiro/compare/v0.17.0...v0.17.1) (2026-12-06)
 
 
