@@ -73,6 +73,9 @@ pub struct Store {
     pub notice: Signal<Option<String>>,
     /// Where the last text went, said in the pill with a check for a moment after it.
     pub done: Signal<Option<&'static str>>,
+    /// The last text, when Tiro could not paste it: the widget shows it in a card over the
+    /// pill, to be copied and pasted by hand, until it closes on its own.
+    pub unpasted: Signal<Option<Unpasted>>,
     /// The sandbox's last result.
     pub sandbox_text: Signal<String>,
     pub dashboard: Signal<bool>,
@@ -184,6 +187,8 @@ pub struct Core {
     drop_seq: Cell<u64>,
     /// Counts the widget's offers of the models, so the wait of one is not taken for another's.
     missing_seq: Cell<u64>,
+    /// Counts the texts that could not be pasted, so a card is never taken for another's.
+    unpasted_seq: Cell<u64>,
 }
 
 pub type App = Rc<Core>;
@@ -226,6 +231,7 @@ pub fn start() -> App {
         retrying: signal(None),
         notice: signal(None),
         done: signal(None),
+        unpasted: signal(None),
         sandbox_text: signal(String::new()),
         dashboard: signal(false),
         dashboard_front: signal(false),
@@ -286,6 +292,7 @@ pub fn start() -> App {
         dropped: RefCell::new(None),
         drop_seq: Cell::new(0),
         missing_seq: Cell::new(0),
+        unpasted_seq: Cell::new(0),
     });
     check_models(&app);
     prune(&app);
@@ -786,20 +793,86 @@ fn for_target(st: &Settings, target: Option<Target>) -> Settings {
     st.for_app(target.and_then(insert::exe_name).as_deref(), target.and_then(insert::class_name).as_deref())
 }
 
-/// Says where the text ended up: in the pill when it went where it should, under it when
-/// the owner has something to do.
-fn tell(app: &App, done: Inserted) {
-    match done {
-        Inserted::Pasted => finished(app, tr("Pegado y copiado")),
-        Inserted::Copied if !insert::can_paste() => {
-            flash(app, tr("Copiado. Para pegarlo solo, da a Tiro el permiso de Accesibilidad."))
+/// Why Tiro could not paste a text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// No window to paste in, or it did not come back to the front.
+    Nowhere,
+    /// The window was opened as administrator and Tiro was not.
+    Admin,
+    /// macOS does not let Tiro press keys: Accessibility is off.
+    Permission,
+    /// Not even the clipboard took it.
+    NotCopied,
+}
+
+impl Why {
+    /// What the pill says under the card.
+    pub fn word(self) -> &'static str {
+        match self {
+            Why::NotCopied => tr("Sin copiar"),
+            _ => tr("Copiado · pégalo"),
         }
-        Inserted::Copied => finished(app, tr("Copiado · pégalo")),
-        Inserted::Blocked => flash(
-            app,
-            tr("Copiado: esa ventana se abrió como administrador y Tiro no puede escribir en ella. Pégalo tú."),
-        ),
-        Inserted::Failed => flash(app, tr("No se pudo copiar el texto.")),
+    }
+
+    /// The card's line over the text: what to do with it.
+    pub fn hint(self) -> &'static str {
+        match self {
+            Why::Nowhere => tr("Pégalo donde quieras"),
+            Why::Admin => tr("Esa ventana no deja escribir a Tiro"),
+            Why::Permission => tr("Para pegar solo, da a Tiro el permiso de Accesibilidad"),
+            Why::NotCopied => tr("No se pudo copiar: cópialo aquí"),
+        }
+    }
+}
+
+/// A text Tiro could not paste, and why: the card the widget shows it in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unpasted {
+    pub seq: u64,
+    pub text: String,
+    pub why: Why,
+}
+
+/// How long the card of a text of `words` words stays before it closes on its own: six
+/// seconds, and one more for every forty words, to read a long one, fifteen at most.
+pub fn unpasted_for(words: usize) -> std::time::Duration {
+    std::time::Duration::from_secs((6 + words as u64 / 40).min(15))
+}
+
+/// Why `done` left the text unpasted, or `None` when it went in; `can_paste`: the system
+/// lets Tiro press keys.
+pub fn unpasted_why(done: Inserted, can_paste: bool) -> Option<Why> {
+    match done {
+        Inserted::Pasted => None,
+        Inserted::Copied if !can_paste => Some(Why::Permission),
+        Inserted::Copied => Some(Why::Nowhere),
+        Inserted::Blocked => Some(Why::Admin),
+        Inserted::Failed => Some(Why::NotCopied),
+    }
+}
+
+/// Says where `text` ended up: in the pill when it went where it should; when it did not,
+/// in a card over the pill, to be copied from there.
+fn tell(app: &App, done: Inserted, text: String) {
+    let unpasted = app.store.unpasted;
+    let Some(why) = unpasted_why(done, insert::can_paste()) else {
+        if unpasted.with_untracked(|u| u.is_some()) {
+            unpasted.set(None);
+        }
+        return finished(app, tr("Pegado y copiado"));
+    };
+    let seq = app.unpasted_seq.get() + 1;
+    app.unpasted_seq.set(seq);
+    unpasted.set(Some(Unpasted { seq, text, why }));
+}
+
+/// Closes the card of the text that could not be pasted, if it is still the one numbered
+/// `seq`.
+pub fn close_unpasted(app: &App, seq: u64) {
+    let unpasted = app.store.unpasted;
+    if unpasted.with_untracked(|u| u.as_ref().is_some_and(|u| u.seq == seq)) {
+        unpasted.set(None);
     }
 }
 
@@ -1134,6 +1207,10 @@ fn sync_phase(app: &App) {
     }
     if was != phase {
         s.phase.set(phase);
+        // A new dictation takes the place of the text that could not be pasted.
+        if phase == Phase::Recording && s.unpasted.with_untracked(|u| u.is_some()) {
+            s.unpasted.set(None);
+        }
         if phase != Phase::Recording {
             s.bands.set([0.0; BANDS]);
         }
@@ -1173,8 +1250,9 @@ pub fn paste_last(app: &App) {
     let st = app.store.settings.with_untracked(|s| for_target(s, target));
     let a = app.clone();
     app.root.run(move || spawn(async move {
-        let done = blocking(move || insert::insert(target, &text, st.paste_keys, None, st.terminal)).await;
-        tell(&a, done.unwrap_or(Inserted::Failed));
+        let t = text.clone();
+        let done = blocking(move || insert::insert(target, &t, st.paste_keys, None, st.terminal)).await;
+        tell(&a, done.unwrap_or(Inserted::Failed), text);
     }));
 }
 
@@ -1191,7 +1269,7 @@ fn put(app: &App, id: u64, text: String, target: Option<Target>, then: Option<Ke
             d.used = Some(text.clone());
             d.inserted = done == Inserted::Pasted;
         });
-        tell(&a, done);
+        tell(&a, done, text);
         refresh_history(&a);
     }));
 }
