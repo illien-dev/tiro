@@ -1,0 +1,10 @@
+[package]
+name = "image-webp"
+version = "0.2.4"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+description = "Stands in for image-webp in Tiro: no WebP is read or written."
+
+[features]
+_benchmarks = []
