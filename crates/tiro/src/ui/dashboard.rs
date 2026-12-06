@@ -1029,7 +1029,9 @@ fn models(app: App) -> impl IntoElement {
         .child(when(offered, move || {
             let (a, b) = (a.clone(), b.clone());
             let there = move || store.quality_installed.get();
-            let best = move || there() && store.settings.with(|s| s.best_quality);
+            // Chosen before it is on disk: choosing it brings it down, and the fast level
+            // serves until it is there.
+            let best = move || store.settings.with(|s| s.best_quality);
             rise(
                 100.0,
                 card(
@@ -1045,20 +1047,23 @@ fn models(app: App) -> impl IntoElement {
                                     tr("Rápido"),
                                     || tr("Parakeet Ultra y Gemma 4 E4B. En cualquier equipo."),
                                     move || !best(),
-                                    || true,
                                     move || app::change_settings(&a, |s| s.best_quality = false),
                                 ))
                                 .child(level(
                                     tr("Máxima calidad"),
                                     move || match (mac(), there()) {
                                         (true, true) => tr("Cohere Transcribe y Gemma 4 12B, en tu chip."),
-                                        (true, false) => tr("Cohere Transcribe y Gemma 4 12B, en tu chip. Descárgalo para elegirlo."),
+                                        (true, false) => tr("Cohere Transcribe y Gemma 4 12B, en tu chip. Al elegirlo se descarga; hasta entonces, Tiro usa el rápido."),
                                         (false, true) => tr("Cohere Transcribe y Gemma 4 12B, en la GPU."),
-                                        (false, false) => tr("Cohere Transcribe y Gemma 4 12B, en la GPU. Descárgalo para elegirlo."),
+                                        (false, false) => tr("Cohere Transcribe y Gemma 4 12B, en la GPU. Al elegirlo se descarga; hasta entonces, Tiro usa el rápido."),
                                     },
                                     best,
-                                    there,
-                                    move || app::change_settings(&b, |s| s.best_quality = true),
+                                    move || {
+                                        app::change_settings(&b, |s| s.best_quality = true);
+                                        if !there() {
+                                            app::download_plan(&b);
+                                        }
+                                    },
                                 )),
                         )
                         .child(note(if mac() {
@@ -1113,18 +1118,15 @@ fn models(app: App) -> impl IntoElement {
         .child(label(trf("CARPETA: {}", &[&crate::paths::home().join("models").display()])))
 }
 
-/// One of the two levels, as a choice: lit when it is the one in use, dashed while it
-/// cannot be chosen.
+/// One of the two levels, as a choice: lit when it is the one chosen.
 fn level(
     name: &'static str,
     about: impl Fn() -> &'static str + 'static,
     on: impl Fn() -> bool + Copy + 'static,
-    can: impl Fn() -> bool + Copy + 'static,
     choose: impl Fn() + 'static,
 ) -> impl IntoElement {
     button()
         .on_press(choose)
-        .disabled(move || !can())
         .cursor_pointer()
         .accessibility_label(name)
         .flex_1()
@@ -1137,11 +1139,10 @@ fn level(
         .rounded(px(18.0))
         .border_2()
         .border_color(move || if on() { theme().foreground } else { theme().border })
-        .bg(move || if can() { theme().background } else { theme().muted })
+        .bg(move || theme().background)
         .transition_colors()
         .duration(motion::BASE)
         .hover(|s| s.border_color(theme().muted_foreground))
-        .disabled_style(|s| s.border_dashed().border_color(theme().input))
         .focus_visible(|s| s.outline(px(2.0)).outline_color(theme().ring).outline_offset(px(2.0)))
         .child(
             view()
@@ -1163,7 +1164,7 @@ fn level(
                     text(name)
                         .text_size(px(15.0))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || if can() { theme().foreground } else { theme().muted_foreground }),
+                        .text_color(move || theme().foreground),
                 )
                 .child(note(about)),
         )

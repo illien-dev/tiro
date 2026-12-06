@@ -220,15 +220,16 @@ fn install(home: &Path, part: tiro_engine::types::VoicePart) {
 }
 
 #[test]
-fn the_window_offers_the_quality_level_to_download_before_it_can_be_chosen() -> Result<(), String> {
+fn the_window_downloads_the_quality_level_when_it_is_chosen() -> Result<(), String> {
     use tiro_engine::types::VoicePart::{Polish, Speech};
     let (_one, home) = home(serde_json::json!({ "gpu": "Radeon de prueba", "gpu_mib": 24560 }));
     install(&home, Speech);
     install(&home, Polish);
-    let app = models_of_the_window();
+    let mut app = models_of_the_window();
     assert!(app.shows("Nivel de calidad") && app.shows("Descargar · 8,5 GB"));
-    assert!(has(&app, "Descárgalo para elegirlo."));
-    assert!(!app.screen().enabled("label:Máxima calidad")?);
+    assert!(has(&app, "Al elegirlo se descarga; hasta entonces, Tiro usa el rápido."));
+    app.press("label:Máxima calidad")?;
+    app.wait_until("the level is kept", Duration::from_secs(2), |_| settings(&home).best_quality)?;
     Ok(())
 }
 
