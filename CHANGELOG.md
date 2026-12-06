@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/illien-dev/tiro/compare/v0.16.2...v0.17.0) (2026-12-06)
+
+
+### Features
+
+* let the floating widget follow the app's theme ([#72](https://github.com/illien-dev/tiro/issues/72)) ([3b85e12](https://github.com/illien-dev/tiro/commit/3b85e128c08ec9a6419f7d4fbac2b39141f3044f))
+
 ## [0.16.2](https://github.com/illien-dev/tiro/compare/v0.16.1...v0.16.2) (2026-12-06)
 
 
