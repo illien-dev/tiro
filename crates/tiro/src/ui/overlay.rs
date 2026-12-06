@@ -846,7 +846,10 @@ fn live_text(store: Store) -> impl IntoElement {
             } else if !stepped {
                 ink.set(1.0);
             } else if ink.get_untracked() < 1.0 {
-                let fade = move |ms: f64| ink.set(ms as f32 / motion::BASE);
+                // In sixteenths, one for each step there is time for: NSH keeps what it makes
+                // for every colour it draws, and a fade through colours never drawn again
+                // left 8 kB behind for each word.
+                let fade = move |ms: f64| ink.set((ms as f32 / motion::BASE * 16.0).round() / 16.0);
                 crate::ui::widgets::every(motion::TRAVEL_HZ, f64::from(motion::BASE), fade);
             }
         });
