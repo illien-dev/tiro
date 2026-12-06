@@ -786,7 +786,7 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "TIRO · ACTUALIZANDO" => "TIRO · UPDATING",
         "TIRO · ACTUALIZACIÓN LISTA" => "TIRO · UPDATE READY",
         "TIRO · VERSIÓN NUEVA" => "TIRO · NEW VERSION",
-        "Cerrar: te lo recuerdo mañana" => "Close: remind me tomorrow",
+        "Cerrar: te lo recuerdo en 15 minutos" => "Close: remind me in 15 minutes",
         "Tiro {} está lista" => "Tiro {} is ready",
         "Tiro {} ya salió" => "Tiro {} is out",
         "Ya está descargada. Tarda unos segundos y Tiro se vuelve a abrir solo." => "It is already downloaded. It takes a few seconds and Tiro opens again by itself.",

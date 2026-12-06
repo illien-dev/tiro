@@ -42,7 +42,9 @@ const BY_HAND: &str = "update-by-hand";
 const RELEASES: &str = "https://github.com/illien-dev/tiro/releases/";
 /// How often the notice's time is checked: a reminder "in an hour" comes within this.
 const RECHECK: Duration = Duration::from_secs(15 * 60);
-/// The notice's choices of "later", in milliseconds.
+/// The notice's choices of "later", in milliseconds; a notice left alone or closed comes
+/// back after `SOON`.
+pub const SOON: u64 = 15 * 60 * 1000;
 pub const HOUR: u64 = 60 * 60 * 1000;
 pub const DAY: u64 = 24 * HOUR;
 
@@ -222,10 +224,11 @@ pub fn start(app: &App) {
     set_timeout(FIRST_LOOK, move || on_open(&first));
     set_interval(EVERY, move || look(&every, false));
     set_interval(RECHECK, move || consider(&often));
-    // A notice that waited for a dictation to end comes when it ends.
+    // A notice that waited for a dictation to end, or for the dashboard to leave the front,
+    // comes when it does.
     let store = app.store;
     effect(move || {
-        if store.phase.get() == Phase::Idle && !store.dashboard.get() {
+        if store.phase.get() == Phase::Idle && !store.dashboard_front.get() {
             consider(&freed);
         }
     });
@@ -258,24 +261,30 @@ pub fn just_updated(store: &Store) -> bool {
 }
 
 /// Shows the notice of the version that waits, when it is time: not beside a dictation,
-/// not with the dashboard open (its side says it), not before the time the owner chose.
+/// not with the dashboard in front (its side says it; minimized or behind another app it
+/// does not), not before the time the owner chose.
 pub fn consider(app: &App) {
     let s = &app.store;
     let due = untracked(|| {
-        matches!(s.update.get(), Update::Ready { .. } | Update::Available { .. })
-            && now_ms() >= s.settings.with(|x| x.remind_after)
-            && idle(s)
-            && !s.dashboard.get()
+        due(&s.update.get(), now_ms(), s.settings.with(|x| x.remind_after), idle(s), s.dashboard_front.get())
     });
     if due && !s.prompt.get_untracked() {
         s.prompt.set(true);
     }
 }
 
-/// Puts the notice away until `after` milliseconds from now.
+/// Whether the notice of `update` is due at `now`; `front`: the dashboard has the focus.
+pub fn due(update: &Update, now: u64, remind_after: u64, idle: bool, front: bool) -> bool {
+    matches!(update, Update::Ready { .. } | Update::Available { .. }) && now >= remind_after && idle && !front
+}
+
+/// Puts the notice away until `after` milliseconds from now, and brings it back then rather
+/// than at the next of the watch's checks.
 pub fn snooze(app: &App, after: u64) {
     app::change_settings(app, |s| s.remind_after = now_ms() + after);
     app.store.prompt.set(false);
+    let again = app.clone();
+    app::later(app, Duration::from_millis(after + 1000), move || consider(&again));
 }
 
 /// The dashboard was opened: look, unless a look was made a moment ago.
@@ -525,6 +534,21 @@ mod tests {
         assert_eq!(restarted("0.8.0", "0.8.0"), Restarted::Updated(String::new()), "a Tiro before this one wrote only the version");
         assert_eq!(restarted("0.8.0
 0.7.3", "0.7.3"), Restarted::Failed("0.8.0".into()));
+    }
+
+    #[test]
+    fn the_notice_comes_unless_the_dashboard_is_in_front() {
+        let waits = ready("0.4.0");
+        assert!(due(&waits, 10, 10, true, false), "dashboard closed, minimized or behind another app");
+        assert!(!due(&waits, 10, 10, true, true), "dashboard in front: its side says it");
+        assert!(!due(&waits, 9, 10, true, false), "before the time the owner chose");
+        assert!(!due(&waits, 10, 10, false, false), "beside a dictation");
+        assert!(!due(&Update::Current, 10, 10, true, false));
+    }
+
+    #[test]
+    fn a_notice_left_alone_comes_back_in_15_minutes() {
+        assert_eq!(SOON, 15 * 60 * 1000);
     }
 
     #[test]

@@ -2,12 +2,12 @@
 //! (bottom right on Windows, over the taskbar; top right on macOS, under the menu bar), in the
 //! floating widget's colours. It takes clicks but never the focus, so the app the owner writes
 //! in keeps it. It offers the restart now or later, for a time the owner chooses; left alone
-//! for a while, it is put away until tomorrow. On macOS it also says Tiro is closing while
+//! for a while or closed, it comes back in 15 minutes. On macOS it also says Tiro is closing while
 //! the new version takes its place.
 
 use crate::app::App;
 use crate::lang::{tr, trf};
-use crate::update::{self, DAY, HOUR, Update};
+use crate::update::{self, DAY, HOUR, SOON, Update};
 use crate::ui::widgets::{MONO, icon, icons, meter_bar, motion, tok, widget_mark};
 use nsh_base::button;
 use nsh_core::desktop::WindowFrame;
@@ -23,7 +23,7 @@ const SNOOZED_H: f32 = 150.0;
 const CLOSING_H: f32 = 150.0;
 /// The gap to the edges of the screen.
 const EDGE: f32 = 16.0;
-/// A notice nobody answers is put away after this, as "tomorrow".
+/// A notice nobody answers is put away after this, until `SOON`.
 const UNANSWERED: Duration = Duration::from_secs(30);
 /// How long the notice says when it will come back before it goes.
 const SAID: Duration = Duration::from_millis(3500);
@@ -79,7 +79,7 @@ pub fn notice(app: App) -> impl IntoElement {
             window.set_bounds(f);
         }
     });
-    // Each time it comes it starts over; unanswered, it goes until tomorrow (a menu open is an
+    // Each time it comes it starts over; unanswered, it goes for 15 minutes (a menu open is an
     // answer under way). A timer of an earlier showing does nothing.
     let shown = signal(0u32);
     let a = app.clone();
@@ -95,7 +95,7 @@ pub fn notice(app: App) -> impl IntoElement {
             set_timeout(UNANSWERED, move || {
                 let waiting = shown.get_untracked() == this && state.get_untracked() == State::Idle;
                 if waiting && !store.installing.get_untracked() && store.prompt.get_untracked() {
-                    update::snooze(&a, DAY);
+                    update::snooze(&a, SOON);
                 }
             });
         });
@@ -136,8 +136,8 @@ pub fn notice(app: App) -> impl IntoElement {
             )
             .child(when(move || !closing(), move || {
                 let a = a.clone();
-                quiet(icon(icons::CLOSE, 14.0, move || tok("widget-muted")), tr("Cerrar: te lo recuerdo mañana"), 32.0, 32.0, move || {
-                    update::snooze(&a, DAY)
+                quiet(icon(icons::CLOSE, 14.0, move || tok("widget-muted")), tr("Cerrar: te lo recuerdo en 15 minutos"), 32.0, 32.0, move || {
+                    update::snooze(&a, SOON)
                 })
             }))
     };
