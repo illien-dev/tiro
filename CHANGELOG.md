@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.2](https://github.com/illien-dev/tiro/compare/v0.16.1...v0.16.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* show the update notice in the app's theme ([#71](https://github.com/illien-dev/tiro/issues/71)) ([72b3e7c](https://github.com/illien-dev/tiro/commit/72b3e7cdd199f757a59781da529054ffed5080b9))
+
 ## [0.16.1](https://github.com/illien-dev/tiro/compare/v0.16.0...v0.16.1) (2026-12-06)
 
 
