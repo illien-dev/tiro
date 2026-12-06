@@ -42,7 +42,7 @@ const BY_HAND: &str = "update-by-hand";
 const RELEASES: &str = "https://github.com/illien-dev/tiro/releases/";
 /// How often the notice's time is checked: a reminder "in an hour" comes within this.
 const RECHECK: Duration = Duration::from_secs(15 * 60);
-/// The notice's choices of "later", in milliseconds; a notice left alone or closed comes
+/// The notice's choices of "later", in milliseconds; a notice closed with its X comes
 /// back after `SOON`.
 pub const SOON: u64 = 15 * 60 * 1000;
 pub const HOUR: u64 = 60 * 60 * 1000;
@@ -547,7 +547,7 @@ mod tests {
     }
 
     #[test]
-    fn a_notice_left_alone_comes_back_in_15_minutes() {
+    fn a_closed_notice_comes_back_in_15_minutes() {
         assert_eq!(SOON, 15 * 60 * 1000);
     }
 
