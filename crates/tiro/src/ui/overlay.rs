@@ -432,6 +432,7 @@ fn offer(app: App) -> impl IntoElement {
                 .gap(px(8.0))
                 .child(primary(|| tr("Descargar"), move || app::get_models(&get)))
                 .child(secondary(
+                    tok,
                     false,
                     text(tr("Ahora no")).text_size(px(14.0)).text_color(move || tok("widget-fg")),
                     move || app::skip_models(&skip),

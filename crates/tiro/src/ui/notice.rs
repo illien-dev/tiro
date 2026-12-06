@@ -1,6 +1,7 @@
 //! The notice of a newer version of Tiro: a window of its own in the corner of the screen
 //! (bottom right on Windows, over the taskbar; top right on macOS, under the menu bar), in the
-//! floating widget's colours. It takes clicks but never the focus, so the app the owner writes
+//! floating widget's colours in the look the app wears ([`own`]): light in a light app, dark in
+//! a dark one, where the widget wears the other. It takes clicks but never the focus, so the app the owner writes
 //! in keeps it. It offers the restart now or later, for a time the owner chooses; left alone
 //! it stays until the owner answers; closed, it comes back in 15 minutes. On macOS it also says Tiro is closing while
 //! the new version takes its place.
@@ -8,7 +9,7 @@
 use crate::app::App;
 use crate::lang::{tr, trf};
 use crate::update::{self, DAY, HOUR, SOON, Update};
-use crate::ui::widgets::{MONO, icon, icons, meter_bar, motion, tok, widget_mark};
+use crate::ui::widgets::{MONO, icon, icons, meter_bar, motion, own, own_mark, tok};
 use nsh_base::button;
 use nsh_core::desktop::WindowFrame;
 use nsh_core::element::desktop::{current_window, displays};
@@ -109,17 +110,17 @@ pub fn notice(app: App) -> impl IntoElement {
             .flex_row()
             .items_center()
             .gap(px(10.0))
-            .child(widget_mark(30.0))
+            .child(own_mark(30.0))
             .child(
                 text(move || if closing() { tr("TIRO · ACTUALIZANDO") } else if ready() { tr("TIRO · ACTUALIZACIÓN LISTA") } else { tr("TIRO · VERSIÓN NUEVA") })
                     .flex_1()
                     .font_family(MONO)
                     .text_size(px(11.0))
-                    .text_color(move || tok("widget-muted")),
+                    .text_color(move || own("widget-muted")),
             )
             .child(when(move || !closing(), move || {
                 let a = a.clone();
-                quiet(icon(icons::CLOSE, 14.0, move || tok("widget-muted")), tr("Cerrar: te lo recuerdo en 15 minutos"), 32.0, 32.0, move || {
+                quiet(icon(icons::CLOSE, 14.0, move || own("widget-muted")), tr("Cerrar: te lo recuerdo en 15 minutos"), 32.0, 32.0, move || {
                     update::snooze(&a, SOON)
                 })
             }))
@@ -140,7 +141,7 @@ pub fn notice(app: App) -> impl IntoElement {
                         text(move || if ready() { trf("Tiro {} está lista", &[&version()]) } else { trf("Tiro {} ya salió", &[&version()]) })
                             .text_size(px(17.0))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(move || tok("widget-fg")),
+                            .text_color(move || own("widget-fg")),
                     )
                     .child(chip(move || format!("{} → {}", env!("CARGO_PKG_VERSION"), version()))),
             )
@@ -154,7 +155,7 @@ pub fn notice(app: App) -> impl IntoElement {
                 })
                 .text_size(px(12.0))
                 .line_height(px(17.0))
-                .text_color(move || tok("widget-muted")),
+                .text_color(move || own("widget-muted")),
             )
             .child(
                 view()
@@ -170,13 +171,14 @@ pub fn notice(app: App) -> impl IntoElement {
                         }
                     }))
                     .child(secondary(
+                        own,
                         false,
                         view()
                             .flex_row()
                             .items_center()
                             .gap(px(6.0))
-                            .child(text(tr("Más tarde")).text_size(px(14.0)).text_color(move || tok("widget-fg")))
-                            .child(icon(icons::DOWN, 12.0, move || tok("widget-fg"))),
+                            .child(text(tr("Más tarde")).text_size(px(14.0)).text_color(move || own("widget-fg")))
+                            .child(icon(icons::DOWN, 12.0, move || own("widget-fg"))),
                         menu,
                     )),
             )
@@ -185,7 +187,7 @@ pub fn notice(app: App) -> impl IntoElement {
     let menu = move || {
         let later = later.clone();
         let choices = view().gap(px(6.0)).children(LATER.map(|(name, after)| {
-            secondary(true, text(tr(name)).flex_1().text_size(px(14.0)).text_color(move || tok("widget-fg")), later(after))
+            secondary(own, true, text(tr(name)).flex_1().text_size(px(14.0)).text_color(move || own("widget-fg")), later(after))
         }));
         view()
             .gap(px(6.0))
@@ -194,12 +196,12 @@ pub fn notice(app: App) -> impl IntoElement {
                     .pb(px(4.0))
                     .text_size(px(15.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(move || tok("widget-fg")),
+                    .text_color(move || own("widget-fg")),
             )
             .child(choices)
             .child(
                 view().flex_row().child(quiet(
-                    text(tr("← Volver")).text_size(px(13.0)).text_color(move || tok("widget-muted")),
+                    text(tr("← Volver")).text_size(px(13.0)).text_color(move || own("widget-muted")),
                     tr("Volver"),
                     0.0,
                     36.0,
@@ -218,13 +220,13 @@ pub fn notice(app: App) -> impl IntoElement {
                 })
                 .text_size(px(16.0))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || tok("widget-fg")),
+                .text_color(move || own("widget-fg")),
             )
             .child(
                 text(tr("Mientras tanto, la versión nueva espera en el panel de Tiro y en el menú de la bandeja."))
                     .text_size(px(12.0))
                     .line_height(px(17.0))
-                    .text_color(move || tok("widget-muted")),
+                    .text_color(move || own("widget-muted")),
             )
     };
 
@@ -235,13 +237,13 @@ pub fn notice(app: App) -> impl IntoElement {
                 text(move || trf("Instalando Tiro {}…", &[&version()]))
                     .text_size(px(16.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(move || tok("widget-fg")),
+                    .text_color(move || own("widget-fg")),
             )
-            .child(meter_bar(|| 0.6, || false, || true, true))
+            .child(meter_bar(|| 0.6, || false, || true, false))
             .child(
                 text(tr("Tiro se cierra unos segundos y se abre solo."))
                     .text_size(px(12.0))
-                    .text_color(move || tok("widget-muted")),
+                    .text_color(move || own("widget-muted")),
             )
     };
 
@@ -252,8 +254,9 @@ pub fn notice(app: App) -> impl IntoElement {
             .gap(px(14.0))
             .rounded(px(22.0))
             .border_1()
-            .border_color(move || tok("widget-border"))
-            .bg(move || tok("widget"))
+            .test_id("notice")
+            .border_color(move || own("widget-border"))
+            .bg(move || own("widget"))
             .child(head())
             .child(when(move || closing(), closing_view))
             .child(when(move || !closing() && state.get() == State::Idle, idle))
@@ -270,8 +273,8 @@ fn chip(t: impl Fn() -> String + 'static) -> impl IntoElement {
         .px(px(8.0))
         .py(px(3.0))
         .rounded(px(10.0))
-        .bg(move || tok("widget-button"))
-        .text_color(move || tok("widget-fg"))
+        .bg(move || own("widget-button"))
+        .text_color(move || own("widget-fg"))
 }
 
 /// The notice's main action, in the app's light.
@@ -297,8 +300,13 @@ fn theme_primary() -> AdaptiveColor {
 }
 
 /// A second action, on the widget's button colour; `wide` takes the whole row, its content
-/// at the start.
-pub(crate) fn secondary(wide: bool, content: impl IntoElement, on_press: impl Fn() + 'static) -> impl IntoElement {
+/// at the start. `c` gives the widget's colours: [`tok`] on the widget, [`own`] on the notice.
+pub(crate) fn secondary(
+    c: fn(&'static str) -> AdaptiveColor,
+    wide: bool,
+    content: impl IntoElement,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
     button()
         .on_press(on_press)
         .cursor_pointer()
@@ -309,10 +317,10 @@ pub(crate) fn secondary(wide: bool, content: impl IntoElement, on_press: impl Fn
         .items_center()
         .when(wide, |b| b.w_full().justify_start())
         .when(!wide, |b| b.justify_center())
-        .bg(move || tok("widget-button"))
+        .bg(move || c("widget-button"))
         .transition_colors()
         .duration(motion::FAST)
-        .hover(|s| s.bg(tok("widget-button-hover")))
+        .hover(|s| s.bg(c("widget-button-hover")))
         .active(|s| s.scale(0.97))
         .child(content)
 }
@@ -330,6 +338,6 @@ fn quiet(content: impl IntoElement, name: &'static str, w: f32, h: f32, on_press
         .rounded(px(10.0))
         .items_center()
         .justify_center()
-        .hover(|s| s.bg(tok("widget-button")))
+        .hover(|s| s.bg(own("widget-button")))
         .child(content)
 }
