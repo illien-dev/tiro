@@ -4,6 +4,7 @@
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tiro_engine::wire::BANDS;
 
 /// Motion tokens: how long and on which curve things move.
@@ -381,7 +382,7 @@ pub fn rec_dot(widget: bool) -> impl IntoElement {
         .w(px(7.0))
         .h(px(7.0))
         .rounded(px(4.0))
-        .bg(move || tok(if widget { "widget-rec" } else { "rec" }))
+        .bg(move || if widget { wtok("widget-rec") } else { tok("rec") })
         .map(|v| pulsing(v, 1400.0, 0.0))
 }
 
@@ -434,7 +435,7 @@ pub fn dot_matrix(
         let quiet = l.iter().all(|v| *v < 0.03);
         let (on, dim, off) = match look() {
             Dots::App => (color(tok("dot-on")), color(tok("dot-dim")), color(tok("dot-off"))),
-            Dots::Widget => (color(tok("widget-dot-on")), color(tok("widget-dot-dim")), color(tok("widget-dot-off"))),
+            Dots::Widget => (color(wtok("widget-dot-on")), color(wtok("widget-dot-dim")), color(wtok("widget-dot-off"))),
         };
         let mut p = Painter::new();
         for col in 0..cols {
@@ -471,7 +472,23 @@ pub fn mark(side: f32) -> impl IntoElement {
 /// The mark on the floating widget: no block, the T in the widget's ink and the dot in its
 /// light, so on a light widget it is not a black square.
 pub fn widget_mark(side: f32) -> impl IntoElement {
-    mark_in(side, Some(tok))
+    mark_in(side, Some(wtok))
+}
+
+/// The floating widget wears the other look ([`Settings::widget_contrast`]); set before its
+/// window is built again (`ui::in_widget_look`).
+///
+/// [`Settings::widget_contrast`]: crate::settings::Settings::widget_contrast
+static CONTRAST: AtomicBool = AtomicBool::new(true);
+
+pub fn set_widget_contrast(on: bool) {
+    CONTRAST.store(on, Ordering::Relaxed);
+}
+
+/// A colour of the floating widget's (`widget-fg`…) as the settings want it: in the look the
+/// app does not wear ([`tok`]), or in its own ([`own`]).
+pub fn wtok(name: &'static str) -> AdaptiveColor {
+    if CONTRAST.load(Ordering::Relaxed) { tok(name) } else { own(name) }
 }
 
 /// The widget's mark in the look the app wears ([`own`]).
@@ -801,9 +818,9 @@ pub fn meter_bar(
     moving: impl Fn() -> bool + Copy + 'static,
     widget: bool,
 ) -> impl IntoElement {
-    let track = move || if widget { tok("widget-button") } else { theme().secondary };
-    let fill = move || if widget { tok("widget-fg") } else { theme().foreground };
-    let ended = move || if widget { tok("widget-glow") } else { tok("ok") };
+    let track = move || if widget { wtok("widget-button") } else { theme().secondary };
+    let fill = move || if widget { wtok("widget-fg") } else { theme().foreground };
+    let ended = move || if widget { wtok("widget-glow") } else { tok("ok") };
     view().h(px(8.0)).rounded(px(4.0)).bg(track).child(
         view()
             .relative()

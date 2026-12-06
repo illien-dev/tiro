@@ -10,7 +10,7 @@ use crate::settings::{CAPS_LOCK, Look, Polish};
 use crate::setup::{self, Step};
 use crate::ui::widgets::{
     MONO, Dots, big_keys, check, dot_matrix, icon, icons, key_label, label, mark, PAGE_W, meter_bar, motion, note, pick, spinner,
-    rec_dot, rise, segmented, tok, toggle,
+    rec_dot, rise, segmented, tok, toggle, wtok,
 };
 use nsh_base::{button, input, theme};
 use nsh_core::element::desktop::{launch_at_login, set_launch_at_login};
@@ -448,7 +448,7 @@ fn microphone(app: App) -> impl IntoElement {
                     .px(px(22.0))
                     .py(px(18.0))
                     .rounded(px(22.0))
-                    .bg(move || tok("widget"))
+                    .bg(move || wtok("widget"))
                     .child(dot_matrix(bars, 5, 4.0, 3.0, || Dots::Widget))
                     .child(
                         view()
@@ -466,7 +466,7 @@ fn microphone(app: App) -> impl IntoElement {
                                 })
                                 .text_size(px(15.0))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || tok("widget-fg")),
+                                .text_color(move || wtok("widget-fg")),
                             )
                             .child(
                                 text(move || {
@@ -478,7 +478,7 @@ fn microphone(app: App) -> impl IntoElement {
                                 })
                                 .text_size(px(13.0))
                                 .line_height(px(19.0))
-                                .text_color(move || tok("widget-muted")),
+                                .text_color(move || wtok("widget-muted")),
                             ),
                     ),
             )
@@ -1369,7 +1369,7 @@ fn live_text(app: App) -> impl IntoElement {
                 .px(px(8.0))
                 .py(px(5.0))
                 .rounded(px(8.0))
-                .bg(move || tok("widget"))
+                .bg(move || wtok("widget"))
                 .opacity(move || if on() { 1.0_f32 } else { 0.0 })
                 .translate_y(move || px(if on() { 0.0 } else { 4.0 }))
                 .transition_all()
@@ -1379,8 +1379,8 @@ fn live_text(app: App) -> impl IntoElement {
                     text(tr("Hola Marta, te escribo para"))
                         .text_size(px(10.0))
                         .line_height(px(13.0))
-                        .text_color(move || tok("widget-fg"))
-                        .child(text(tr(" confirmar que")).text_color(move || tok("widget-muted"))),
+                        .text_color(move || wtok("widget-fg"))
+                        .child(text(tr(" confirmar que")).text_color(move || wtok("widget-muted"))),
                 ),
         )
         .child(
@@ -1392,10 +1392,10 @@ fn live_text(app: App) -> impl IntoElement {
                 .pl(px(7.0))
                 .pr(px(3.0))
                 .rounded(px(9.0))
-                .bg(move || tok("widget"))
+                .bg(move || wtok("widget"))
                 .child(bar(5.0, "widget-rec"))
                 .child(bar(24.0, "widget-dot-off"))
-                .child(view().w(px(12.0)).h(px(12.0)).rounded(px(6.0)).bg(move || tok("widget-button"))),
+                .child(view().w(px(12.0)).h(px(12.0)).rounded(px(6.0)).bg(move || wtok("widget-button"))),
         );
     view()
         .flex_row()

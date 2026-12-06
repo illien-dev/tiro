@@ -1698,7 +1698,7 @@ fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
     let (b1, b2, b3, b4, b5, b6, b7, b8) =
         (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (c2, c3, c4, c5, c6) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
-    let (c7, c8, c9, c10) = (app.clone(), app.clone(), app.clone(), app.clone());
+    let (c7, c7b, c8, c9, c10) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (u1, u2) = (app.clone(), app.clone());
     let shortcuts: Vec<(&'static str, &'static str)> = if cfg!(target_os = "macos") {
         vec![
@@ -1969,12 +1969,19 @@ fn settings(app: App, section: Signal<Section>) -> impl IntoElement {
                     ))
                     .child(row(
                         tr("Tema"),
-                        tr("Claro u oscuro. El indicador flotante lleva el contrario, para verse sobre cualquier fondo."),
+                        tr("Claro u oscuro, como el sistema o a tu elección."),
                         segmented(
                             vec![(Look::System, tr("Sistema")), (Look::Light, tr("Claro")), (Look::Dark, tr("Oscuro"))],
                             move || store.settings.with(|s| s.look),
                             move |l| app::change_settings(&c7, |s| s.look = l),
                         ),
+                    ))
+                    .child(row(
+                        tr("Indicador en el tema contrario"),
+                        tr("Recomendado: el indicador flotante lleva el tema contrario al de Tiro para destacar sobre tus apps, claras u oscuras, y no perderlo de vista. Apagado, sigue el tema de Tiro."),
+                        toggle(move || store.settings.with(|s| s.widget_contrast), move || {
+                            app::change_settings(&c7b, |s| s.widget_contrast = !s.widget_contrast)
+                        }),
                     ))
                     .child(row(
                         tr("Conservar el historial"),

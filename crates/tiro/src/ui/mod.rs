@@ -20,3 +20,13 @@ pub fn in_language<E: IntoElement>(store: Store, content: impl Fn() -> E + 'stat
         content()
     }))
 }
+
+/// [`in_language`], made again too when the floating widget changes look
+/// ([`widgets::wtok`]): its colours are read when it is made.
+pub fn in_widget_look<E: IntoElement>(store: Store, content: impl Fn() -> E + 'static) -> impl IntoElement {
+    let contrast = computed(move || store.settings.with(|s| s.widget_contrast));
+    in_language(store, move || {
+        contrast.get();
+        view().flex_1().child(content())
+    })
+}

@@ -218,6 +218,7 @@ pub fn start() -> App {
     let home = paths::home();
     let settings = Settings::load(&home.join("settings.json"));
     crate::lang::set(settings.lang);
+    crate::ui::widgets::set_widget_contrast(settings.widget_contrast);
     let history = History::open(&home.join("history.jsonl"));
     let (engine, rx) = Engine::new(launch(&settings));
     let active = settings.clone();
@@ -1305,6 +1306,7 @@ pub fn change_settings(app: &App, f: impl FnOnce(&mut Settings)) {
     let _ = next.save(&paths::home().join("settings.json"));
     // Before the windows are built again in it (`lib.rs`).
     crate::lang::set(next.lang);
+    crate::ui::widgets::set_widget_contrast(next.widget_contrast);
     if next.device != before.device
         || next.keep_warm_min != before.keep_warm_min
         || next.polish_keep_warm_min != before.polish_keep_warm_min
