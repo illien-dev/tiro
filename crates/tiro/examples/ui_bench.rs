@@ -2,6 +2,8 @@
 //! finishing, and the dashboard opening and open. Windows only. It shows Tiro's windows for a
 //! minute and a half (`TIRO_BENCH_SHORT` set: half a minute) and prints the cycles of each phase.
 //! With `TIRO_BENCH_BEHIND` set the dashboard is as the app's behind another window.
+//! With `TIRO_BENCH_AGAIN` set to a number it dictates that many times more and prints the
+//! memory after each, in place of the dashboard's phases.
 //! Run it with `TIRO_HOME` set to a folder holding a `settings.json` with `first_run_done`, and
 //! `TIRO_ENGINE` to a path that is not there, so that no model is loaded:
 //! `cargo run --release -p tiro --example ui_bench`.
@@ -153,6 +155,32 @@ mod bench {
             m.say("finishing (the pill says so)");
             store.phase.set(Phase::Idle);
             timer(Duration::from_secs(2)).await;
+            if let Some(n) = std::env::var("TIRO_BENCH_AGAIN").ok().and_then(|n| n.parse::<u32>().ok()) {
+                println!("after dictation 1: {}", memory());
+                for d in 2..=n + 1 {
+                    store.phase.set(Phase::Recording);
+                    let mut said = String::new();
+                    // Other words and another length each time, as dictations are.
+                    for i in 0..(150 + 7 * (d % 5)) {
+                        store.bands.set(bands_at(i + d));
+                        if i % 15 == 0 {
+                            let word = words[(i / 15 + d * 3) as usize % words.len()];
+                            store.live.set((said.clone(), word.to_string()));
+                            said.push_str(word);
+                            said.push(' ');
+                        }
+                        timer(Duration::from_millis(20)).await;
+                    }
+                    store.bands.set([0.0; BANDS]);
+                    store.live.set((String::new(), String::new()));
+                    store.phase.set(Phase::Finishing);
+                    timer(Duration::from_secs(1)).await;
+                    store.phase.set(Phase::Idle);
+                    timer(Duration::from_secs(2)).await;
+                    println!("after dictation {d}: {}", memory());
+                }
+                return quit();
+            }
             if short {
                 store.dashboard.set(true);
                 timer(Duration::from_secs(3)).await;
