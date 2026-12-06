@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.3](https://github.com/illien-dev/tiro/compare/v0.18.2...v0.18.3) (2026-12-06)
+
+
+### Performance
+
+* pack the engine with a standard library built for size ([#85](https://github.com/illien-dev/tiro/issues/85)) ([f669bcf](https://github.com/illien-dev/tiro/commit/f669bcfc9f26181f72ffc1404739200c5c2538b4))
+* rest the dashboard's motion behind another window ([#82](https://github.com/illien-dev/tiro/issues/82)) ([6cf6315](https://github.com/illien-dev/tiro/commit/6cf6315ac5cf5b9b4776178b130da2c920db329a))
+
 ## [0.18.2](https://github.com/illien-dev/tiro/compare/v0.18.1...v0.18.2) (2026-12-06)
 
 
