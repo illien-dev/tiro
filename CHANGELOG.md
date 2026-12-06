@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://github.com/illien-dev/tiro/compare/v0.16.0...v0.16.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* let the quality level be chosen before it is downloaded ([#68](https://github.com/illien-dev/tiro/issues/68)) ([a918884](https://github.com/illien-dev/tiro/commit/a91888445a53be6094e28b477c87176c33f79311))
+* make the gpu badge's dot visible in the dark theme ([#69](https://github.com/illien-dev/tiro/issues/69)) ([0010b7f](https://github.com/illien-dev/tiro/commit/0010b7f02a409c807fb15d0aba90252ae1e3397a))
+
 ## [0.16.0](https://github.com/illien-dev/tiro/compare/v0.15.2...v0.16.0) (2026-12-06)
 
 
