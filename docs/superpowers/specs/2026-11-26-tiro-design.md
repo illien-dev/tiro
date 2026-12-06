@@ -46,10 +46,13 @@ public.
     or more (a 12 GB card), or a Mac with 24 000 MiB or more (both taken from the sizes of
     the files, not measured on such a computer); otherwise it is shown as not for this
     computer and never downloaded, whatever the settings say.
-  - The download brings what the choices need, one part after another (`app::download_plan`):
-    the voice always, the polish unless the text is left as heard, the quality level on top
-    of both. Pausing ends the installer's process; its `.part` file is resumed. The last
-    step is held back until every part is on disk and hashed. While a part comes down its
+  - The download brings the mode chosen, whole, one part after another (`app::download_plan`):
+    the voice always, and then the usual polish for the fast mode or the quality level for the
+    quality mode, whether the text is polished or not. The quality mode does not bring the
+    usual polish: its own stands in for it. Changing mode in Models asks whether the models
+    of the mode left behind stay, to come back without downloading, or go; they go only once
+    the new mode is all on disk (`app::switch_mode`). Pausing ends the installer's process;
+    its `.part` file is resumed. The last step is held back until every part is on disk and hashed. While a part comes down its
     bar has a lit tip and a band of light running along it, and the button that waits turns
     a ring: a large file moves the bar too slowly to show that it moves.
   - The last step dictates into its own field as the shortcut will (`Store::trying`).

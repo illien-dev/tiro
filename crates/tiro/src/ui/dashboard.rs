@@ -13,7 +13,7 @@ use crate::ui::widgets::{
     MONO, Dots, Variant, bezier, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulsing, rec_dot, rise, row,
     segmented, status_dot, toggle, tok,
 };
-use nsh_base::{button, input, theme};
+use nsh_base::{alert_dialog, button, input, theme};
 use nsh_core::element::desktop::{launch_at_login, set_launch_at_login};
 use nsh_core::prelude::*;
 use tiro_engine::notes::{Change, Kind, Release};
@@ -42,7 +42,8 @@ pub fn dashboard(app: App) -> impl IntoElement {
     let store = app.store;
     app::list_devices(&app);
     app::check_models(&app);
-    app::ask_gpu(&app);
+    let left = app.clone();
+    app::ask_gpu(&app, move || app::leave_behind(&left));
     // The day may have turned since the last dictation: the home opens on today.
     app::refresh_history(&app);
     let login = store.launch_at_login;
@@ -342,12 +343,9 @@ fn sidebar(section: Signal<Section>, app: App) -> impl IntoElement {
                         ),
                 )
                 .child(note(move || {
-                    if !store.polish_installed.get() {
+                    if !app::polish_ready(&store) {
                         tr("Pulido: sin descargar")
-                    } else if store.gpu.with(|g| g.as_ref().is_some_and(|g| g.holds_quality()))
-                        && store.quality_installed.get()
-                        && store.settings.with(|s| s.best_quality)
-                    {
+                    } else if app::quality_mode(&store) && store.quality_installed.get() {
                         if app::on_apple_chip(&store) { tr("Pule: Gemma 4 12B, en tu chip") } else { tr("Pule: Gemma 4 12B, en la GPU") }
                     } else {
                         tr("Pule: Gemma 4 E4B")
@@ -356,7 +354,7 @@ fn sidebar(section: Signal<Section>, app: App) -> impl IntoElement {
                 // A model missing: the way to the section that brings it down and shows how far.
                 .child(when(
                     move || {
-                        !(store.speech_installed.get() && store.polish_installed.get()) && section.get() != Section::Models
+                        !(store.speech_installed.get() && app::polish_ready(&store)) && section.get() != Section::Models
                     },
                     move || {
                         btn(
@@ -905,7 +903,7 @@ fn skills(store: Store, section: Signal<Section>) -> impl IntoElement {
         .child(skill(
             tr("Pulido"),
             tr("Dices: «eh entonces nos vemos el el martes a las diez»"),
-            move || match (store.settings.with(|s| s.polish != Polish::Off), store.polish_installed.get()) {
+            move || match (store.settings.with(|s| s.polish != Polish::Off), app::polish_ready(&store)) {
                 (false, _) => on_off(false),
                 (true, true) => on_off(true),
                 (true, false) => (tr("FALTA EL MODELO").to_string(), false),
@@ -985,6 +983,8 @@ fn set_login(app: &App, on: bool) {
     });
 }
 
+/// The mode in use, whole: its parts and how far each has come, and the way to the other
+/// mode where this computer holds the quality one.
 fn models(app: App) -> impl IntoElement {
     let store = app.store;
     let (a, b, c, d) = (app.clone(), app.clone(), app.clone(), app.clone());
@@ -992,10 +992,7 @@ fn models(app: App) -> impl IntoElement {
     // without one the quality models are several times slower than the fast ones.
     let offered = move || app::offers_quality(&store);
     let mac = move || app::on_apple_chip(&store);
-    // What the quality level brings down first: the fast parts not on disk, kept as a reserve.
-    let first = move || {
-        [VoicePart::Speech, VoicePart::Polish].into_iter().filter(|p| !app::installed(&store, *p)).map(setup::size).sum()
-    };
+    let best = move || app::quality_mode(&store);
     view()
         .gap(px(16.0))
         .child(
@@ -1028,165 +1025,141 @@ fn models(app: App) -> impl IntoElement {
                         )
                 })),
         )
-        .child(when(offered, move || {
-            let (a, b) = (a.clone(), b.clone());
-            let there = move || store.quality_installed.get();
-            // Chosen before it is on disk: choosing it brings it down, and the fast level
-            // serves until it is there.
-            let best = move || store.settings.with(|s| s.best_quality);
-            rise(
-                100.0,
-                card(
-                    tr("Nivel de calidad"),
-                    view()
-                        .gap(px(12.0))
-                        .child(
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap(px(12.0))
-                                .child(level(
-                                    tr("Rápido"),
-                                    || tr("Parakeet Ultra y Gemma 4 E4B. En cualquier equipo."),
-                                    move || !best(),
-                                    move || app::change_settings(&a, |s| s.best_quality = false),
-                                ))
-                                .child(level(
-                                    tr("Máxima calidad"),
-                                    move || match (mac(), there()) {
-                                        (true, true) => tr("Cohere Transcribe y Gemma 4 12B, en tu chip."),
-                                        (true, false) => tr("Cohere Transcribe y Gemma 4 12B, en tu chip. Al elegirlo se descarga; hasta entonces, Tiro usa el rápido."),
-                                        (false, true) => tr("Cohere Transcribe y Gemma 4 12B, en la GPU."),
-                                        (false, false) => tr("Cohere Transcribe y Gemma 4 12B, en la GPU. Al elegirlo se descarga; hasta entonces, Tiro usa el rápido."),
-                                    },
-                                    best,
-                                    move || {
-                                        app::change_settings(&b, |s| s.best_quality = true);
-                                        if !there() {
-                                            app::download_plan(&b);
-                                        }
-                                    },
-                                )),
-                        )
-                        .child(note(if mac() {
-                            tr("Si los modelos grandes no cargan, Tiro usa el nivel rápido sin preguntar.")
-                        } else {
-                            tr("Si la GPU no está disponible, Tiro usa el nivel rápido sin preguntar.")
-                        })),
-                ),
-            )
-        }))
         .child(rise(
-            160.0,
+            100.0,
             card(
-                tr("En este equipo"),
+                move || if best() { tr("Modo · Máxima calidad") } else { tr("Modo · Rápido") },
                 view()
                     .child(part_line(
                         store,
                         VoicePart::Speech,
                         tr("Voz"),
                         tr("Nemotron 3.5 escucha mientras hablas; Parakeet Ultra escribe el texto definitivo."),
-                        || 0,
-                        move || app::download(&c, VoicePart::Speech),
+                        move || app::download(&a, VoicePart::Speech),
                     ))
-                    .child(part_line(
-                        store,
-                        VoicePart::Polish,
-                        tr("Pulido"),
-                        tr("Gemma 4 E4B quita muletillas y rectificaciones. Opcional."),
-                        || 0,
-                        move || app::download(&d, VoicePart::Polish),
-                    ))
-                    .child(when(offered, move || {
-                        let app = app.clone();
-                        part_line(
-                            store,
-                            VoicePart::Quality,
-                            if mac() { tr("Máxima calidad, para un Mac con 24 GB") } else { tr("Máxima calidad, para GPU") },
-                            tr("Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Trae también la voz y el pulido, que quedan de reserva."),
-                            first,
-                            move || {
-                                // Chosen as it is asked for: the plan brings the fast parts first.
-                                app::change_settings(&app, |s| s.best_quality = true);
-                                app::download_plan(&app);
-                            },
-                        )
-                    })),
+                    .child(dynamic(move || {
+                        let (b, c) = (b.clone(), c.clone());
+                        if best() {
+                            part_line(
+                                store,
+                                VoicePart::Quality,
+                                tr("Máxima calidad"),
+                                if mac() {
+                                    tr("Cohere Transcribe escribe el texto definitivo y Gemma 4 12B lo pule, en tu chip.")
+                                } else {
+                                    tr("Cohere Transcribe escribe el texto definitivo y Gemma 4 12B lo pule, en la GPU.")
+                                },
+                                move || app::download(&b, VoicePart::Quality),
+                            )
+                            .into_element()
+                        } else {
+                            part_line(
+                                store,
+                                VoicePart::Polish,
+                                tr("Pulido"),
+                                tr("Gemma 4 E4B quita muletillas y rectificaciones."),
+                                move || app::download(&c, VoicePart::Polish),
+                            )
+                            .into_element()
+                        }
+                    }))
+                    .child(view().pt(px(12.0)).child(note(tr(
+                        "Los modelos van por modo: se descargan todos, también el pulido aunque dictes tal cual.",
+                    )))),
             ),
         ))
+        .child(when(offered, move || {
+            let d = d.clone();
+            rise(
+                160.0,
+                card(
+                    tr("El otro modo"),
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(16.0))
+                        .child(
+                            view()
+                                .flex_1()
+                                .min_w(px(260.0))
+                                .gap(px(3.0))
+                                .child(
+                                    text(move || if best() { tr("Rápido") } else { tr("Máxima calidad") })
+                                        .text_size(px(15.0))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(move || theme().foreground),
+                                )
+                                .child(note(move || match (best(), mac()) {
+                                    (true, _) => tr("Parakeet Ultra y Gemma 4 E4B, en el procesador. Deja libre la GPU."),
+                                    (false, true) => tr("Cohere Transcribe y Gemma 4 12B, en tu chip. Oye y pule mejor."),
+                                    (false, false) => tr("Cohere Transcribe y Gemma 4 12B, en la GPU. Oye y pule mejor."),
+                                })),
+                        )
+                        .child(btn(
+                            move || if best() { tr("Cambiar a Rápido") } else { tr("Cambiar a Máxima calidad") },
+                            Variant::Outline,
+                            false,
+                            move || ask_switch(&d, !best()),
+                        )),
+                ),
+            )
+        }))
         .child(when(move || store.download_error.get().is_some(), move || {
             text(move || store.download_error.get().unwrap_or_default()).text_size(px(13.0)).text_color(move || tok("warn"))
         }))
         .child(label(trf("CARPETA: {}", &[&crate::paths::home().join("models").display()])))
 }
 
-/// One of the two levels, as a choice: lit when it is the one chosen.
-fn level(
-    name: &'static str,
-    about: impl Fn() -> &'static str + 'static,
-    on: impl Fn() -> bool + Copy + 'static,
-    choose: impl Fn() + 'static,
-) -> impl IntoElement {
-    button()
-        .on_press(choose)
-        .cursor_pointer()
-        .accessibility_label(name)
-        .flex_1()
-        .min_w(px(240.0))
-        .flex_row()
-        .items_start()
-        .gap(px(12.0))
-        .px(px(16.0))
-        .py(px(14.0))
-        .rounded(px(18.0))
-        .border_2()
-        .border_color(move || if on() { theme().foreground } else { theme().border })
-        .bg(move || theme().background)
-        .transition_colors()
-        .duration(motion::BASE)
-        .hover(|s| s.border_color(theme().muted_foreground))
-        .focus_visible(|s| s.outline(px(2.0)).outline_color(theme().ring).outline_offset(px(2.0)))
-        .child(
-            view()
-                .mt(px(2.0))
-                .w(px(18.0))
-                .h(px(18.0))
-                .rounded(px(9.0))
-                .border_2()
-                .border_color(move || if on() { theme().foreground } else { theme().input })
-                .items_center()
-                .justify_center()
-                .child(when(on, || view().w(px(8.0)).h(px(8.0)).rounded(px(4.0)).bg(move || theme().foreground))),
-        )
-        .child(
-            view()
-                .flex_1()
-                .gap(px(4.0))
-                .child(
-                    text(name)
-                        .text_size(px(15.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                )
-                .child(note(about)),
-        )
+/// Asks before moving to the quality mode (`best`) or the fast one whether the models of the
+/// mode left behind stay on disk, to come back to it without downloading, or go.
+fn ask_switch(app: &App, best: bool) {
+    let s = &app.store;
+    let (to, left) = if best { (VoicePart::Quality, VoicePart::Polish) } else { (VoicePart::Polish, VoicePart::Quality) };
+    // Nothing of the mode left behind is on disk: nothing to ask.
+    if !app::installed(s, left) {
+        return app::switch_mode(app, best, false);
+    }
+    let name = if best { tr("Máxima calidad") } else { tr("Rápido") };
+    let freed = setup::gb(setup::size(left));
+    let coming = if app::installed(s, to) {
+        tr("Sus modelos ya están en el equipo: el cambio es inmediato.").to_string()
+    } else {
+        trf("Se descargan {}; hasta entonces dictas con el modo de ahora.", &[&setup::gb(setup::size(to))])
+    };
+    let answer = alert_dialog()
+        .title(trf("¿Cambiar a {}?", &[&name]))
+        .description(format!(
+            "{coming} {}",
+            trf("¿Conservas los modelos del modo que dejas ({})? Así vuelves a él sin descargar.", &[&freed])
+        ))
+        .cancel("cancel", tr("Cancelar"))
+        .action("keep", tr("Cambiar y conservar"))
+        .destructive("drop", trf("Cambiar y borrar {}", &[&freed]))
+        .show();
+    let app = app.clone();
+    spawn(async move {
+        match answer.await.ok().and_then(|a| a.action).as_deref() {
+            Some("keep") => app::switch_mode(&app, best, false),
+            Some("drop") => app::switch_mode(&app, best, true),
+            _ => {}
+        }
+    });
 }
 
-/// A part of the models: what it is, and whether it is on disk, coming down, or to download;
-/// `first` is the bytes of the parts it brings down before itself.
+/// A part of the mode: what it is, and whether it is on disk, coming down, or to download.
 fn part_line(
     store: Store,
     part: VoicePart,
     name: &'static str,
     about: &'static str,
-    first: impl Fn() -> u64 + Copy + 'static,
     get: impl Fn() + Clone + 'static,
 ) -> impl IntoElement {
     let bytes = setup::size(part);
     let there = move || app::installed(&store, part);
     let coming = move || store.download.get().filter(|d| d.part == part);
     let on_disk = trf("En el equipo · {}", &[&setup::gb(bytes)]);
-    let to_get = move || SharedString::from(trf("Descargar · {}", &[&setup::gb(bytes + first())]));
+    let to_get = trf("Descargar · {}", &[&setup::gb(bytes)]);
     view()
         .flex_row()
         .flex_wrap()
@@ -1223,7 +1196,7 @@ fn part_line(
             }))
         }))
         .child(when(move || !there() && coming().is_none(), move || {
-            btn(to_get, Variant::Primary, false, get.clone())
+            btn(to_get.clone(), Variant::Primary, false, get.clone())
         }))
 }
 

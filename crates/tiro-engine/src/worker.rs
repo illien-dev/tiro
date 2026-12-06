@@ -733,14 +733,22 @@ struct LlamaSource {
     best: bool,
 }
 
+impl LlamaSource {
+    /// Whether the quality level's polish is the one to start: asked for, and on disk.
+    fn quality(&self) -> bool {
+        self.best && manifest::installed(&self.home, VoicePart::Quality)
+    }
+}
+
 impl PolishSource for LlamaSource {
+    /// The quality level brings its own polish and not the usual one, so either will do.
     fn available(&self) -> bool {
-        manifest::installed(&self.home, VoicePart::Polish)
+        self.quality() || manifest::installed(&self.home, VoicePart::Polish)
     }
 
     fn files(&self) -> Vec<PathBuf> {
         let models = manifest::models_dir(&self.home);
-        match self.best && manifest::installed(&self.home, VoicePart::Quality) {
+        match self.quality() {
             true => vec![models.join(manifest::QUALITY_MODEL), models.join(manifest::QUALITY_DRAFT)],
             false => vec![models.join(manifest::POLISH_MODEL), models.join(manifest::POLISH_DRAFT)],
         }
@@ -750,7 +758,7 @@ impl PolishSource for LlamaSource {
         let exe = self.runtime.join("llama").join(crate::llama::EXE);
         let models = manifest::models_dir(&self.home);
         let short = crate::polish::system_fixed(crate::improve::Tier::Short, false, true);
-        if self.best && manifest::installed(&self.home, VoicePart::Quality) {
+        if self.quality() {
             match crate::llama::LlamaServer::start_on_gpu(
                 &exe,
                 &models.join(manifest::QUALITY_MODEL),
@@ -763,10 +771,12 @@ impl PolishSource for LlamaSource {
                     eprintln!("tiro-engine: the quality level's polish is up");
                     return Ok(Box::new(server));
                 }
-                Err(e) => eprintln!(
+                // The usual polish stands in only when an earlier version left it on disk.
+                Err(e) if manifest::installed(&self.home, VoicePart::Polish) => eprintln!(
                     "tiro-engine: the quality level's polish does not start ({}); the usual one does",
                     e.message
                 ),
+                Err(e) => return Err(e),
             }
         }
         let mut server = crate::llama::LlamaServer::start_with(
@@ -1977,6 +1987,34 @@ mod tests {
             .map(|s| s.to_string())
             .collect::<Vec<_>>()
             .into_iter()
+    }
+
+    /// Puts `part`'s files in `home` at their sizes, without their bytes.
+    fn lay(home: &Path, part: VoicePart) {
+        let dir = manifest::models_dir(home);
+        std::fs::create_dir_all(&dir).unwrap();
+        for file in manifest::files(part) {
+            std::fs::File::create(dir.join(file.name)).unwrap().set_len(file.size).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_quality_level_polishes_without_the_usual_model() {
+        let home = std::env::temp_dir().join(format!("tiro-quality-polish-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        lay(&home, VoicePart::Quality);
+        let source = |best| LlamaSource {
+            devices: Arc::new(crate::devices::DeviceCache::new(&home, &home)),
+            home: home.clone(),
+            runtime: home.clone(),
+            threads: 1,
+            best,
+        };
+        assert!(source(true).available());
+        assert_eq!(source(true).files()[0], manifest::models_dir(&home).join(manifest::QUALITY_MODEL));
+        // Without the quality level asked for, its polish is not the one to start.
+        assert!(!source(false).available());
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

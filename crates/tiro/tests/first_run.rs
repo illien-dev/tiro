@@ -158,7 +158,7 @@ fn the_download_holds_the_last_step_back_until_the_models_are_there() -> Result<
 }
 
 #[test]
-fn as_it_was_heard_leaves_the_polish_model_out() -> Result<(), String> {
+fn as_it_was_heard_still_downloads_the_whole_mode() -> Result<(), String> {
     let (_one, _home) = home();
     let mut app = start();
     for (button, title) in [
@@ -172,7 +172,8 @@ fn as_it_was_heard_leaves_the_polish_model_out() -> Result<(), String> {
     app.press("label:Tal cual")?;
     app.wait_for("Tiro solo añade la puntuación.")?;
     app.press("Continuar")?;
-    app.wait_for("text:/^Descarga: 1,3 GB/")?;
+    // The polish comes too: no part of the mode is missing when the text is polished later.
+    app.wait_for("text:/^Descarga: 6,4 GB/")?;
     Ok(())
 }
 

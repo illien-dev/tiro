@@ -563,17 +563,17 @@ fn the_interface_language_is_kept_with_the_settings() {
 }
 
 #[test]
-fn the_first_run_downloads_what_the_choices_need() {
-    use tiro::setup::parts;
+fn each_mode_downloads_whole_and_alone() {
+    use tiro::setup::{gb, parts, size};
     use tiro_engine::types::VoicePart::{Polish as P, Quality as Q, Speech as S};
-    assert_eq!(parts(Polish::Clean, false, true), [S, P]);
-    // "Tal cual" leaves the polish model out: 5 GB less.
-    assert_eq!(parts(Polish::Off, false, true), [S]);
-    assert_eq!(parts(Polish::Format, true, true), [S, P, Q]);
-    // The quality level keeps both fast models to fall back on.
-    assert_eq!(parts(Polish::Off, true, true), [S, P, Q]);
-    // Never without a dedicated GPU that holds it, whatever the settings say.
-    assert_eq!(parts(Polish::Clean, true, false), [S, P]);
+    // The polish comes whether the text is polished or not.
+    assert_eq!(parts(false), [S, P]);
+    // The quality mode brings its own polish, not the fast one; the voice stays, for
+    // Parakeet's languages and the live text.
+    assert_eq!(parts(true), [S, Q]);
+    let whole = |quality| parts(quality).into_iter().map(size).sum::<u64>();
+    assert_eq!(gb(whole(false)), "6,4 GB");
+    assert_eq!(gb(whole(true)), "9,8 GB");
 }
 
 #[test]
@@ -628,12 +628,6 @@ fn changing_the_shortcut_goes_round_the_ones_offered() {
     assert_eq!(next_shortcut(SHORTCUTS[2]), SHORTCUTS[0]);
     // One written by hand in the settings file: back to the default.
     assert_eq!(next_shortcut("ctrl+f9"), SHORTCUTS[0]);
-}
-
-#[test]
-fn a_size_can_be_said_as_the_whole_gigabytes_it_goes_over() {
-    assert_eq!(tiro::setup::over(14_900_000_000), "+14 GB");
-    assert_eq!(tiro::setup::over(6_400_000_000), "+6 GB");
 }
 
 #[test]
