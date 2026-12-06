@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/illien-dev/tiro/compare/v0.15.2...v0.16.0) (2026-12-06)
+
+
+### Features
+
+* keep a text that could not be pasted in a card to copy ([#66](https://github.com/illien-dev/tiro/issues/66)) ([83337bc](https://github.com/illien-dev/tiro/commit/83337bcd5232ab3a2eb51162dbe20258aec7b498))
+
 ## [0.15.2](https://github.com/illien-dev/tiro/compare/v0.15.1...v0.15.2) (2026-12-06)
 
 
