@@ -10,7 +10,7 @@ use crate::setup;
 use crate::update;
 use crate::settings::{CAPS_LOCK, DEFAULT_SHORTCUT, Look, PASTE_LAST_KEYS, PasteKeys, Polish};
 use crate::ui::widgets::{
-    MONO, Dots, Variant, bezier, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulse, rec_dot, rise, row,
+    MONO, Dots, Variant, bezier, btn, card, dot_matrix, icon, icons, key_label, label, mark, motion, note, pulsing, rec_dot, rise, row,
     segmented, status_dot, toggle, tok,
 };
 use nsh_base::{button, input, theme};
@@ -1209,7 +1209,7 @@ fn part_line(
                 .child(text(on_disk.clone()).font_family(MONO).text_size(px(13.0)).text_color(move || tok("ok")))
         }))
         .child(when(move || !there() && coming().is_some(), move || {
-            view().when(!reduce_motion(), |v| v.animation(pulse(1600.0, 0.0))).child(label(move || {
+            pulsing(view(), 1600.0, 0.0).child(label(move || {
                 coming().map_or(String::new(), |d| {
                     if d.total == 0 {
                         tr("PREPARANDO…").to_string()

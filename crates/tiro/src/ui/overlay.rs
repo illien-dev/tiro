@@ -484,7 +484,7 @@ fn pill(app: App) -> impl IntoElement {
                     .text_color(move || tok("widget-fg"))
                     .flex_1()
                     .truncate()
-                    .when(!reduce_motion(), |t| t.animation(crate::ui::widgets::pulse(1600.0, 0.0)))
+                    .map(|t| crate::ui::widgets::pulsing(t, 1600.0, 0.0))
             },
         ))
         // Each line comes in as a new one, rising into place.
@@ -586,28 +586,44 @@ fn live_text(store: Store) -> impl IntoElement {
     let lines = signal(1_u32);
     let shift = animated_value(0.0);
     let clip = element_ref();
+    // The lines the card's shadow is cast for: the card's, once it has come to rest there.
+    let cast = signal(1_u32);
     effect(move || {
         let n = lines.get();
         let to = -((n.saturating_sub(LINES)) as f32) * LINE_H;
         if still {
             shift.set(to);
+            cast.set(n);
         } else {
             clip.animate_layout(LayoutTransition::new(LayoutCurve::EaseOut, motion::SCROLL));
             Animation::timing(&shift, to, Timing::new(motion::SCROLL, bezier())).start();
+            set_timeout(std::time::Duration::from_millis(motion::SCROLL as u64 + 60), move || cast.set(n));
         }
     });
     let word = move |w: ReadSignal<Word>, _| {
         let settled = move || w.with(|w| w.settled);
-        arrive(
+        // How far its ink is from a word heard's to a settled one's, 0 to 1. On Windows the
+        // app steps it, with the bars: NSH would fade the colour at the display's rate.
+        let ink = signal(if settled() { 1.0_f32 } else { 0.0 });
+        let stepped = cfg!(windows) && !still;
+        effect(move || {
+            if !settled() {
+                ink.set(0.0);
+            } else if !stepped {
+                ink.set(1.0);
+            } else if ink.get_untracked() < 1.0 {
+                let fade = move |ms: f64| ink.set(ms as f32 / motion::BASE);
+                crate::ui::widgets::every(motion::TRAVEL_HZ, f64::from(motion::BASE), fade);
+            }
+        });
+        crate::ui::widgets::arrive_often(
             motion::WORD,
             motion::WORD_RISE,
-            0.0,
             text(w.with_untracked(|w| w.text.clone()))
                 .text_size(px(13.5))
                 .line_height(px(LINE_H))
-                .text_color(move || tok(if settled() { "widget-fg" } else { "widget-muted" }))
-                .transition_colors()
-                .duration(motion::BASE),
+                .text_color(move || color(tok("widget-fg")).mix(color(tok("widget-muted")), ink.get()))
+                .when(!stepped, |t| t.transition_colors().duration(motion::BASE)),
         )
         .pr(px(4.0))
     };
@@ -637,6 +653,18 @@ fn live_text(store: Store) -> impl IntoElement {
         .transition_opacity()
         .duration(motion::BASE)
         .pointer_events(PointerEvents::None);
+    // The card's shadow, on a box of its own that takes the card's height once the card rests
+    // at it: NSH draws a shadow anew, and keeps it, for every height of its box, and the card
+    // glides through a hundred of them as a line comes in (60 MB of shadows after a few).
+    let shadow = view()
+        .absolute()
+        .left(px(-1.0))
+        .right(px(-1.0))
+        .bottom(px(-1.0))
+        .h(move || px(cast.get().min(LINES) as f32 * LINE_H + 2.0 * CARD_PAD_Y + 2.0))
+        .rounded(px(14.0))
+        .shadow_lg()
+        .pointer_events(PointerEvents::None);
     view()
         .w(px(CARD_W))
         .px(px(CARD_PAD_X))
@@ -645,7 +673,7 @@ fn live_text(store: Store) -> impl IntoElement {
         .bg(move || tok("widget"))
         .border_1()
         .border_color(move || tok("widget-border"))
-        .shadow_lg()
+        .child(shadow)
         .child(
             view()
                 .element_ref(&clip)
@@ -660,24 +688,58 @@ fn live_text(store: Store) -> impl IntoElement {
 const HALO: f32 = 6.0;
 /// One lap of the light round the pill.
 const LAP_MS: f32 = 2400.0;
+/// The bands of the light: how far inside the pill's edge the middle of each lies (outside
+/// when negative), how wide it is, and how strong at its most (the border itself, then three
+/// widening bands outside it, each fainter and as strong as the voice is loud).
+const LIGHT: [(f32, f32, f32, bool); 4] =
+    [(0.75, 1.5, 1.0, false), (-1.0, 2.0, 0.5, true), (-3.0, 2.0, 0.25, true), (-5.0, 2.0, 0.1, true)];
+/// The comet, as shares of the lap: its tail rises from nothing over this much…
+const TAIL: f32 = 0.42;
+/// …in this many steps, and its head falls back to nothing over this much, in these.
+const TAIL_STEPS: usize = 28;
+const HEAD: f32 = 0.08;
+const HEAD_STEPS: usize = 6;
+
+/// The length of the pill's edge `inset` inside it, for a pill `w` by `h`.
+fn lap(w: f32, h: f32, inset: f32) -> f32 {
+    2.0 * (w - h) + std::f32::consts::PI * (h - 2.0 * inset)
+}
 
 /// The light that runs round the edge of a pill of `size`: a comet of the colour `glow` names
-/// along the border, turned natively, and a halo outside it as strong as `level` (the voice,
+/// along the border, moved natively, and a halo outside it as strong as `level` (the voice,
 /// 0 to 1; `None`: nothing to show). With reduced motion the whole border lights, still.
+///
+/// The comet is the edge stroked in short pieces of one colour, each a little stronger than
+/// the one behind it, as dashes whose start an animated value moves: nothing is made again
+/// for a frame. (A conic gradient turned round the pill cost half a processor while dictating.)
 fn border_light(
     dims: Signal<(f32, f32)>,
     glow: impl Fn() -> &'static str + 'static,
     level: impl Fn() -> Option<f32> + 'static,
 ) -> impl IntoElement {
-    use nsh_core::canvas::{CanvasGradient, FillRule};
-    use std::f32::consts::TAU;
     let still = reduce_motion();
-    let angle = animated_value(0.0);
-    if !still {
-        spawn(async move {
-            next_frame().await;
-            let t = Timing::new(LAP_MS, Easing::Linear).frame_rate(motion::AMBIENT_HZ);
-            Animation::timing(&angle, TAU, t).looped(None).start();
+    // Where the dashes of each band start: a lap of its own edge, again and again.
+    let run: [AnimatedValue; 4] = std::array::from_fn(|_| animated_value(0.0));
+    if still {
+    } else if cfg!(windows) {
+        crate::ui::widgets::every(motion::TRAVEL_HZ, f64::INFINITY, move |ms| {
+            let (w, h) = dims.get_untracked();
+            let left = 1.0 - (ms / f64::from(LAP_MS)).fract() as f32;
+            for (run, (inset, ..)) in run.into_iter().zip(LIGHT) {
+                run.set(lap(w, h, inset) * left);
+            }
+        });
+    } else {
+        effect(move || {
+            let (w, h) = dims.get();
+            if w <= 0.0 {
+                return;
+            }
+            for (run, (inset, ..)) in run.into_iter().zip(LIGHT) {
+                run.set(lap(w, h, inset));
+                let t = Timing::new(LAP_MS, Easing::Linear).frame_rate(motion::AMBIENT_HZ);
+                Animation::timing(&run, 0.0, t).looped(None).start();
+            }
         });
     }
     let paint = move || {
@@ -687,44 +749,44 @@ fn border_light(
         if w <= 0.0 {
             return p;
         }
-        let glow = color(tok(glow()));
-        let clear = glow.opacity(0.0);
-        let (cx, cy) = (HALO + w / 2.0, HALO + h / 2.0);
-        // Half the lap dark, then the tail rising to the head.
-        let comet = || {
-            CanvasGradient::conic(Radians(0.0), point(px(cx), px(cy)))
-                .add_color_stop(percentage(0.0), clear)
-                .add_color_stop(percentage(0.5), clear)
-                .add_color_stop(percentage(0.92), glow)
-                .add_color_stop(percentage(1.0), clear)
-        };
-        let pill = |grow: f32| {
-            bounds(point(px(HALO - grow), px(HALO - grow)), size(px(w + 2.0 * grow), px(h + 2.0 * grow)))
-        };
-        let radius = |grow: f32| px(h / 2.0 + grow);
-        // The border itself, then three widening bands outside it, each fainter.
-        let bands = [(0.0, 1.5, 1.0), (0.0, 2.0, 0.5 * level), (2.0, 4.0, 0.25 * level), (4.0, HALO, 0.1 * level)];
-        let mut p = p;
-        for (i, (from, to, alpha)) in bands.into_iter().enumerate() {
+        let mut p = p.stroke_color(color(tok(glow())));
+        for (run, (inset, width, most, by_voice)) in run.into_iter().zip(LIGHT) {
+            let alpha = if by_voice { most * level } else { most };
             if alpha <= 0.01 {
                 continue;
             }
-            // The border band lies inside the pill's edge, the halo's outside it.
-            let (outer, inner) = if i == 0 { (0.0, -to) } else { (to, from) };
-            p = p
-                .save()
-                .begin_path()
-                .round_rect(pill(outer), radius(outer))
-                .round_rect(pill(inner), radius(inner))
-                .clip_with(FillRule::EvenOdd)
-                .global_alpha(alpha);
-            p = if still {
-                p.fill_color(glow)
-            } else {
-                p.translate(cx, cy).rotate(&angle).translate(-cx, -cy).fill_style(comet())
-            };
-            // Wide enough to cover the pill however it is turned.
-            p = p.fill_rect(cx - w, cy - w, 2.0 * w, 2.0 * w).restore();
+            let at = point(px(HALO + inset), px(HALO + inset));
+            let edge = bounds(at, size(px(w - 2.0 * inset), px(h - 2.0 * inset)));
+            let radius = px(h / 2.0 - inset);
+            p = p.line_width(px(width));
+            if still {
+                p = p.global_alpha(alpha).begin_path().round_rect(edge, radius).stroke();
+                continue;
+            }
+            let lap = lap(w, h, inset);
+            // Each piece: where it starts and ends along the comet, and how strong it is.
+            // The faint bands outside the border take half the steps: theirs are as small.
+            let halve = if by_voice { 2 } else { 1 };
+            let (tail_steps, head_steps) = (TAIL_STEPS / halve, HEAD_STEPS / halve);
+            let tail = (0..tail_steps).map(|i| {
+                let step = TAIL / tail_steps as f32;
+                (i as f32 * step, (i + 1) as f32 * step, (i as f32 + 0.5) / tail_steps as f32)
+            });
+            let head = (0..head_steps).map(|i| {
+                let step = HEAD / head_steps as f32;
+                let from = TAIL + i as f32 * step;
+                (from, from + step, 1.0 - (i as f32 + 0.5) / head_steps as f32)
+            });
+            for (from, to, share) in tail.chain(head) {
+                let dashes = [px(0.0), px(from * lap), px((to - from) * lap), px((1.0 - to) * lap)];
+                p = p
+                    .global_alpha(alpha * share)
+                    .line_dash(&dashes)
+                    .line_dash_offset(&run)
+                    .begin_path()
+                    .round_rect(edge, radius)
+                    .stroke();
+            }
         }
         p
     };
