@@ -937,34 +937,76 @@ const TAIL_STEPS: usize = 28;
 const HEAD: f32 = 0.08;
 const HEAD_STEPS: usize = 6;
 
+/// The piece of the edge of a pill `w` by `h` at (`x`, `y`) that starts `start` along it and
+/// is `len` long, as a path: the edge runs from the left end of its top to the right, round
+/// that end, back along the bottom and round the left end, as a round rectangle's does.
+fn piece(mut p: Painter, (x, y): (f32, f32), (w, h): (f32, f32), mut start: f32, mut len: f32) -> Painter {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let (r, straight) = (h / 2.0, w - h);
+    let sides = [straight, PI * r, straight, PI * r];
+    let mut first = true;
+    // A piece that starts on the last side ends at most on the one before it.
+    for side in (0..4).cycle().take(8) {
+        if start >= sides[side] {
+            start -= sides[side];
+            continue;
+        }
+        let take = (sides[side] - start).min(len);
+        if side % 2 == 0 {
+            let (from, to, y) = if side == 0 {
+                (x + r + start, x + r + start + take, y)
+            } else {
+                (x + r + straight - start, x + r + straight - start - take, y + h)
+            };
+            if first {
+                p = p.move_to(from, y);
+            }
+            p = p.line_to(to, y);
+        } else {
+            let (cx, top) = if side == 1 { (x + r + straight, -FRAC_PI_2) } else { (x + r, FRAC_PI_2) };
+            let (from, to) = (top + start / r, top + (start + take) / r);
+            if first {
+                p = p.move_to(cx + r * from.cos(), y + r + r * from.sin());
+            }
+            p = p.arc(cx, y + r, r, from, to);
+        }
+        (first, start) = (false, 0.0);
+        len -= take;
+        if len <= 0.001 {
+            break;
+        }
+    }
+    p
+}
+
 /// The length of the pill's edge `inset` inside it, for a pill `w` by `h`.
 fn lap(w: f32, h: f32, inset: f32) -> f32 {
     2.0 * (w - h) + std::f32::consts::PI * (h - 2.0 * inset)
 }
 
 /// The light that runs round the edge of a pill of `size`: a comet of the colour `glow` names
-/// along the border, moved natively, and a halo outside it as strong as `level` (the voice,
-/// 0 to 1; `None`: nothing to show). With reduced motion the whole border lights, still.
+/// along the border, and a halo outside it as strong as `level` (the voice, 0 to 1; `None`:
+/// nothing to show). With reduced motion the whole border lights, still.
 ///
 /// The comet is the edge stroked in short pieces of one colour, each a little stronger than
-/// the one behind it, as dashes whose start an animated value moves: nothing is made again
-/// for a frame. (A conic gradient turned round the pill cost half a processor while dictating.)
+/// the one behind it. On Windows each piece is a path of its own ([`piece`]): as dashes of the
+/// whole edge, the same pieces cost a fifth more of what the pill takes while dictating.
+/// Elsewhere they are dashes whose start an animated value moves, natively. (A conic gradient
+/// turned round the pill cost half a processor while dictating.)
 fn border_light(
     dims: Signal<(f32, f32)>,
     glow: impl Fn() -> &'static str + 'static,
     level: impl Fn() -> Option<f32> + 'static,
 ) -> impl IntoElement {
     let still = reduce_motion();
-    // Where the dashes of each band start: a lap of its own edge, again and again.
+    // Where the dashes of each band start: a lap of its own edge, again and again. On Windows,
+    // the part of the lap the comet has left.
     let run: [AnimatedValue; 4] = std::array::from_fn(|_| animated_value(0.0));
+    let left = signal(1.0_f32);
     if still {
     } else if cfg!(windows) {
         crate::ui::widgets::every(motion::TRAVEL_HZ, f64::INFINITY, move |ms| {
-            let (w, h) = dims.get_untracked();
-            let left = 1.0 - (ms / f64::from(LAP_MS)).fract() as f32;
-            for (run, (inset, ..)) in run.into_iter().zip(LIGHT) {
-                run.set(lap(w, h, inset) * left);
-            }
+            left.set(1.0 - (ms / f64::from(LAP_MS)).fract() as f32);
         });
     } else {
         effect(move || {
@@ -1014,6 +1056,14 @@ fn border_light(
                 let from = TAIL + i as f32 * step;
                 (from, from + step, 1.0 - (i as f32 + 0.5) / head_steps as f32)
             });
+            if cfg!(windows) {
+                let (at, sides, moved) = ((HALO + inset, HALO + inset), (w - 2.0 * inset, h - 2.0 * inset), lap * left.get());
+                for (from, to, share) in tail.chain(head) {
+                    let start = (from * lap - moved).rem_euclid(lap);
+                    p = piece(p.global_alpha(alpha * share).begin_path(), at, sides, start, (to - from) * lap).stroke();
+                }
+                continue;
+            }
             for (from, to, share) in tail.chain(head) {
                 let dashes = [px(0.0), px(from * lap), px((to - from) * lap), px((1.0 - to) * lap)];
                 p = p
