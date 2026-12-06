@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/illien-dev/tiro/compare/v0.15.0...v0.15.1) (2026-12-06)
+
+
+### Performance
+
+* spend less cpu and memory on the interface and build it smaller ([#62](https://github.com/illien-dev/tiro/issues/62)) ([d0bf88c](https://github.com/illien-dev/tiro/commit/d0bf88c2e8ca9d21d2f7a85def103ca134aecd6d))
+
 ## [0.15.0](https://github.com/illien-dev/tiro/compare/v0.14.0...v0.15.0) (2026-12-05)
 
 
