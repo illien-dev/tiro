@@ -52,7 +52,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Type: filesandordirs; Name: "{app}\runtime"
 
 [Files]
-Source: "..\target\package\Tiro\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The two Vulkan libraries first, one after the other: they are much alike, and the second
+; packs into little while the first is within the compressor's reach (64 MB).
+Source: "..\target\package\Tiro\runtime\llama\ggml-vulkan.dll"; DestDir: "{app}\runtime\llama"; Flags: ignoreversion
+Source: "..\target\package\Tiro\runtime\transcribe\ggml-vulkan.dll"; DestDir: "{app}\runtime\transcribe"; Flags: ignoreversion
+Source: "..\target\package\Tiro\*"; Excludes: "ggml-vulkan.dll"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
 ; NSH's launch-at-login value, so the app's own switch shows it on, with --login: that start
