@@ -234,9 +234,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "1. El plazo." => "1. The term.",
         "2. El precio." => "2. The price.",
         "3. La fianza." => "3. The deposit.",
-        "«Tal cual» no descarga el modelo de pulido: {} menos. Se puede cambiar después, también por aplicación." => {
-            "“As heard” does not download the polish model: {} less. It can be changed later, per app too."
-        }
         "GPU dedicada detectada · {}{}" => "Dedicated GPU detected · {}{}",
         "GPU dedicada con poca memoria · {}{}" => "Dedicated GPU with little memory · {}{}",
         "Sin GPU dedicada · {} núcleos" => "No dedicated GPU · {} cores",
@@ -267,6 +264,28 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
             "It also keeps about 100 MB per kind of text, to start at once."
         }
         "Máxima calidad" => "Best quality",
+        "Se puede cambiar después, también por aplicación." => "It can be changed later, for each app too.",
+        "voz {} · calidad {}" => "speech {} · quality {}",
+        "Precisión medida con 186 textos de prueba y 24 grabaciones. Tiempos estimados para un chip M Pro; en un Max, cerca de la mitad. Se descarga solo el modo que elijas, entero; podrás cambiarlo en Modelos." => "Accuracy measured with 186 test texts and 24 recordings. Times estimated for an M Pro chip; on a Max, about half. Only the mode you choose is downloaded, whole; you can change it in Models.",
+        "Medido en una Radeon RX 7900 XTX con 186 textos de prueba y 24 grabaciones. Se descarga solo el modo que elijas, entero; podrás cambiarlo en Modelos." => "Measured on a Radeon RX 7900 XTX with 186 test texts and 24 recordings. Only the mode you choose is downloaded, whole; you can change it in Models.",
+        "Modo · Máxima calidad" => "Mode · Best quality",
+        "Modo · Rápido" => "Mode · Fast",
+        "Cohere Transcribe escribe el texto definitivo y Gemma 4 12B lo pule, en tu chip." => "Cohere Transcribe writes the final text and Gemma 4 12B polishes it, on your chip.",
+        "Cohere Transcribe escribe el texto definitivo y Gemma 4 12B lo pule, en la GPU." => "Cohere Transcribe writes the final text and Gemma 4 12B polishes it, on the GPU.",
+        "Gemma 4 E4B quita muletillas y rectificaciones." => "Gemma 4 E4B removes fillers and corrections.",
+        "Los modelos van por modo: se descargan todos, también el pulido aunque dictes tal cual." => "Models come by mode: all of them are downloaded, the polish too even if you dictate as heard.",
+        "El otro modo" => "The other mode",
+        "Parakeet Ultra y Gemma 4 E4B, en el procesador. Deja libre la GPU." => "Parakeet Ultra and Gemma 4 E4B, on the processor. Leaves the GPU free.",
+        "Cohere Transcribe y Gemma 4 12B, en tu chip. Oye y pule mejor." => "Cohere Transcribe and Gemma 4 12B, on your chip. Hears and polishes better.",
+        "Cohere Transcribe y Gemma 4 12B, en la GPU. Oye y pule mejor." => "Cohere Transcribe and Gemma 4 12B, on the GPU. Hears and polishes better.",
+        "Cambiar a Rápido" => "Switch to Fast",
+        "Cambiar a Máxima calidad" => "Switch to Best quality",
+        "Sus modelos ya están en el equipo: el cambio es inmediato." => "Its models are already on this computer: the switch is immediate.",
+        "Se descargan {}; hasta entonces dictas con el modo de ahora." => "{} are downloaded; until then you dictate with the current mode.",
+        "¿Cambiar a {}?" => "Switch to {}?",
+        "¿Conservas los modelos del modo que dejas ({})? Así vuelves a él sin descargar." => "Keep the models of the mode you leave ({})? Then you go back to it without downloading.",
+        "Cambiar y conservar" => "Switch and keep",
+        "Cambiar y borrar {}" => "Switch and delete {}",
         "Usa la GPU" => "Uses the GPU",
         "Oye y pule mejor, sobre todo rectificaciones y textos largos." => {
             "It hears and polishes better, above all self-corrections and long texts."
@@ -274,7 +293,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Cohere Transcribe: 3,6 % en español, 0,4 % en inglés." => "Cohere Transcribe: 3.6% in Spanish, 0.4% in English.",
         "Gemma 4 12B: acierta 180 de 186." => "Gemma 4 12B: gets 180 of 186 right.",
         "1,0 s en pulir un párrafo." => "1.0 s to polish a paragraph.",
-        "rápidos {} · calidad {}" => "fast {} · quality {}",
         "Necesita 12 GB" => "Needs 12 GB",
         "Necesita GPU" => "Needs a GPU",
         "Modelos más grandes, que piden una tarjeta gráfica con 12 GB de memoria de vídeo o más. En la de este equipo no caben." => {
@@ -285,9 +303,6 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         }
         "Si más adelante cambias de tarjeta, Tiro te lo ofrecerá en Modelos." => {
             "If you change the card later, Tiro will offer it in Models."
-        }
-        "Medido en una Radeon RX 7900 XTX con 186 textos de prueba y 24 grabaciones. Los rápidos se quedan de reserva: Tiro los usa si la GPU no está disponible." => {
-            "Measured on a Radeon RX 7900 XTX with 186 test texts and 24 recordings. The fast ones stay as a reserve: Tiro uses them if the GPU is not available."
         }
         "Tiempos medidos en cuatro núcleos de portátil, sin GPU. Los de tu equipo dependen de su procesador." => {
             "Times measured on four laptop cores, with no GPU. Yours depend on your processor."
@@ -425,22 +440,9 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "SIN USAR" => "NOT USED",
         "LOCALES, EN TU EQUIPO" => "LOCAL, ON YOUR COMPUTER",
         "GPU dedicada · {}" => "Dedicated GPU · {}",
-        "Nivel de calidad" => "Quality level",
-        "Parakeet Ultra y Gemma 4 E4B. En cualquier equipo." => "Parakeet Ultra and Gemma 4 E4B. On any computer.",
-        "Cohere Transcribe y Gemma 4 12B, en la GPU." => "Cohere Transcribe and Gemma 4 12B, on the GPU.",
-        "Cohere Transcribe y Gemma 4 12B, en la GPU. Al elegirlo se descarga; hasta entonces, Tiro usa el rápido." => {
-            "Cohere Transcribe and Gemma 4 12B, on the GPU. Choosing it downloads it; until then, Tiro uses the fast one."
-        }
-        "Si la GPU no está disponible, Tiro usa el nivel rápido sin preguntar." => {
-            "If the GPU is not available, Tiro uses the fast level without asking."
-        }
-        "En este equipo" => "On this computer",
         "Nemotron 3.5 escucha mientras hablas; Parakeet Ultra escribe el texto definitivo." => {
             "Nemotron 3.5 listens while you speak; Parakeet Ultra writes the final text."
         }
-        "Gemma 4 E4B quita muletillas y rectificaciones. Opcional." => "Gemma 4 E4B takes out fillers and self-corrections. Optional.",
-        "Máxima calidad, para GPU" => "Best quality, for a GPU",
-        "Máxima calidad, para un Mac con 24 GB" => "Best quality, for a Mac with 24 GB",
         "{} detectado · {} de memoria" => "{} detected · {} of memory",
         "{} · {} de memoria" => "{} · {} of memory",
         "Tu Mac puede con más" => "Your Mac can do more",
@@ -464,23 +466,10 @@ pub fn tr_in(lang: Lang, es: &'static str) -> &'static str {
         "Si más adelante cambias de Mac, Tiro te lo ofrecerá en Modelos." => {
             "If you change your Mac later, Tiro will offer it in Models."
         }
-        "Precisión medida con 186 textos de prueba y 24 grabaciones. Tiempos estimados para un chip M Pro; en un Max, cerca de la mitad. Los rápidos se quedan de reserva: Tiro los usa si los grandes no cargan." => {
-            "Accuracy measured with 186 test texts and 24 recordings. Times estimated for an M Pro chip; on a Max, about half. The fast ones stay as a reserve: Tiro uses them if the large ones do not load."
-        }
         "Precisión medida con 186 textos de prueba y 24 grabaciones. Los tiempos son estimados: dependen del chip de tu Mac." => {
             "Accuracy measured with 186 test texts and 24 recordings. The times are estimates: they depend on your Mac's chip."
         }
         "Pule: Gemma 4 12B, en tu chip" => "Polishes: Gemma 4 12B, on your chip",
-        "Cohere Transcribe y Gemma 4 12B, en tu chip." => "Cohere Transcribe and Gemma 4 12B, on your chip.",
-        "Cohere Transcribe y Gemma 4 12B, en tu chip. Al elegirlo se descarga; hasta entonces, Tiro usa el rápido." => {
-            "Cohere Transcribe and Gemma 4 12B, on your chip. Choosing it downloads it; until then, Tiro uses the fast one."
-        }
-        "Si los modelos grandes no cargan, Tiro usa el nivel rápido sin preguntar." => {
-            "If the large models do not load, Tiro uses the fast level without asking."
-        }
-        "Oye y pule mejor: 180 de 186 textos de prueba frente a 175; en español, 3,6 % de palabras erradas frente a 4,6 %. Trae también la voz y el pulido, que quedan de reserva." => {
-            "It hears and polishes better: 180 of 186 test texts against 175; in Spanish, 3.6% of words wrong against 4.6%. It brings speech and polish too, which stay as a reserve."
-        }
         "CARPETA: {}" => "FOLDER: {}",
         "Descargar · {}" => "Download · {}",
         "PREPARANDO…" => "PREPARING…",

@@ -3,7 +3,7 @@
 
 use crate::lang::{tr, trf};
 use crate::app::Download;
-use crate::settings::{Polish, SHORTCUTS};
+use crate::settings::SHORTCUTS;
 use tiro_engine::manifest;
 use tiro_engine::types::VoicePart;
 
@@ -52,19 +52,13 @@ impl Step {
     }
 }
 
-/// The parts those choices need, in the order they come down. `quality` is the quality level
-/// chosen on a computer whose dedicated GPU holds it; it keeps both fast parts, which Tiro
-/// uses when the GPU is not there.
-pub fn parts(polish: Polish, best: bool, gpu: bool) -> Vec<VoicePart> {
-    let quality = best && gpu;
-    let mut parts = vec![VoicePart::Speech];
-    if polish != Polish::Off || quality {
-        parts.push(VoicePart::Polish);
-    }
-    if quality {
-        parts.push(VoicePart::Quality);
-    }
-    parts
+/// The parts a mode needs, in the order they come down: the whole mode, its polish too
+/// whether the text is polished or not. The voice is in both; the quality mode (`quality`,
+/// on a computer that holds it) brings its own final pass and polish instead of the usual
+/// polish. Parakeet stays, for the languages Cohere Transcribe is not told.
+pub fn parts(quality: bool) -> Vec<VoicePart> {
+    let second = if quality { VoicePart::Quality } else { VoicePart::Polish };
+    vec![VoicePart::Speech, second]
 }
 
 /// The bytes of a part's files.
@@ -75,11 +69,6 @@ pub fn size(part: VoicePart) -> u64 {
 /// `bytes` as `6,4 GB` (`6.4 GB` in English).
 pub fn gb(bytes: u64) -> String {
     crate::lang::number(format!("{:.1} GB", bytes as f64 / 1e9).replace('.', ","))
-}
-
-/// `bytes` as the whole gigabytes they go over: `+14 GB`.
-pub fn over(bytes: u64) -> String {
-    format!("+{} GB", bytes / 1_000_000_000)
 }
 
 /// The download to show: the one coming down (`now`) once it says where it is, and until

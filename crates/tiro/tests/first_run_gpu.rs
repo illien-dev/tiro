@@ -102,12 +102,12 @@ fn a_dedicated_gpu_that_holds_it_is_offered_the_quality_level() -> Result<(), St
     app.wait_for("GPU dedicada detectada · Radeon de prueba · 24 GB")?;
     assert!(app.shows("Tu equipo puede con más"));
     assert!(app.shows("Recomendado") && app.shows("Usa la GPU") && !app.shows("Necesita GPU"));
-    // What each level weighs, the larger one as the gigabytes it goes over.
-    assert!(app.shows("6,4 GB") && app.shows("+14 GB"));
+    // What each mode weighs, whole: the quality one does not bring the fast polish.
+    assert!(app.shows("6,4 GB") && app.shows("9,8 GB"));
     // The fast level stays the choice until the owner makes another.
     app.wait_for("text:/^Descarga: 6,4 GB/")?;
     app.press("label:Máxima calidad")?;
-    app.wait_for("text:/^Descarga: 14,9 GB/")?;
+    app.wait_for("text:/^Descarga: 9,8 GB/")?;
     assert!(settings(&home).best_quality);
     app.press("label:Rápido")?;
     app.wait_for("text:/^Descarga: 6,4 GB/")?;
@@ -126,7 +126,7 @@ fn a_mac_with_24_gb_is_offered_the_quality_level_on_its_chip() -> Result<(), Str
     // The times were measured on a card: a Mac is told its own, as the estimate they are.
     assert!(has(&app, "(estimado)") && !has(&app, "Radeon") && !has(&app, "GPU"));
     app.press("label:Máxima calidad")?;
-    app.wait_for("text:/^Descarga: 14,9 GB/")?;
+    app.wait_for("text:/^Descarga: 9,8 GB/")?;
     assert!(settings(&home).best_quality);
     Ok(())
 }
@@ -158,8 +158,8 @@ fn the_window_names_the_chip_of_a_mac_and_not_a_gpu() -> Result<(), String> {
     app.wait_for("Modelos")?;
     app.press("Modelos")?;
     app.wait_for("Apple M2 Pro · 24 GB de memoria")?;
-    assert!(app.shows("Nivel de calidad") && app.shows("Descargar · 8,5 GB"));
-    assert!(has(&app, "en tu chip") && has(&app, "Máxima calidad, para un Mac con 24 GB"));
+    assert!(app.shows("Cambiar a Máxima calidad"));
+    assert!(has(&app, "en tu chip. Oye y pule mejor."));
     assert!(!has(&app, "GPU"));
     Ok(())
 }
@@ -220,23 +220,36 @@ fn install(home: &Path, part: tiro_engine::types::VoicePart) {
 }
 
 #[test]
-fn the_window_downloads_the_quality_level_when_it_is_chosen() -> Result<(), String> {
+fn the_window_asks_whether_to_keep_the_fast_polish_when_moving_to_quality() -> Result<(), String> {
     use tiro_engine::types::VoicePart::{Polish, Speech};
     let (_one, home) = home(serde_json::json!({ "gpu": "Radeon de prueba", "gpu_mib": 24560 }));
     install(&home, Speech);
     install(&home, Polish);
     let mut app = models_of_the_window();
-    assert!(app.shows("Nivel de calidad") && app.shows("Descargar · 8,5 GB"));
-    assert!(has(&app, "Al elegirlo se descarga; hasta entonces, Tiro usa el rápido."));
-    app.press("label:Máxima calidad")?;
-    app.wait_until("the level is kept", Duration::from_secs(2), |_| settings(&home).best_quality)?;
+    assert!(app.shows("Modo · Rápido") && app.shows("Cambiar a Máxima calidad"));
+    // Turned down first: nothing changes.
+    app.on_dialog(|_| nsh_testing::DialogAnswer::Press("Cancelar".to_owned()));
+    app.press("Cambiar a Máxima calidad")?;
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!settings(&home).best_quality);
+    app.on_dialog(|dialog| {
+        assert_eq!(dialog.title.as_deref(), Some("¿Cambiar a Máxima calidad?"));
+        assert!(dialog.message.as_deref().is_some_and(|d| d.contains("Se descargan 8,5 GB") && d.contains("(5,1 GB)")));
+        nsh_testing::DialogAnswer::Press("Cambiar y conservar".to_owned())
+    });
+    app.press("Cambiar a Máxima calidad")?;
+    app.wait_until("the mode is kept", Duration::from_secs(2), |_| settings(&home).best_quality)?;
+    app.wait_for("Modo · Máxima calidad")?;
+    // The switch brings the quality models down by itself; the fast polish stays.
+    assert!(app.shows("Cambiar a Rápido") && !app.shows("Descargar · 8,5 GB"));
+    assert!(tiro_engine::manifest::model_path(&home, Polish, "gemma").is_file());
     Ok(())
 }
 
-/// With nothing on disk the quality level still asks to come down, bringing the fast
-/// parts it keeps as a reserve, and is the level chosen.
+/// With nothing on disk there is nothing of the other mode to keep: the switch asks nothing
+/// and brings the quality mode down whole, without the fast polish.
 #[test]
-fn the_window_offers_the_quality_level_before_the_fast_parts_are_there() -> Result<(), String> {
+fn the_window_offers_the_quality_mode_before_anything_is_there() -> Result<(), String> {
     let (_one, home) = home(serde_json::json!({ "gpu": "Radeon de prueba", "gpu_mib": 24560 }));
     let mut app = Headless::start(EngineConfig {
         viewport: Size::new(Points(960.0), Points(640.0)),
@@ -247,24 +260,51 @@ fn the_window_offers_the_quality_level_before_the_fast_parts_are_there() -> Resu
     app.wait_for("Elegir qué modelos descargar")?;
     app.press("Elegir qué modelos descargar")?;
     app.wait_for("GPU dedicada · Radeon de prueba")?;
-    app.wait_for("Descargar · 14,9 GB")?;
-    app.press("Descargar · 14,9 GB")?;
-    app.wait_until("the level is kept", Duration::from_secs(2), |_| settings(&home).best_quality)?;
+    app.press("Cambiar a Máxima calidad")?;
+    app.wait_until("the mode is kept", Duration::from_secs(2), |_| settings(&home).best_quality)?;
+    app.wait_for("Modo · Máxima calidad")?;
+    assert!(app.screen().dialogs().is_empty());
+    assert!(!has(&app, "Gemma 4 E4B quita"));
     Ok(())
 }
 
 #[test]
-fn the_window_changes_the_level_once_the_quality_models_are_there() -> Result<(), String> {
+fn the_window_keeps_the_quality_models_until_the_fast_polish_is_there() -> Result<(), String> {
+    use tiro_engine::types::VoicePart::{Quality, Speech};
+    let (_one, home) = home(serde_json::json!({ "gpu": "Radeon de prueba", "gpu_mib": 24560 }));
+    tiro::settings::Settings { best_quality: true, ..spanish() }.save(&home.join("settings.json")).unwrap();
+    install(&home, Speech);
+    install(&home, Quality);
+    let mut app = models_of_the_window();
+    app.wait_for("Modo · Máxima calidad")?;
+    app.wait_for("En el equipo · 8,5 GB")?;
+    app.on_dialog(|_| nsh_testing::DialogAnswer::Press("Cambiar y borrar 8,5 GB".to_owned()));
+    app.press("Cambiar a Rápido")?;
+    app.wait_until("the mode is kept", Duration::from_secs(2), |_| !settings(&home).best_quality)?;
+    // The fast polish is not there yet: without the quality models there would be none.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(tiro_engine::manifest::model_path(&home, Quality, "cohere").is_file());
+    Ok(())
+}
+
+#[test]
+fn the_window_removes_the_models_of_the_mode_left_when_asked() -> Result<(), String> {
     use tiro_engine::types::VoicePart::{Polish, Quality, Speech};
     let (_one, home) = home(serde_json::json!({ "gpu": "Radeon de prueba", "gpu_mib": 24560 }));
+    tiro::settings::Settings { best_quality: true, ..spanish() }.save(&home.join("settings.json")).unwrap();
     for part in [Speech, Polish, Quality] {
         install(&home, part);
     }
     let mut app = models_of_the_window();
-    app.wait_for("En el equipo · 8,5 GB")?;
-    app.press("label:Máxima calidad")?;
-    app.wait_until("the level is kept", Duration::from_secs(2), |_| settings(&home).best_quality)?;
-    app.press("label:Rápido")?;
-    app.wait_until("the level is kept", Duration::from_secs(2), |_| !settings(&home).best_quality)?;
+    app.wait_for("Modo · Máxima calidad")?;
+    app.on_dialog(|dialog| {
+        assert!(dialog.message.as_deref().is_some_and(|d| d.contains("el cambio es inmediato")));
+        nsh_testing::DialogAnswer::Press("Cambiar y borrar 8,5 GB".to_owned())
+    });
+    app.press("Cambiar a Rápido")?;
+    let cohere = tiro_engine::manifest::model_path(&home, Quality, "cohere");
+    app.wait_until("the quality models are gone", Duration::from_secs(5), |_| !cohere.is_file())?;
+    assert!(tiro_engine::manifest::model_path(&home, Speech, "parakeet").is_file());
+    app.wait_for("Modo · Rápido")?;
     Ok(())
 }

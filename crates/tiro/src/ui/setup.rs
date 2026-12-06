@@ -737,10 +737,7 @@ fn words(app: App) -> impl IntoElement {
                             })),
                     ),
             )
-            .child(note(trf(
-                "«Tal cual» no descarga el modelo de pulido: {} menos. Se puede cambiar después, también por aplicación.",
-                &[&setup::gb(setup::size(VoicePart::Polish))],
-            )))
+            .child(note(tr("Se puede cambiar después, también por aplicación.")))
             .child(live_text(d))
             // Asked only of an account that can: an administrator's, not running as one.
             .when(crate::elevate::can_elevate(), |v| {
@@ -869,7 +866,7 @@ fn models(app: App) -> impl IntoElement {
     let mac = move || app::on_apple_chip(&store);
     let best = move || offered() && store.settings.with(|s| s.best_quality);
     let fast = setup::size(VoicePart::Speech) + setup::size(VoicePart::Polish);
-    let quality = setup::size(VoicePart::Quality);
+    let quality = setup::size(VoicePart::Speech) + setup::size(VoicePart::Quality);
     let need = move || app::plan(&store).iter().map(|p| setup::size(*p)).sum::<u64>();
     let missing = move || app::plan(&store).iter().filter(|p| !app::installed(&store, **p)).map(|p| setup::size(*p)).sum::<u64>();
     let room = move || store.free.get().is_none_or(|free| free >= missing());
@@ -970,8 +967,8 @@ fn models(app: App) -> impl IntoElement {
                                     (tr("PULIDO"), tr("Gemma 4 12B: acierta 180 de 186.")),
                                     (tr("TARDA"), if mac { tr("Unos 4 s en pulir un párrafo (estimado).") } else { tr("1,0 s en pulir un párrafo.") }),
                                 ],
-                                setup::over(fast + quality),
-                                trf("rápidos {} · calidad {}", &[&setup::gb(fast), &setup::gb(quality)]),
+                                setup::gb(quality),
+                                trf("voz {} · calidad {}", &[&setup::gb(setup::size(VoicePart::Speech)), &setup::gb(setup::size(VoicePart::Quality))]),
                                 best,
                                 move || app::change_settings(&b, |s| s.best_quality = true),
                             )
@@ -1042,11 +1039,11 @@ fn models(app: App) -> impl IntoElement {
             .child(
                 text(move || {
                     if mac() && offered() {
-                        tr("Precisión medida con 186 textos de prueba y 24 grabaciones. Tiempos estimados para un chip M Pro; en un Max, cerca de la mitad. Los rápidos se quedan de reserva: Tiro los usa si los grandes no cargan.")
+                        tr("Precisión medida con 186 textos de prueba y 24 grabaciones. Tiempos estimados para un chip M Pro; en un Max, cerca de la mitad. Se descarga solo el modo que elijas, entero; podrás cambiarlo en Modelos.")
                     } else if mac() {
                         tr("Precisión medida con 186 textos de prueba y 24 grabaciones. Los tiempos son estimados: dependen del chip de tu Mac.")
                     } else if offered() {
-                        tr("Medido en una Radeon RX 7900 XTX con 186 textos de prueba y 24 grabaciones. Los rápidos se quedan de reserva: Tiro los usa si la GPU no está disponible.")
+                        tr("Medido en una Radeon RX 7900 XTX con 186 textos de prueba y 24 grabaciones. Se descarga solo el modo que elijas, entero; podrás cambiarlo en Modelos.")
                     } else {
                         tr("Tiempos medidos en cuatro núcleos de portátil, sin GPU. Los de tu equipo dependen de su procesador.")
                     }
