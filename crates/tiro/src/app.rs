@@ -88,9 +88,6 @@ pub struct Store {
     pub speech_installed: Signal<bool>,
     pub polish_installed: Signal<bool>,
     pub quality_installed: Signal<bool>,
-    /// The part the mode left behind used alone, to remove once the new mode is all on disk
-    /// ([`switch_mode`]).
-    pub leaving: Signal<Option<VoicePart>>,
     /// The dedicated GPU's name; without one the quality level is never offered.
     pub gpu: Signal<Option<crate::engine::Gpu>>,
     pub download: Signal<Option<Download>>,
@@ -245,7 +242,6 @@ pub fn start() -> App {
         speech_installed: signal(false),
         polish_installed: signal(false),
         quality_installed: signal(false),
-        leaving: signal(None),
         gpu: signal(None),
         download: signal(None),
         download_error: signal(None),
@@ -393,12 +389,14 @@ pub fn check_models(app: &App) {
     app.store.quality_installed.set(installed(VoicePart::Quality));
 }
 
-/// Whether this computer has a dedicated GPU or an Apple chip, asked of the engine.
-pub fn ask_gpu(app: &App) {
+/// Whether this computer has a dedicated GPU or an Apple chip, asked of the engine; `then`
+/// runs once it has answered.
+pub fn ask_gpu(app: &App, then: impl FnOnce() + 'static) {
     let gpu = app.store.gpu;
     let launch = launch(&app.store.settings.get_untracked());
     spawn(async move {
         gpu.set(blocking(move || crate::engine::dedicated_gpu(&launch)).await.ok().flatten());
+        then();
     });
 }
 
@@ -438,50 +436,60 @@ pub fn plan(s: &Store) -> Vec<VoicePart> {
     setup::parts(quality_mode(s))
 }
 
-/// Whether there is a polish model to polish with: the usual one, or the quality level's in
-/// its mode.
+/// Whether there is a polish model to polish with: the usual one, or the quality level's
+/// when it is chosen. Not the GPU: it is asked only when a window opens, and the engine
+/// decides with its own look.
 pub fn polish_ready(s: &Store) -> bool {
-    s.polish_installed.get() || (quality_mode(s) && s.quality_installed.get())
+    s.polish_installed.get() || (s.settings.with(|st| st.best_quality) && s.quality_installed.get())
 }
 
 /// Moves to the quality mode (`best`) or the fast one: brings down what it lacks and, with
 /// `drop`, removes the part only the mode left behind used, once the new one is all on disk.
 pub fn switch_mode(app: &App, best: bool, drop: bool) {
     let left = if best { VoicePart::Polish } else { VoicePart::Quality };
-    app.store.leaving.set(drop.then_some(left));
-    change_settings(app, |s| s.best_quality = best);
+    change_settings(app, |s| {
+        s.best_quality = best;
+        s.leaving = drop.then_some(left);
+    });
     download_plan(app);
     leave_behind(app);
 }
 
 /// Removes the part [`switch_mode`] was told to, when the mode in use is all on disk and no
-/// dictation runs; until then it waits. The engine stops first: Windows does not remove a file
-/// a process has open.
-fn leave_behind(app: &App) {
+/// dictation runs; until then it waits, across restarts too. The engine stops first: Windows
+/// does not remove a file a process has open. A part that does not go is tried again the next
+/// time a dictation ends or the dashboard opens.
+pub fn leave_behind(app: &App) {
     let s = &app.store;
-    let Some(part) = s.leaving.get_untracked() else { return };
-    let plan = untracked(|| plan(s));
+    let Some((part, best)) = s.settings.with_untracked(|st| st.leaving.map(|p| (p, st.best_quality))) else { return };
     // A mode chosen again before its old part went keeps it.
-    if plan.contains(&part) {
-        s.leaving.set(None);
+    if (part == VoicePart::Quality) == best {
+        return change_settings(app, |st| st.leaving = None);
+    }
+    // The mode's parts depend on the GPU: nothing goes before it has answered.
+    if s.gpu.with_untracked(Option::is_none) {
         return;
     }
+    let plan = untracked(|| plan(s));
     if !untracked(|| plan.iter().all(|p| installed(s, *p))) || app.session.borrow().phase != Phase::Idle {
         return;
     }
-    s.leaving.set(None);
     app.engine.borrow_mut().shutdown();
     let a = app.clone();
     spawn(async move {
         let dir = manifest::models_dir(&paths::home());
-        let _ = blocking(move || {
+        let gone = blocking(move || {
             // The files and what an unfinished download left of them.
             for file in manifest::files(part) {
                 let _ = std::fs::remove_file(dir.join(file.name));
                 let _ = std::fs::remove_file(dir.join(format!("{}.part", file.name)));
             }
+            !manifest::files(part).iter().any(|f| dir.join(f.name).exists())
         })
         .await;
+        if gone.unwrap_or(false) {
+            change_settings(&a, |st| st.leaving = None);
+        }
         check_models(&a);
         check_space(&a);
     });
@@ -667,7 +675,9 @@ pub fn get_models(app: &App) {
     s.missing.set(false);
     s.asked.set(true);
     s.dashboard.set(true);
-    download_plan(app);
+    // The mode's parts depend on the GPU, which the dashboard may not have asked about yet.
+    let a = app.clone();
+    ask_gpu(app, move || download_plan(&a));
 }
 
 /// The widget's offer of the models was turned down.

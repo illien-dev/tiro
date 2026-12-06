@@ -42,7 +42,8 @@ pub fn dashboard(app: App) -> impl IntoElement {
     let store = app.store;
     app::list_devices(&app);
     app::check_models(&app);
-    app::ask_gpu(&app);
+    let left = app.clone();
+    app::ask_gpu(&app, move || app::leave_behind(&left));
     // The day may have turned since the last dictation: the home opens on today.
     app::refresh_history(&app);
     let login = store.launch_at_login;

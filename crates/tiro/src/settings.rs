@@ -102,6 +102,9 @@ pub struct Settings {
     pub live_text: bool,
     /// The quality level: larger models that run on a dedicated GPU, once downloaded.
     pub best_quality: bool,
+    /// The part of the mode left behind the owner asked to remove, kept until it is gone: it
+    /// goes once the mode in use is all on disk ([`crate::app::switch_mode`]).
+    pub leaving: Option<tiro_engine::types::VoicePart>,
     /// The language of the interface; what is dictated is in whichever the models hear.
     pub lang: Lang,
     /// Start as administrator (Windows), to write into windows opened as administrator
@@ -250,6 +253,7 @@ impl Default for Settings {
             widget_contrast: true,
             live_text: true,
             best_quality: false,
+            leaving: None,
             lang: Lang::system(),
             elevated: false,
             auto_update: true,

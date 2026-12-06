@@ -23,7 +23,7 @@ pub fn setup(app: App) -> impl IntoElement {
     app::list_devices(&app);
     app::check_models(&app);
     app::check_space(&app);
-    app::ask_gpu(&app);
+    app::ask_gpu(&app, || {});
     let login = store.launch_at_login;
     spawn(async move { login.set(launch_at_login().await) });
     // The microphone is listened to only while its step is in sight, and again when another
