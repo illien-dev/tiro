@@ -1,6 +1,7 @@
 //! The interface's own CPU and memory with its real windows, phase by phase: at rest, dictating,
 //! finishing, and the dashboard opening and open. Windows only. It shows Tiro's windows for a
 //! minute and a half (`TIRO_BENCH_SHORT` set: half a minute) and prints the cycles of each phase.
+//! With `TIRO_BENCH_BEHIND` set the dashboard is as the app's behind another window.
 //! With `TIRO_BENCH_AGAIN` set to a number it dictates that many times more and prints the
 //! memory after each, in place of the dashboard's phases.
 //! Run it with `TIRO_HOME` set to a folder holding a `settings.json` with `first_run_done`, and
@@ -231,7 +232,13 @@ mod bench {
                     .default_size(size(px(960.0), px(640.0)))
                     .open(move || store.dashboard.get())
                     .attributes(quiet())
-                    .content(move || view().flex_1().child(ui::dashboard::dashboard(d.clone()))),
+                    .content(move || {
+                    // As the app's dashboard: its endless motions rest behind another window.
+                    if std::env::var_os("TIRO_BENCH_BEHIND").is_some() {
+                        provide_context(ui::widgets::RestsBehind);
+                    }
+                    view().flex_1().child(ui::dashboard::dashboard(d.clone()))
+                }),
             )
             .child(
                 window()

@@ -165,6 +165,7 @@ pub fn App() -> impl IntoElement {
                 })
                 .content(move || {
                     let (first, d) = (d.clone(), d.clone());
+                    provide_context(ui::widgets::RestsBehind);
                     // Behind another app or minimized, it does not keep the notice away.
                     let w = current_window();
                     effect(move || {

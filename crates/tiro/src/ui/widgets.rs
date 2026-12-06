@@ -2,6 +2,7 @@
 //! the "Matriz" look, graphite and dots. Every window is built from these.
 
 use nsh_base::{button, theme};
+use nsh_core::element::desktop::current_window;
 use nsh_core::prelude::*;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,20 +29,48 @@ pub mod motion {
     pub const TRAVEL_HZ: f32 = 60.0;
 }
 
+/// Given to the content of a window that takes the focus (`provide_context`): its endless
+/// motions rest while another window has it. Every window's rest while it is minimized or
+/// hidden.
+#[derive(Clone, Copy)]
+pub struct RestsBehind;
+
+/// How often a motion at rest looks whether its window shows it again.
+const REST: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// Runs `step` `hz` times a second while the caller's owner lives, with the milliseconds
-/// since it began, and for the last time once they reach `for_ms`: the clock of an animation
+/// it has run, and for the last time once they reach `for_ms`: the clock of an animation
 /// on Windows, where NSH draws one at the display's rate whatever rate it asks for. The beats
-/// are the same for every caller, so what they move is drawn in the same frames.
+/// are the same for every caller, so what they move is drawn in the same frames. An endless
+/// one (`for_ms` infinite) rests in its first pose while its window does not show it
+/// ([`RestsBehind`]), and starts again from there: nothing is laid out or drawn for a motion
+/// nobody sees.
 pub fn every(hz: f32, for_ms: f64, step: impl Fn(f64) + 'static) {
     use std::time::{Duration, Instant};
     static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     let (epoch, hz) = (*EPOCH.get_or_init(Instant::now), f64::from(hz));
+    let (window, behind) = (current_window(), use_context::<RestsBehind>().is_some());
+    let unseen = move || {
+        for_ms.is_infinite()
+            && untracked(|| window.state()).is_some_and(|s| s.minimized || !s.visible || (behind && !s.focused))
+    };
     spawn(async move {
-        let start = Instant::now();
+        let (mut last, mut ms) = (Instant::now(), 0.0);
         loop {
             let beats = epoch.elapsed().as_secs_f64() * hz;
             timer(Duration::from_secs_f64((beats.floor() + 1.0 - beats) / hz)).await;
-            let ms = (start.elapsed().as_secs_f64() * 1000.0).min(for_ms);
+            if unseen() {
+                // Back in its first pose, and from there again once it is seen.
+                ms = 0.0;
+                step(ms);
+                while unseen() {
+                    timer(REST).await;
+                }
+                last = Instant::now();
+                continue;
+            }
+            ms = (ms + last.elapsed().as_secs_f64() * 1000.0).min(for_ms);
+            last = Instant::now();
             step(ms);
             if ms >= for_ms {
                 break;
