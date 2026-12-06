@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.2](https://github.com/illien-dev/tiro/compare/v0.15.1...v0.15.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* keep the update notice on screen until it is answered ([#64](https://github.com/illien-dev/tiro/issues/64)) ([8e249b9](https://github.com/illien-dev/tiro/commit/8e249b90d1df3d0185ea34972674266f0efeca00))
+
 ## [0.15.1](https://github.com/illien-dev/tiro/compare/v0.15.0...v0.15.1) (2026-12-06)
 
 
