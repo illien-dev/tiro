@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/illien-dev/tiro/compare/v0.18.0...v0.18.1) (2026-12-06)
+
+
+### Performance
+
+* make the app's executable smaller ([#80](https://github.com/illien-dev/tiro/issues/80)) ([b72829b](https://github.com/illien-dev/tiro/commit/b72829bb233cafd9121a9d0846322bdf9323138d))
+
 ## [0.18.0](https://github.com/illien-dev/tiro/compare/v0.17.1...v0.18.0) (2026-12-06)
 
 
