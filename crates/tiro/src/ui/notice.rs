@@ -2,7 +2,7 @@
 //! (bottom right on Windows, over the taskbar; top right on macOS, under the menu bar), in the
 //! floating widget's colours. It takes clicks but never the focus, so the app the owner writes
 //! in keeps it. It offers the restart now or later, for a time the owner chooses; left alone
-//! for a while or closed, it comes back in 15 minutes. On macOS it also says Tiro is closing while
+//! it stays until the owner answers; closed, it comes back in 15 minutes. On macOS it also says Tiro is closing while
 //! the new version takes its place.
 
 use crate::app::App;
@@ -23,8 +23,6 @@ const SNOOZED_H: f32 = 150.0;
 const CLOSING_H: f32 = 150.0;
 /// The gap to the edges of the screen.
 const EDGE: f32 = 16.0;
-/// A notice nobody answers is put away after this, until `SOON`.
-const UNANSWERED: Duration = Duration::from_secs(30);
 /// How long the notice says when it will come back before it goes.
 const SAID: Duration = Duration::from_millis(3500);
 
@@ -79,26 +77,11 @@ pub fn notice(app: App) -> impl IntoElement {
             window.set_bounds(f);
         }
     });
-    // Each time it comes it starts over; unanswered, it goes for 15 minutes (a menu open is an
-    // answer under way). A timer of an earlier showing does nothing.
-    let shown = signal(0u32);
-    let a = app.clone();
+    // Each time it comes it starts over, and it stays until the owner answers.
     effect(move || {
-        if !store.prompt.get() {
-            return;
+        if store.prompt.get() {
+            untracked(|| state.set(State::Idle));
         }
-        untracked(|| {
-            state.set(State::Idle);
-            let this = shown.get() + 1;
-            shown.set(this);
-            let a = a.clone();
-            set_timeout(UNANSWERED, move || {
-                let waiting = shown.get_untracked() == this && state.get_untracked() == State::Idle;
-                if waiting && !store.installing.get_untracked() && store.prompt.get_untracked() {
-                    update::snooze(&a, SOON);
-                }
-            });
-        });
     });
     let version = move || {
         store.update.with(|u| match u {
