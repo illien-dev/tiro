@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.2](https://github.com/illien-dev/tiro/compare/v0.18.1...v0.18.2) (2026-12-06)
+
+
+### Performance
+
+* keep memory from growing with every dictation ([#83](https://github.com/illien-dev/tiro/issues/83)) ([b90923f](https://github.com/illien-dev/tiro/commit/b90923f0eab22728a5f3d50dbf41533008ccf312))
+
 ## [0.18.1](https://github.com/illien-dev/tiro/compare/v0.18.0...v0.18.1) (2026-12-06)
 
 
