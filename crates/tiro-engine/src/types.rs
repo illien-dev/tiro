@@ -1,10 +1,11 @@
 //! The dictation's states and reasons, shared by the worker and the app.
 
+#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 /// A model part voice dictation needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(rename_all = "snake_case"))]
 pub enum VoicePart {
     /// The speech-to-text models.
     Speech,
@@ -17,8 +18,8 @@ pub enum VoicePart {
 }
 
 /// Where a dictation stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(rename_all = "snake_case"))]
 pub enum VoiceState {
     /// The models and the microphone are being got ready.
     Preparing,
@@ -37,8 +38,8 @@ pub enum VoiceState {
 }
 
 /// Why a dictation failed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(rename_all = "snake_case"))]
 pub enum VoiceFailure {
     /// This computer has no microphone.
     NoMicrophone,
@@ -61,8 +62,8 @@ pub enum VoiceFailure {
 }
 
 /// How far the text of an utterance has come.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(rename_all = "snake_case"))]
 pub enum VoicePhase {
     /// Heard while the owner still speaks; may be corrected.
     Live,
@@ -73,8 +74,8 @@ pub enum VoicePhase {
 }
 
 /// Where the install of a model part stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(rename_all = "snake_case"))]
 pub enum VoiceInstallState {
     /// Bytes are coming in.
     Downloading,
@@ -91,8 +92,8 @@ pub enum VoiceInstallState {
 }
 
 /// Where the look for a newer version of Tiro stands (`tiro-engine --update`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(rename_all = "snake_case"))]
 pub enum UpdateState {
     /// The running version is the latest.
     Current,

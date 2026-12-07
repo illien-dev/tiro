@@ -6,6 +6,7 @@ use crate::devices::DeviceCache;
 use crate::engine::{EngineError, Polisher};
 use crate::http::Request;
 use crate::improve::{Ask, Role};
+use crate::json::{quoted, Json};
 use crate::types::VoiceFailure;
 use std::io::{BufRead, BufReader, Read};
 use std::net::TcpListener;
@@ -184,11 +185,11 @@ impl LlamaClient {
     fn post(
         &self,
         path: &str,
-        body: &serde_json::Value,
+        body: &str,
         timeout: Duration,
-    ) -> Result<serde_json::Value, EngineError> {
+    ) -> Result<Json, EngineError> {
         let mut response = Request::local(&format!("{}{path}", self.base), timeout)
-            .post(&body.to_string())
+            .post(body)
             .map_err(|e| other(format!("llama-server request: {e}")))?;
         let mut reply = String::new();
         response
@@ -197,7 +198,7 @@ impl LlamaClient {
         if response.status != 200 {
             return Err(other(format!("llama-server answered {}", response.status)));
         }
-        serde_json::from_str(&reply).map_err(|e| other(format!("llama-server reply: {e}")))
+        Json::parse(&reply).map_err(|e| other(format!("llama-server reply: {e}")))
     }
 
     /// Has the server's slot hold `fixed`, the start of a system message, and nothing after
@@ -215,7 +216,7 @@ impl LlamaClient {
             .map(|(dir, ours)| (dir.clone(), format!("{ours}{key:016x}.bin")));
         if let Some((dir, name)) = &file {
             if dir.join(name).is_file() {
-                let restore = serde_json::json!({"filename": name});
+                let restore = format!(r#"{{"filename":{}}}"#, quoted(name));
                 if self.post("/slots/0?action=restore", &restore, KEEP_LIMIT).is_ok() {
                     self.held = Some(key);
                     return Ok(());
@@ -227,27 +228,25 @@ impl LlamaClient {
         // so, the slot holds exactly what the next text's prompt starts with.
         let templated = self.post(
             "/apply-template",
-            &serde_json::json!({
-                "messages": [
-                    {"role": "system", "content": format!("{fixed}{MARK}")},
-                    {"role": "user", "content": "x"},
-                ],
-                "chat_template_kwargs": {"enable_thinking": false},
-            }),
+            &format!(
+                r#"{{"messages":[{{"role":"system","content":{}}},{{"role":"user","content":"x"}}],"chat_template_kwargs":{{"enable_thinking":false}}}}"#,
+                quoted(&format!("{fixed}{MARK}"))
+            ),
             KEEP_LIMIT,
         )?;
-        let (start, _) = templated["prompt"]
-            .as_str()
+        let (start, _) = templated
+            .get("prompt")
+            .text()
             .and_then(|prompt| prompt.split_once(MARK))
             .ok_or_else(|| other("llama-server's template does not show the instructions"))?;
         self.post(
             "/completion",
-            &serde_json::json!({"prompt": start, "n_predict": 0, "cache_prompt": true}),
+            &format!(r#"{{"prompt":{},"n_predict":0,"cache_prompt":true}}"#, quoted(start)),
             timeout,
         )?;
         self.held = Some(key);
         if let Some((_, name)) = &file {
-            let save = serde_json::json!({"filename": name});
+            let save = format!(r#"{{"filename":{}}}"#, quoted(name));
             if let Err(e) = self.post("/slots/0?action=save", &save, KEEP_LIMIT) {
                 eprintln!("tiro-engine: the instructions were not kept ({})", e.message);
             }
@@ -262,12 +261,16 @@ impl LlamaClient {
             .is_ok_and(|r| r.status == 200)
     }
 
-    /// Posts `body` (a chat completion request) to `/v1/chat/completions` and returns the
-    /// text of the first choice, trimmed. Waits at most `timeout`.
-    pub fn chat(&self, body: &serde_json::Value, timeout: Duration) -> Result<String, EngineError> {
+    /// Posts `body` (a chat completion request, a JSON object) to `/v1/chat/completions` and
+    /// returns the text of the first choice, trimmed. Waits at most `timeout`.
+    pub fn chat(&self, body: &str, timeout: Duration) -> Result<String, EngineError> {
         let reply = self.post("/v1/chat/completions", body, timeout)?;
-        reply["choices"][0]["message"]["content"]
-            .as_str()
+        reply
+            .get("choices")
+            .at(0)
+            .get("message")
+            .get("content")
+            .text()
             .map(|s| s.trim().to_string())
             .ok_or_else(|| other("llama-server reply has no content"))
     }
@@ -278,14 +281,15 @@ impl LlamaClient {
     /// most `timeout`.
     pub fn chat_stream(
         &self,
-        body: &serde_json::Value,
+        body: &str,
         timeout: Duration,
         partial: &mut dyn FnMut(&str) -> bool,
     ) -> Result<String, EngineError> {
-        let mut body = body.clone();
-        body["stream"] = serde_json::Value::Bool(true);
+        // The request with `"stream": true` as its last field.
+        let fields = body.trim().strip_suffix('}').map_or("{", str::trim_end);
+        let body = format!(r#"{fields}{}"stream":true}}"#, if fields.ends_with('{') { "" } else { "," });
         let response = Request::local(&format!("{}/v1/chat/completions", self.base), timeout)
-            .post(&body.to_string())
+            .post(&body)
             .map_err(|e| other(format!("llama-server request: {e}")))?;
         if response.status != 200 {
             return Err(other(format!("llama-server answered {}", response.status)));
@@ -299,11 +303,8 @@ impl LlamaClient {
             if data == "[DONE]" {
                 break;
             }
-            let chunk: serde_json::Value = serde_json::from_str(data)
-                .map_err(|e| other(format!("llama-server reply: {e}")))?;
-            let piece = chunk["choices"][0]["delta"]["content"]
-                .as_str()
-                .unwrap_or("");
+            let chunk = Json::parse(data).map_err(|e| other(format!("llama-server reply: {e}")))?;
+            let piece = chunk.get("choices").at(0).get("delta").get("content").text().unwrap_or("");
             if !piece.is_empty() {
                 answer.push_str(piece);
                 if !partial(answer.trim()) {
@@ -321,22 +322,20 @@ impl LlamaClient {
 }
 
 /// The chat completion request for `ask`: no thinking, no randomness, the prompt cached.
-pub fn request(ask: &Ask) -> serde_json::Value {
-    let mut messages = vec![serde_json::json!({"role": "system", "content": ask.system})];
-    messages.extend(ask.turns.iter().map(|(role, content)| {
+pub fn request(ask: &Ask) -> String {
+    let mut body = format!(r#"{{"messages":[{{"role":"system","content":{}}}"#, quoted(&ask.system));
+    for (role, content) in &ask.turns {
         let role = match role {
             Role::User => "user",
             Role::Assistant => "assistant",
         };
-        serde_json::json!({"role": role, "content": content})
-    }));
-    serde_json::json!({
-        "messages": messages,
-        "temperature": 0,
-        "max_tokens": ask.max_tokens,
-        "cache_prompt": true,
-        "chat_template_kwargs": {"enable_thinking": false},
-    })
+        body.push_str(&format!(r#",{{"role":"{role}","content":{}}}"#, quoted(content)));
+    }
+    body.push_str(&format!(
+        r#"],"temperature":0,"max_tokens":{},"cache_prompt":true,"chat_template_kwargs":{{"enable_thinking":false}}}}"#,
+        ask.max_tokens
+    ));
+    body
 }
 
 impl Polisher for LlamaClient {
@@ -585,7 +584,7 @@ impl LlamaServer {
     }
 
     /// [`LlamaClient::chat`] to this server.
-    pub fn chat(&self, body: &serde_json::Value, timeout: Duration) -> Result<String, EngineError> {
+    pub fn chat(&self, body: &str, timeout: Duration) -> Result<String, EngineError> {
         self.client.chat(body, timeout)
     }
 }

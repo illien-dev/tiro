@@ -5,6 +5,7 @@
 //! files ([`manifest`]) and the release notes kept on disk ([`notes`]) are built: what the app
 //! needs to talk to the worker.
 
+pub mod json;
 pub mod manifest;
 pub mod notes;
 pub mod types;

@@ -165,7 +165,7 @@ fn llama_chat_is_not_streamed() {
     let client = LlamaClient::new(&url);
     let body = serde_json::json!({"messages": [{"role": "user", "content": "x"}]});
     assert_eq!(
-        client.chat(&body, Duration::from_secs(5)).unwrap(),
+        client.chat(&body.to_string(), Duration::from_secs(5)).unwrap(),
         "Un tÃ­tulo"
     );
     assert!(bodies.lock().unwrap()[0].get("stream").is_none());
@@ -459,4 +459,31 @@ fn the_memory_of_a_gpu_is_read_from_the_device_list() {
     assert_eq!(gpu_memory(log, "Vulkan1"), Some(48261));
     assert_eq!(gpu_memory(log, "Vulkan2"), None);
     assert_eq!(gpu_memory("", "Vulkan0"), None);
+}
+
+#[test]
+fn the_request_is_the_json_serde_would_write() {
+    let hard = "di \"hola\"\n\t\\ / \u{1} \u{1F600}";
+    let ask = Ask {
+        system: hard.into(),
+        turns: vec![(Role::User, "uno".into()), (Role::Assistant, hard.into()), (Role::User, String::new())],
+        max_tokens: 77,
+        fixed: 0,
+    };
+    let body: serde_json::Value = serde_json::from_str(&tiro_engine::llama::request(&ask)).unwrap();
+    assert_eq!(
+        body,
+        serde_json::json!({
+            "messages": [
+                {"role": "system", "content": hard},
+                {"role": "user", "content": "uno"},
+                {"role": "assistant", "content": hard},
+                {"role": "user", "content": ""},
+            ],
+            "temperature": 0,
+            "max_tokens": 77,
+            "cache_prompt": true,
+            "chat_template_kwargs": {"enable_thinking": false},
+        })
+    );
 }

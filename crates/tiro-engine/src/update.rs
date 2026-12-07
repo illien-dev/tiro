@@ -6,8 +6,8 @@
 //! verified before it is kept; nothing here runs it. The notes of every release are kept there
 //! too ([`crate::notes`]), for the app to show what changed.
 
+use crate::json::Json;
 use crate::types::UpdateState;
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::fmt;
 use std::fs::{self, File};
@@ -84,34 +84,47 @@ pub struct Offer {
     pub page: String,
 }
 
-#[derive(Deserialize)]
 struct RawAsset {
     name: String,
     browser_download_url: String,
-    #[serde(default)]
     digest: Option<String>,
-    #[serde(default)]
     size: u64,
 }
 
-#[derive(Deserialize)]
 struct RawRelease {
     tag_name: String,
-    #[serde(default)]
     html_url: String,
-    #[serde(default)]
     draft: bool,
-    #[serde(default)]
     prerelease: bool,
-    #[serde(default)]
     assets: Vec<RawAsset>,
-    #[serde(default)]
     body: Option<String>,
-    #[serde(default)]
     published_at: Option<String>,
 }
 
 impl RawRelease {
+    /// A release as GitHub's API writes one: its tag, and each asset's name and address, must
+    /// be there.
+    fn read(j: &Json) -> Option<RawRelease> {
+        let text = |j: &Json, key: &str| j.get(key).text().map(str::to_string);
+        let asset = |a: &Json| {
+            Some(RawAsset {
+                name: text(a, "name")?,
+                browser_download_url: text(a, "browser_download_url")?,
+                digest: text(a, "digest"),
+                size: a.get("size").u64().unwrap_or_default(),
+            })
+        };
+        Some(RawRelease {
+            tag_name: text(j, "tag_name")?,
+            html_url: text(j, "html_url").unwrap_or_default(),
+            draft: j.get("draft").bool().unwrap_or_default(),
+            prerelease: j.get("prerelease").bool().unwrap_or_default(),
+            assets: j.get("assets").list().unwrap_or_default().iter().map(asset).collect::<Option<_>>()?,
+            body: text(j, "body"),
+            published_at: text(j, "published_at"),
+        })
+    }
+
     /// Its version, when it is a published one.
     fn version(&self) -> Option<Version> {
         (!self.draft && !self.prerelease).then(|| self.tag_name.parse().ok()).flatten()
@@ -120,9 +133,13 @@ impl RawRelease {
 
 /// GitHub's answer: the list of releases, or one release.
 fn releases_in(json: &str) -> Result<Vec<RawRelease>, String> {
-    serde_json::from_str::<Vec<RawRelease>>(json)
-        .or_else(|_| serde_json::from_str::<RawRelease>(json).map(|r| vec![r]))
-        .map_err(|e| format!("GitHub's answer is not a release: {e}"))
+    let not = |why: &str| format!("GitHub's answer is not a release: {why}");
+    let j = Json::parse(json).map_err(|e| not(&e))?;
+    match j.list() {
+        Some(list) => list.iter().map(RawRelease::read).collect(),
+        None => RawRelease::read(&j).map(|r| vec![r]),
+    }
+    .ok_or_else(|| not("it lacks a tag or an asset's name"))
 }
 
 /// The notes of the published releases in GitHub's answer, newest first.

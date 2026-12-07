@@ -84,11 +84,7 @@ fn manifest_name(project: &Path, file: &str) -> Option<String> {
             .lines()
             .find_map(|l| l.strip_prefix("name:"))
             .map(unquote),
-        _ => serde_json::from_str::<serde_json::Value>(&text)
-            .ok()?
-            .get("name")?
-            .as_str()
-            .map(str::to_string),
+        _ => crate::json::Json::parse(&text).ok()?.get("name").text().map(str::to_string),
     }
     .filter(|n| !n.is_empty())
 }

@@ -5,19 +5,29 @@
 //! one `*` line a change). `.github/workflows/release-notes-es.yml` adds the same changes in
 //! Spanish under `## En español` (`### Funciones`, `### Correcciones`, `### Rendimiento`).
 
-use serde::{Deserialize, Serialize};
+use crate::json::{quote, Json};
 use std::path::{Path, PathBuf};
 
 /// What kind of change, as the Conventional Commit types that publish a version say it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Feature,
     Performance,
     Fix,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+impl Kind {
+    /// Its name in the file.
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Feature => "feature",
+            Kind::Performance => "performance",
+            Kind::Fix => "fix",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
     pub kind: Kind,
     pub text: String,
@@ -25,15 +35,13 @@ pub struct Change {
 
 /// One published version and what it changed, in English and, when its notes carry it, in
 /// Spanish.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
     /// `major.minor.patch`.
     pub version: String,
     /// `YYYY-MM-DD`.
     pub date: String,
-    #[serde(default)]
     pub en: Vec<Change>,
-    #[serde(default)]
     pub es: Vec<Change>,
 }
 
@@ -44,12 +52,44 @@ pub fn file(home: &Path) -> PathBuf {
 
 /// The notes kept in `home`, newest first; none when there are none yet.
 pub fn read(home: &Path) -> Vec<Release> {
-    std::fs::read(file(home)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let changes = |j: &Json| -> Option<Vec<Change>> {
+        let change = |c: &Json| {
+            let kind = [Kind::Feature, Kind::Performance, Kind::Fix].into_iter().find(|k| Some(k.name()) == c.get("kind").text())?;
+            Some(Change { kind, text: c.get("text").text()?.to_string() })
+        };
+        j.list().unwrap_or_default().iter().map(change).collect()
+    };
+    let release = |r: &Json| {
+        let text = |key: &str| r.get(key).text().map(str::to_string);
+        Some(Release { version: text("version")?, date: text("date")?, en: changes(r.get("en"))?, es: changes(r.get("es"))? })
+    };
+    std::fs::read_to_string(file(home))
+        .ok()
+        .and_then(|text| Json::parse(&text).ok())
+        .and_then(|j| j.list()?.iter().map(release).collect())
+        .unwrap_or_default()
 }
 
 /// Keeps `releases` in `home`, written whole or not at all.
 pub fn write(home: &Path, releases: &[Release]) -> std::io::Result<()> {
-    let json = serde_json::to_vec(releases).map_err(std::io::Error::other)?;
+    let mut json = String::new();
+    for (i, r) in releases.iter().enumerate() {
+        json.push_str(if i == 0 { "[{\"version\":" } else { ",{\"version\":" });
+        quote(&mut json, &r.version);
+        json.push_str(",\"date\":");
+        quote(&mut json, &r.date);
+        for (language, changes) in [("en", &r.en), ("es", &r.es)] {
+            json.push_str(&format!(",\"{language}\":["));
+            for (i, c) in changes.iter().enumerate() {
+                json.push_str(&format!("{}{{\"kind\":\"{}\",\"text\":", if i == 0 { "" } else { "," }, c.kind.name()));
+                quote(&mut json, &c.text);
+                json.push('}');
+            }
+            json.push(']');
+        }
+        json.push('}');
+    }
+    json.push_str(if releases.is_empty() { "[]" } else { "]" });
     let part = home.join("releases.json.part");
     std::fs::write(&part, json)?;
     std::fs::rename(&part, file(home))
@@ -112,6 +152,43 @@ fn key(version: &str) -> Option<(u64, u64, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_notes_kept_are_read_back_and_serde_s_too() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(read(home.path()).is_empty());
+        let hard = "él dijo \"hola\"\n\t\\ \u{1} \u{1F600}";
+        let releases = vec![
+            Release {
+                version: "0.7.2".into(),
+                date: "2026-12-04".into(),
+                en: vec![Change { kind: Kind::Feature, text: hard.into() }, Change { kind: Kind::Fix, text: "b".into() }],
+                es: vec![Change { kind: Kind::Performance, text: "c".into() }],
+            },
+            Release { version: "0.7.1".into(), date: String::new(), en: vec![], es: vec![] },
+        ];
+        for kept in [&releases[..], &[]] {
+            write(home.path(), kept).unwrap();
+            assert_eq!(read(home.path()), kept);
+        }
+        // As the versions before this one wrote it, with serde.
+        write(home.path(), &releases).unwrap();
+        let written: serde_json::Value = serde_json::from_slice(&std::fs::read(file(home.path())).unwrap()).unwrap();
+        assert_eq!(
+            written,
+            serde_json::json!([
+                {"version": "0.7.2", "date": "2026-12-04", "en": [{"kind": "feature", "text": hard}, {"kind": "fix", "text": "b"}], "es": [{"kind": "performance", "text": "c"}]},
+                {"version": "0.7.1", "date": "", "en": [], "es": []},
+            ])
+        );
+        std::fs::write(file(home.path()), serde_json::to_vec_pretty(&written).unwrap()).unwrap();
+        assert_eq!(read(home.path()), releases);
+        // A release without its lists has none; a file that is not the notes gives none.
+        std::fs::write(file(home.path()), r#"[{"version":"1.0.0","date":"x"}]"#).unwrap();
+        assert_eq!(read(home.path()), vec![Release { version: "1.0.0".into(), date: "x".into(), en: vec![], es: vec![] }]);
+        std::fs::write(file(home.path()), r#"[{"version":1}]"#).unwrap();
+        assert!(read(home.path()).is_empty());
+    }
 
     const BODY: &str = "## [0.7.2](https://github.com/illien-dev/tiro/compare/v0.7.1...v0.7.2) (2026-12-04)\n\n\n### Features\n\n* review and correct the dictation from the keyboard ([#21](https://x)) ([bf93d24](https://y))\n* **widget:** a light round the pill ([#5](https://x))\n\n### Bug Fixes\n\n* open the dashboard on every start but the one at login ([#27](https://x)) ([38af3bf](https://y))\n\n## En español\n\n### Funciones\n\n* Revisa y corrige el dictado desde el teclado.\n\n### Correcciones\n\n* El panel se abre en cada arranque.\n";
 
