@@ -3110,7 +3110,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tiro"
-version = "0.18.4"
+version = "0.18.5"
 dependencies = [
  "nsh-base",
  "nsh-core",
@@ -3130,7 +3130,7 @@ dependencies = [
 
 [[package]]
 name = "tiro-engine"
-version = "0.18.4"
+version = "0.18.5"
 dependencies = [
  "cpal",
  "serde",
