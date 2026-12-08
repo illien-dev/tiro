@@ -509,6 +509,12 @@ impl LlamaServer {
         };
         if let Some(draft) = draft {
             command.args(["--spec-type", "draft-mtp", "-md"]).arg(draft);
+            // A row costs a GPU little, so a longer guess pays there: 7 tokens instead of the
+            // server's 3 (198 texts in 47.1 s instead of 50.8 s). From 8 on it is slower than
+            // 3, and on a CPU 5 and 7 change nothing.
+            if gpu.is_some() {
+                command.args(["--spec-draft-n-max", "7"]);
+            }
         }
         // The server does not start with a folder that is not there.
         let kept = kept.filter(|dir| std::fs::create_dir_all(dir).is_ok());
