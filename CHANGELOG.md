@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.5](https://github.com/illien-dev/tiro/compare/v0.18.4...v0.18.5) (2026-12-08)
+
+
+### Bug Fixes
+
+* show the update window in the app's theme ([#93](https://github.com/illien-dev/tiro/issues/93)) ([e09535c](https://github.com/illien-dev/tiro/commit/e09535ca3376dcf2ac5ba3ac3645ed6c73fc50c2))
+
 ## [0.18.4](https://github.com/illien-dev/tiro/compare/v0.18.3...v0.18.4) (2026-12-08)
 
 
