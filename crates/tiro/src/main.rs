@@ -20,7 +20,9 @@ fn main() -> impl std::process::Termination {
     if let Some(mode) = tiro::installer::start(std::env::args().skip(1).collect()) {
         let root = match mode {
             tiro::installer::Mode::Install => platform::Root::of::<tiro::ui::installer::Installer>(),
+            // The look Tiro wears, as its notice did.
             tiro::installer::Mode::Update(_) => platform::Root::of::<tiro::ui::installer::Updater>()
+                .appearance(tiro::app::saved_appearance())
                 .capabilities_json(tiro::installer::UPDATER_CAPABILITIES),
             _ => platform::Root::of::<tiro::ui::installer::Uninstaller>(),
         };
