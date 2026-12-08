@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.18.4](https://github.com/illien-dev/tiro/compare/v0.18.3...v0.18.4) (2026-12-08)
+
+
+### Performance
+
+* draw the pill's light as short paths on windows ([#88](https://github.com/illien-dev/tiro/issues/88)) ([896dd0e](https://github.com/illien-dev/tiro/commit/896dd0e58271ae463bfc85c7eeee5822c0ea1fb7))
+* pack the two vulkan libraries next to each other ([#89](https://github.com/illien-dev/tiro/issues/89)) ([543e24f](https://github.com/illien-dev/tiro/commit/543e24f611790f9b6ad8966bbdaa01fcbc350000))
+* read and write the engine's json without serde ([#90](https://github.com/illien-dev/tiro/issues/90)) ([33d71ba](https://github.com/illien-dev/tiro/commit/33d71bae894f786ac6b047acf754f6514ab05769))
+
 ## [0.18.3](https://github.com/illien-dev/tiro/compare/v0.18.2...v0.18.3) (2026-12-06)
 
 
