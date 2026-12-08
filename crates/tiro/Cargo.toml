@@ -14,7 +14,7 @@ nsh-core = { version = "=0.7.1", default-features = false }
 nsh-base = { version = "=0.7.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tiro-engine = { path = "../tiro-engine", default-features = false }
+tiro-engine = { path = "../tiro-engine", default-features = false, features = ["serde"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 nsh-platform-windows = { version = "=0.7.1", default-features = false }

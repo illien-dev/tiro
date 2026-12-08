@@ -17,12 +17,16 @@ required-features = ["engine"]
 default = ["engine"]
 # The worker itself. The app turns it off and gets the protocol alone.
 engine = ["dep:cpal", "dep:sha2", "dep:ureq"]
+# serde's traits on the protocol's types, for the app: it reads the worker's lines and keeps a
+# part in its settings with them. The worker reads and writes its JSON by hand (`src/json.rs`),
+# so built alone, as it is packed, it holds no serde: a twelfth less of its executable.
+serde = ["dep:serde"]
 # Fakes for the tests of this crate and of the app's tests that talk to the worker.
-testing = ["engine"]
+testing = ["engine", "serde", "dep:serde_json"]
 
 [dependencies]
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
 cpal = { version = "0.18", optional = true }
 sha2 = { version = "0.10", optional = true }
 
