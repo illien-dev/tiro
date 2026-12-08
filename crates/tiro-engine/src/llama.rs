@@ -499,7 +499,12 @@ impl LlamaServer {
             .args(["--no-webui", "-np", "1"])
             // Its empty run at start reads nothing `prepare` does not read next: skipped, the
             // server answers sooner (0.1 s on four cores; the same on a GPU).
-            .arg("--no-warmup");
+            .arg("--no-warmup")
+            // The whole cache of the sliding-window layers: the server steps back to where a
+            // text parts from the last one, instead of restoring a checkpoint and reading on
+            // from it (198 texts on a GPU in 44.1 s instead of 50.8 s; with Gemma 4 12B, in
+            // 66.7 s instead of 158 s).
+            .arg("--swa-full");
         match gpu {
             Some(gpu) => command.args(["-ngl", "99", "--device", gpu]),
             // Apple Silicon shares its memory with Metal: the GPU is always the faster one.
