@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.6](https://github.com/illien-dev/tiro/compare/v0.18.5...v0.18.6) (2026-12-08)
+
+
+### Performance
+
+* draft seven tokens at a time on a gpu ([#96](https://github.com/illien-dev/tiro/issues/96)) ([7b0d45c](https://github.com/illien-dev/tiro/commit/7b0d45c19311707085db901af8a5cdf549116c3e))
+* keep the polish server's whole cache ([#95](https://github.com/illien-dev/tiro/issues/95)) ([7bbbe5e](https://github.com/illien-dev/tiro/commit/7bbbe5edcda6beb9f2550635cc4ba2f610aa179f))
+
 ## [0.18.5](https://github.com/illien-dev/tiro/compare/v0.18.4...v0.18.5) (2026-12-08)
 
 
