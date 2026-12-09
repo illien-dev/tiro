@@ -132,7 +132,7 @@ Default shortcut: `Ctrl+Alt+Space` (Windows), `Ctrl+Option+Cmd+Space` (macOS). W
 dictation runs, `Esc` is registered globally to cancel and released after.
 
 Models (v1 ships the ones Argoz benchmarked): Nemotron 3.5 ASR Streaming 0.6B Q8_0 (live),
-Parakeet Ultra Q5_K_M (final), Gemma 4 E4B-it Q4_K_M + MTP head (polish). Downloaded on
+Parakeet Ultra Q5_K_M (final), Gemma 4 E4B-it Q4_K + MTP head (polish). Downloaded on
 first use from Hugging Face, verified by SHA-256. A `tiro-engine bench` mode measures WER,
 latency and memory of candidates on the owner's recordings (later work: Moonshine Streaming,
 Whisper large-v3-turbo, Qwen3-ASR, Granite Speech 5.0, Canary 1B Flash; Gemma 4 E2B,

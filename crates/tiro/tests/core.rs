@@ -572,7 +572,7 @@ fn each_mode_downloads_whole_and_alone() {
     // Parakeet's languages and the live text.
     assert_eq!(parts(true), [S, Q]);
     let whole = |quality| parts(quality).into_iter().map(size).sum::<u64>();
-    assert_eq!(gb(whole(false)), "6,4 GB");
+    assert_eq!(gb(whole(false)), "6,0 GB");
     assert_eq!(gb(whole(true)), "9,8 GB");
 }
 
@@ -581,7 +581,7 @@ fn sizes_are_said_in_gigabytes_with_a_comma() {
     use tiro::setup::{gb, size};
     use tiro_engine::types::VoicePart;
     assert_eq!(gb(size(VoicePart::Speech)), "1,3 GB");
-    assert_eq!(gb(size(VoicePart::Polish)), "5,1 GB");
+    assert_eq!(gb(size(VoicePart::Polish)), "4,7 GB");
     assert_eq!(gb(size(VoicePart::Quality)), "8,5 GB");
     assert_eq!(gb(0), "0,0 GB");
 }

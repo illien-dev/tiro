@@ -120,8 +120,8 @@ fn without_a_dedicated_gpu_the_quality_level_is_never_offered() -> Result<(), St
     app.wait_for("text:/^Sin GPU dedicada/")?;
     assert!(app.shows("Necesita GPU") && app.shows("El tuyo"));
     assert!(!app.shows("Usa la GPU") && !app.shows("Recomendado"));
-    // Voice and polish only: 1,3 and 5,1 GB.
-    app.wait_for("text:/^Descarga: 6,4 GB/")?;
+    // Voice and polish only: 1,3 and 4,7 GB.
+    app.wait_for("text:/^Descarga: 6,0 GB/")?;
     app.press("Descargar")?;
     app.wait_for("PASO 7 DE 8")?;
     assert!(has(&app, "Nemotron 3.5 y Parakeet Ultra") && has(&app, "Gemma 4 E4B"));
@@ -148,7 +148,7 @@ fn the_download_holds_the_last_step_back_until_the_models_are_there() -> Result<
     app.press("Reintentar")?;
     app.wait_for("Modelos descargados")?;
     assert!(app.shows("Cada archivo coincide con su huella publicada."));
-    assert!(has(&app, "6,4 de 6,4 GB"));
+    assert!(has(&app, "6,0 de 6,0 GB"));
     app.press("Continuar")?;
     app.wait_for("Pruébalo aquí")?;
     assert!(!settings(&home).first_run_done);
@@ -173,7 +173,7 @@ fn as_it_was_heard_still_downloads_the_whole_mode() -> Result<(), String> {
     app.wait_for("Tiro solo añade la puntuación.")?;
     app.press("Continuar")?;
     // The polish comes too: no part of the mode is missing when the text is polished later.
-    app.wait_for("text:/^Descarga: 6,4 GB/")?;
+    app.wait_for("text:/^Descarga: 6,0 GB/")?;
     Ok(())
 }
 
@@ -228,7 +228,7 @@ fn the_window_never_offers_the_quality_level_without_a_dedicated_gpu() -> Result
     app.wait_for("Modelos")?;
     app.press("Modelos")?;
     app.wait_for("En el equipo · 1,3 GB")?;
-    assert!(app.shows("Descargar · 5,1 GB"));
+    assert!(app.shows("Descargar · 4,7 GB"));
     assert!(!app.shows("Nivel de calidad") && !has(&app, "Máxima calidad") && !has(&app, "8,5 GB"));
     Ok(())
 }
