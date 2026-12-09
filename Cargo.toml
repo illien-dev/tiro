@@ -1,6 +1,5 @@
 [workspace]
 members = ["crates/*"]
-exclude = ["patches"]
 resolver = "3"
 
 [workspace.package]
@@ -45,8 +44,3 @@ opt-level = "z"
 opt-level = "z"
 [profile.release.package.chrono]
 opt-level = "z"
-
-# NSH links these two codecs into every app and Tiro uses neither: `patches/README.md`.
-[patch.crates-io]
-image-webp = { path = "patches/image-webp" }
-brotli-decompressor = { path = "patches/brotli-decompressor" }

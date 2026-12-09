@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "build": 1,
   "icon": "assets/tiro.png",
-  "nsh": ">=0.7.1, <0.8",
+  "nsh": ">=0.9.0, <0.10",
   "rust": ".",
   "root": "App",
   "appearance": "system",

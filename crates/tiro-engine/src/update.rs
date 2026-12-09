@@ -299,9 +299,19 @@ fn hex(bytes: &[u8]) -> String {
 
 /// Whether `file` is there and whole.
 fn verified(file: &Path, sha256: &str) -> bool {
+    use std::io::Read;
     let Ok(mut file) = File::open(file) else { return false };
     let mut hasher = Sha256::new();
-    std::io::copy(&mut file, &mut hasher).is_ok() && hex(&hasher.finalize()) == sha256
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return false,
+        }
+    }
+    hex(&hasher.finalize()) == sha256
 }
 
 /// Brings the installer of `offer` into `dir(home)`, unless it is there and whole, and
