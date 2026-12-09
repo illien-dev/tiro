@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.9](https://github.com/illien-dev/tiro/compare/v0.18.8...v0.18.9) (2026-12-09)
+
+
+### Bug Fixes
+
+* update the dependencies to their latest versions ([#102](https://github.com/illien-dev/tiro/issues/102)) ([3eaa66d](https://github.com/illien-dev/tiro/commit/3eaa66df7f334e73062067c7f52e7dc0baa37fe6))
+
 ## [0.18.8](https://github.com/illien-dev/tiro/compare/v0.18.7...v0.18.8) (2026-12-09)
 
 
