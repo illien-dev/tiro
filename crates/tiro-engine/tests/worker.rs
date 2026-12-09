@@ -58,8 +58,17 @@ fn spawn(script: serde_json::Value, extra: &[&str]) -> Worker {
     spawn_with(script, extra, (10, 0))
 }
 
-fn spawn_with(mut script: serde_json::Value, extra: &[&str], clip: (usize, usize)) -> Worker {
-    let dir = tempfile::tempdir().unwrap();
+fn spawn_with(script: serde_json::Value, extra: &[&str], clip: (usize, usize)) -> Worker {
+    spawn_in(tempfile::tempdir().unwrap(), script, extra, clip)
+}
+
+/// [`spawn_with`] in `dir`, whose `home` folder is the worker's.
+fn spawn_in(
+    dir: tempfile::TempDir,
+    mut script: serde_json::Value,
+    extra: &[&str],
+    clip: (usize, usize),
+) -> Worker {
     let wav = dir.path().join("clip.wav");
     marked_wav(&wav, clip.0, clip.1);
     if script.get("wav").is_none() {
@@ -317,6 +326,22 @@ fn keep_warm_exits() {
         "{:?}",
         done.elapsed()
     );
+}
+
+#[test]
+fn the_files_of_models_no_longer_used_are_removed_at_start() {
+    // An update that changes a model leaves the old file on disk (4.98 GB of the polish
+    // model of 0.18.6): it goes before the models load.
+    use tiro_engine::manifest::{models_dir, OBSOLETE};
+    let dir = tempfile::tempdir().unwrap();
+    let models = models_dir(&dir.path().join("home"));
+    std::fs::create_dir_all(&models).unwrap();
+    std::fs::write(models.join(OBSOLETE[0]), b"old").unwrap();
+    std::fs::write(models.join("kept.gguf"), b"kept").unwrap();
+    let mut w = spawn_in(dir, json!({ "live": [["a", ""]], "final": "a" }), &[], (10, 0));
+    w.wait("ready", |e| *e == Event::Ready);
+    assert!(!models.join(OBSOLETE[0]).exists());
+    assert!(models.join("kept.gguf").exists());
 }
 
 #[test]

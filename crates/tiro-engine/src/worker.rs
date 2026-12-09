@@ -384,7 +384,11 @@ pub fn run(options: Options) -> i32 {
     spawn_reader(tx.clone(), interrupt.clone(), commands.clone());
     let loader_tx = tx.clone();
     let load = backend.load;
+    let home = options.home.clone();
     std::thread::spawn(move || {
+        // What an earlier version downloaded and this one does not use: an update that
+        // changes a model would leave its old file on disk for good.
+        let _ = crate::install::remove_obsolete(&home);
         let _ = loader_tx.send(Msg::Loaded(load()));
     });
     let keep_warm = match options.keep_warm {
