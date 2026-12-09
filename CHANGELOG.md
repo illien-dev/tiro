@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.8](https://github.com/illien-dev/tiro/compare/v0.18.7...v0.18.8) (2026-12-09)
+
+
+### Bug Fixes
+
+* remove the files of models no longer used ([#100](https://github.com/illien-dev/tiro/issues/100)) ([7398afc](https://github.com/illien-dev/tiro/commit/7398afc44e97312f0a851344196fbd193611745a))
+
 ## [0.18.7](https://github.com/illien-dev/tiro/compare/v0.18.6...v0.18.7) (2026-12-09)
 
 
