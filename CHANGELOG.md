@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.7](https://github.com/illien-dev/tiro/compare/v0.18.6...v0.18.7) (2026-12-09)
+
+
+### Performance
+
+* polish with every weight at four bits ([#98](https://github.com/illien-dev/tiro/issues/98)) ([5ddec35](https://github.com/illien-dev/tiro/commit/5ddec35d9809ce206abd810b74c4ca38c91dd70f))
+
 ## [0.18.6](https://github.com/illien-dev/tiro/compare/v0.18.5...v0.18.6) (2026-12-08)
 
 
