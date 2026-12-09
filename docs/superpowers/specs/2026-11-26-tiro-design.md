@@ -153,7 +153,7 @@ CI matrix details.
 
 ## Changes made while building v1 (2026-11-26)
 
-- **NSH built-ins instead of extra crates:** NSH 0.7.1 already has overlay windows, popups,
+- **NSH built-ins instead of extra crates:** NSH 0.9.0 already has overlay windows, popups,
   the tray, global shortcuts and launch at login, so `global-hotkey`, `tray-icon` and a
   hand-made Win32 window were not needed. The overlay needs the `windows.overlay` capability
   (`nsh.json`, and `Root::capabilities_json` in `main.rs` for `cargo run`).

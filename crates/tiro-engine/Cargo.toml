@@ -28,7 +28,7 @@ testing = ["engine", "serde", "dep:serde_json"]
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 cpal = { version = "0.18", optional = true }
-sha2 = { version = "0.10", optional = true }
+sha2 = { version = "0.11", default-features = false, optional = true }
 
 # Windows brings its own HTTP client (`src/http.rs`); elsewhere, ureq with the system's TLS.
 [target.'cfg(not(windows))'.dependencies]
