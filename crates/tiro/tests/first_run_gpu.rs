@@ -103,14 +103,14 @@ fn a_dedicated_gpu_that_holds_it_is_offered_the_quality_level() -> Result<(), St
     assert!(app.shows("Tu equipo puede con más"));
     assert!(app.shows("Recomendado") && app.shows("Usa la GPU") && !app.shows("Necesita GPU"));
     // What each mode weighs, whole: the quality one does not bring the fast polish.
-    assert!(app.shows("6,4 GB") && app.shows("9,8 GB"));
+    assert!(app.shows("6,0 GB") && app.shows("9,8 GB"));
     // The fast level stays the choice until the owner makes another.
-    app.wait_for("text:/^Descarga: 6,4 GB/")?;
+    app.wait_for("text:/^Descarga: 6,0 GB/")?;
     app.press("label:Máxima calidad")?;
     app.wait_for("text:/^Descarga: 9,8 GB/")?;
     assert!(settings(&home).best_quality);
     app.press("label:Rápido")?;
-    app.wait_for("text:/^Descarga: 6,4 GB/")?;
+    app.wait_for("text:/^Descarga: 6,0 GB/")?;
     assert!(!settings(&home).best_quality);
     Ok(())
 }
@@ -140,7 +140,7 @@ fn a_mac_with_16_gb_is_told_the_quality_level_needs_24() -> Result<(), String> {
     assert!(app.shows("Los modelos para tu Mac"));
     assert!(app.shows("Necesita 24 GB") && !app.shows("Usa tu chip M") && !app.shows("Necesita 12 GB"));
     assert!(has(&app, "(estimado)") && !has(&app, "tarjeta") && !has(&app, "GPU"));
-    app.wait_for("text:/^Descarga: 6,4 GB/")?;
+    app.wait_for("text:/^Descarga: 6,0 GB/")?;
     Ok(())
 }
 
@@ -172,7 +172,7 @@ fn a_dedicated_gpu_too_small_for_it_is_not() -> Result<(), String> {
     app.wait_for("GPU dedicada con poca memoria · Radeon de prueba · 8 GB")?;
     assert!(app.shows("Los modelos para tu equipo"));
     assert!(app.shows("Necesita 12 GB") && !app.shows("Usa la GPU"));
-    app.wait_for("text:/^Descarga: 6,4 GB/")?;
+    app.wait_for("text:/^Descarga: 6,0 GB/")?;
     Ok(())
 }
 
@@ -234,7 +234,7 @@ fn the_window_asks_whether_to_keep_the_fast_polish_when_moving_to_quality() -> R
     assert!(!settings(&home).best_quality);
     app.on_dialog(|dialog| {
         assert_eq!(dialog.title.as_deref(), Some("¿Cambiar a Máxima calidad?"));
-        assert!(dialog.message.as_deref().is_some_and(|d| d.contains("Se descargan 8,5 GB") && d.contains("(5,1 GB)")));
+        assert!(dialog.message.as_deref().is_some_and(|d| d.contains("Se descargan 8,5 GB") && d.contains("(4,7 GB)")));
         nsh_testing::DialogAnswer::Press("Cambiar y conservar".to_owned())
     });
     app.press("Cambiar a Máxima calidad")?;

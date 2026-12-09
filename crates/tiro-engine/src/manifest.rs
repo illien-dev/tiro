@@ -52,8 +52,12 @@ const SPEECH: &[ModelFile] = &[
     },
 ];
 
-/// The polish model's weights, in the models directory.
-pub const POLISH_MODEL: &str = "gemma-4-E4B-it-Q4_K_M.gguf";
+/// The polish model's weights, in the models directory: every one at Q4_K, where Unsloth's
+/// Q4_K_M keeps some at Q6_K. On a CPU the time of a token is the bytes read for it: 198
+/// texts on four cores in 294 and 285 s against 315 and 313 s, with 188 cases right against
+/// 189; on a GPU the same time and 325 MB less. Made from Unsloth's BF16 file with its
+/// importance matrix, as the repository's card tells.
+pub const POLISH_MODEL: &str = "gemma-4-E4B-it-Q4_K.gguf";
 /// Its multi-token-prediction head, which drafts tokens for the model to check.
 pub const POLISH_DRAFT: &str = "mtp-gemma-4-E4B-it.gguf";
 
@@ -62,9 +66,9 @@ pub const POLISH_DRAFT: &str = "mtp-gemma-4-E4B-it.gguf";
 const POLISH: &[ModelFile] = &[
     ModelFile {
         name: POLISH_MODEL,
-        url: "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
-        sha256: "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
-        size: 4_977_171_584,
+        url: "https://huggingface.co/illien-dev/gemma-4-E4B-it-Q4_K-GGUF/resolve/main/gemma-4-E4B-it-Q4_K.gguf",
+        sha256: "e42afa986a9c25afd09156995dfade65824452acfbff5f56fb51777344af4aa3",
+        size: 4_638_575_712,
     },
     ModelFile {
         name: POLISH_DRAFT,
@@ -136,8 +140,10 @@ const QUALITY: &[ModelFile] = &[
 
 /// Files of models this version no longer uses, which an earlier one downloaded: LFM2.5-1.2B,
 /// which wrote the sessions' titles before the polish model took them over, Qwen3.5-2B,
-/// the polish model before Gemma 4 E4B, and Parakeet v3, the final pass before Parakeet Ultra.
+/// the polish model before Gemma 4 E4B, Parakeet v3, the final pass before Parakeet Ultra,
+/// and Gemma 4 E4B with some weights at Q6_K.
 pub const OBSOLETE: &[&str] = &[
+    "gemma-4-E4B-it-Q4_K_M.gguf",
     "parakeet-tdt-0.6b-v3-Q8_0.gguf",
     "parakeet-tdt-0.6b-v3.LICENSE",
     "parakeet-tdt-0.6b-v3.NOTICE",

@@ -435,6 +435,19 @@ fn the_final_pass_model_is_parakeet_ultra_and_the_one_before_is_removed() {
 }
 
 #[test]
+fn the_polish_model_has_every_weight_at_four_bits_and_the_one_before_is_removed() {
+    // Every weight at Q4_K, where Q4_K_M keeps some at Q6_K: 198 texts on four cores in
+    // 294 and 285 s against 315 and 313 s, with 188 cases right against 189.
+    use tiro_engine::manifest::{model_path, OBSOLETE};
+    let home = std::path::Path::new("home");
+    assert_eq!(
+        model_path(home, VoicePart::Polish, "gemma"),
+        home.join("models").join("gemma-4-E4B-it-Q4_K.gguf")
+    );
+    assert!(OBSOLETE.contains(&"gemma-4-E4B-it-Q4_K_M.gguf"));
+}
+
+#[test]
 fn the_quality_part_holds_the_models_a_gpu_runs() {
     // Chosen by the owner of a discrete GPU: Cohere Transcribe for the final pass (about a
     // point fewer words wrong) and Gemma 4 12B for the polish (180 of 186 cases against 175).
