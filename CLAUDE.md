@@ -1,10 +1,1 @@
-- Scope: Tiro replaces the keyboard with the microphone: writing by voice in any app (dictate, correct, edit, format, send) while touching the keyboard as little as possible. Turn down features outside that, such as meeting recording, audio or video file transcription, or an assistant that answers.
-- Performance comes first in every feature: the least code, the smallest build and the least memory that does the job. Prefer std over a crate, one crate over two, and no feature flags you do not use. This is why the app is Rust on NSH.
-- Toolchain is pinned to 1.99.0 (`rust-toolchain.toml`): cargo 1.100 fails on this machine with "Access is denied (os error 5)" when running build scripts.
-- Build only into `target/` of this repo; build scripts run from `%TEMP%` are blocked on this machine.
-- `nsh-*` crates are pinned `=0.9.0` with `default-features = false`; NSH is pre-1.0, so keep its API inside `crates/tiro`.
-- `.claude/skills/nsh/` — read before writing NSH UI code (Rust API, base components, testing).
-- On Windows spawn every child process (`tiro-engine`, `llama-server`) with `CREATE_NO_WINDOW`, or a console flashes.
-- `docs/superpowers/specs/2026-11-26-tiro-design.md` and `docs/superpowers/plans/` — read before changing architecture.
-- Run the engine tests with `cargo test -p tiro-engine --features testing`.
-- `CONTRIBUTING.md` — branches, PR format and limits; load the `uncontributing` skill before a branch, commit, issue or PR.
+@AGENTS.md
