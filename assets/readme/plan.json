@@ -9,7 +9,7 @@
   "unfinished": [
     {
       "item": "macOS build: the owner presents it as supported",
-      "source": "CLAUDE.md:1",
+      "source": "AGENTS.md:1",
       "match": "macOS",
       "decision": "keep"
     },
